@@ -1,0 +1,132 @@
+//! Headless (no-render) simulation runner.
+//!
+//! `Simulation` (see `src/sim.rs`) has no dependency on bevy — the physics/
+//! MAVLink/HIL loop is plain Rust running on its own thread even in the
+//! windowed `kestrel-sim` binary. This binary exploits that: it calls
+//! `Simulation` directly with no `bevy::App`, no window, no GPU. Use it for
+//! batch parameter sweeps, CI regression runs, or any scripted scenario
+//! validation where a render window is unnecessary overhead (or unavailable,
+//! e.g. a headless CI runner).
+//!
+//! Usage:
+//!     kestrel_headless [--config PATH] [--duration SECS] [--realtime]
+//!
+//! `--config` defaults to `$KESTREL_SIM_CONFIG`, then `config/kestrel_sim.json`
+//! relative to the current working directory (unlike the windowed binary,
+//! which resolves it relative to the crate manifest dir at compile time —
+//! pass `--config` explicitly if invoking this from outside the repo).
+//! `--duration` omitted runs until interrupted (Ctrl-C). `--realtime` paces
+//! simulation time to the wall clock; omitted runs as fast as the FDM
+//! backend allows, which is the normal choice for batch/CI use.
+//!
+//! Exit code is non-zero if the config fails to load or a simulation step
+//! fails (e.g. the JSBSim bridge process died).
+
+use std::path::PathBuf;
+
+use kestrel_sim::config::SimConfig;
+use kestrel_sim::sim::Simulation;
+
+struct Args {
+    config: PathBuf,
+    duration_s: Option<f64>,
+    realtime: bool,
+}
+
+fn parse_args() -> Args {
+    let mut config = std::env::var_os("KESTREL_SIM_CONFIG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("config/kestrel_sim.json"));
+    let mut duration_s: Option<f64> = None;
+    let mut realtime = false;
+
+    let mut iter = std::env::args().skip(1);
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--config" => {
+                if let Some(v) = iter.next() {
+                    config = PathBuf::from(v);
+                } else {
+                    eprintln!("--config requires a path argument");
+                    std::process::exit(2);
+                }
+            }
+            "--duration" => {
+                if let Some(v) = iter.next() {
+                    match v.parse::<f64>() {
+                        Ok(d) if d.is_finite() && d >= 0.0 => duration_s = Some(d),
+                        _ => {
+                            eprintln!("--duration must be a finite number >= 0 (got '{v}')");
+                            std::process::exit(2);
+                        }
+                    }
+                } else {
+                    eprintln!("--duration requires a numeric argument (seconds)");
+                    std::process::exit(2);
+                }
+            }
+            "--realtime" => realtime = true,
+            "-h" | "--help" => {
+                println!(
+                    "kestrel_headless [--config PATH] [--duration SECS] [--realtime]"
+                );
+                std::process::exit(0);
+            }
+            other => {
+                eprintln!("warning: ignoring unknown argument '{other}'");
+            }
+        }
+    }
+
+    Args {
+        config,
+        duration_s,
+        realtime,
+    }
+}
+
+fn main() {
+    let args = parse_args();
+
+    let cfg = match SimConfig::from_file(&args.config) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("failed to load config {}: {e}", args.config.display());
+            std::process::exit(1);
+        }
+    };
+
+    let log_path = cfg.log_csv.as_ref().map(PathBuf::from);
+
+    let mut sim = match Simulation::new(cfg, log_path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("failed to start simulation: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    eprintln!(
+        "kestrel_headless: {} vehicle(s), dt={:.4}s, duration={}, realtime={}",
+        sim.config().vehicles.len(),
+        sim.config().dt,
+        args.duration_s
+            .map(|d| format!("{d:.1}s"))
+            .unwrap_or_else(|| "until interrupted".into()),
+        args.realtime,
+    );
+
+    let result = sim.run(args.duration_s, args.realtime);
+    sim.shutdown();
+
+    if let Err(e) = result {
+        eprintln!("simulation step failed: {e}");
+        std::process::exit(1);
+    }
+
+    eprintln!(
+        "kestrel_headless: finished at sim_time={:.3}s, tick={}",
+        sim.sim_time(),
+        sim.tick(),
+    );
+}

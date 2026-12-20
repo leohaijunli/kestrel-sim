@@ -11,6 +11,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::CascadeShadowConfigBuilder;
+use bevy::light::EnvironmentMapLight;
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 
@@ -75,8 +76,12 @@ fn main() {
                 animate_props_from_sim,
             ),
         )
-        // User-interaction systems (camera orbit, window shortcuts).
-        .add_systems(Update, (orbit_camera, window_shortcuts))
+        // User-interaction systems (camera orbit, window shortcuts,
+        // Space/`.` pause-step time control).
+        .add_systems(
+            Update,
+            (orbit_camera, window_shortcuts, sim_time_control_keys),
+        )
         // Trail (flight-path) systems have an implicit ordering dependency:
         // a key press must be seen before aging existing points, and existing
         // points must be aged before a new one is appended. `.chain()` makes
@@ -167,10 +172,41 @@ fn setup_simulation(
             // Simulation thread: fixed-step at cfg.dt, paced to the wall
             // clock so HIL timestamps never fall behind real time. Missed
             // ticks are dropped (no catch-up spiral).
+            let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<SimCommand>();
             std::thread::spawn(move || {
                 let tick = Duration::from_secs_f64(dt);
                 let mut next = Instant::now();
+                let mut paused = false;
+                let mut pending_steps: u32 = 0;
                 loop {
+                    // Drain every queued command so the latest pause/resume
+                    // intent wins; Step() accumulates on top of an
+                    // already-paused state so queued single-steps aren't lost.
+                    while let Ok(cmd) = cmd_rx.try_recv() {
+                        match cmd {
+                            SimCommand::Pause => paused = true,
+                            SimCommand::Resume => {
+                                paused = false;
+                                pending_steps = 0;
+                            }
+                            SimCommand::Step(n) => {
+                                paused = true;
+                                pending_steps = pending_steps.saturating_add(n);
+                            }
+                        }
+                    }
+                    if paused && pending_steps == 0 {
+                        // Idle: poll for the next command instead of busy
+                        // waiting, and reset the pacing clock so resuming
+                        // doesn't trigger a burst of catch-up ticks for the
+                        // wall-clock time spent paused.
+                        std::thread::sleep(Duration::from_millis(10));
+                        next = Instant::now();
+                        continue;
+                    }
+                    if pending_steps > 0 {
+                        pending_steps -= 1;
+                    }
                     if let Err(e) = sim.step() {
                         warn!("simulation step failed: {e}");
                         std::thread::sleep(Duration::from_millis(10));
@@ -202,6 +238,10 @@ fn setup_simulation(
                 }
             });
             commands.insert_resource(SimResource { snapshots });
+            commands.insert_resource(SimControl {
+                tx: cmd_tx,
+                paused: false,
+            });
         }
         Err(e) => {
             error!("failed to start simulation: {e}");
@@ -275,11 +315,31 @@ struct TerrainHandles {
     spawned: bool,
 }
 
+/// Pause/resume/single-step commands sent from the render/input thread to
+/// the simulation thread (see `setup_simulation`). The simulation thread
+/// owns the authoritative paused/stepping state; this is just the mailbox.
+enum SimCommand {
+    Pause,
+    Resume,
+    /// Advance exactly this many ticks while otherwise paused.
+    Step(u32),
+}
+
+/// Render-thread handle for sending `SimCommand`s, plus a render-thread-side
+/// mirror of the last requested paused state (so the key-binding system can
+/// toggle without asking the sim thread for its current state first).
+#[derive(Resource)]
+struct SimControl {
+    tx: std::sync::mpsc::Sender<SimCommand>,
+    paused: bool,
+}
+
 fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
@@ -332,6 +392,17 @@ fn setup(
     // bevy 0.20 defaults the camera to AgX tonemapping, which crushes mid-tones
     // and desaturates (measured: texture luma median 114 -> 27 on screen).
     // Linear tonemapping keeps the aerial photography's own colours.
+    // IBL reflections for the airframe's metallic paint. `EnvironmentMapLight`
+    // needs a pre-filtered diffuse/specular cubemap pair (.ktx2); this repo
+    // does not ship one. Bake a pair from any HDRI with Bevy's own
+    // `cargo run --example generate_environment_map_light` tool (or an
+    // external baker such as Filament's `cmgen`) and drop the two files at
+    // the paths below. Until then `AssetServer::load` resolves to a
+    // not-yet-loaded handle and the renderer falls back to the single
+    // directional light + ambient light above - no crash, just no IBL.
+    let env_diffuse: Handle<Image> = assets.load("environment/diffuse.ktx2");
+    let env_specular: Handle<Image> = assets.load("environment/specular.ktx2");
+
     commands.spawn((
         AmbientLight {
             color: Color::srgb(0.78, 0.85, 1.0),
@@ -353,6 +424,12 @@ fn setup(
             },
             ..default()
         },
+        EnvironmentMapLight {
+            diffuse_map: env_diffuse,
+            specular_map: env_specular,
+            intensity: 1000.0,
+            ..default()
+        },
         OrbitCamera {
             yaw: 0.6,
             pitch: 0.34,
@@ -367,7 +444,57 @@ fn setup(
     // still something on screen if the simulation config fails to load.
     // `setup_simulation` spawns any additional vehicles (index 1..n) once the
     // config is known.
-    aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0);
+    let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0);
+
+    // Nose camera: a second `Camera3d` parented to vehicle 0, rendering into
+    // an off-screen texture instead of the window. Being a child entity, it
+    // inherits the aircraft's world transform every frame for free - no sync
+    // system needed, unlike the orbit camera.
+    //
+    // NOTE: this gives you a live render-to-texture feed you can see on
+    // screen (the inset below) but does NOT yet perform a GPU->CPU readback,
+    // so nothing outside the renderer (a vision algorithm, a MAVLink camera
+    // stream) can consume these pixels yet. That needs `bevy::render::render_resource::Readback`
+    // (or an equivalent async map-and-copy) wired up as a follow-up; the
+    // exact readback API has moved between Bevy versions, so verify it
+    // against the bevy 0.20 docs/examples before wiring it to a consumer.
+    let nose_cam_size = bevy::render::render_resource::Extent3d {
+        width: 320,
+        height: 240,
+        depth_or_array_layers: 1,
+    };
+    let mut nose_cam_image = Image::new_fill(
+        nose_cam_size,
+        bevy::render::render_resource::TextureDimension::D2,
+        &[20, 20, 24, 255],
+        bevy::render::render_resource::TextureFormat::Bgra8UnormSrgb,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    nose_cam_image.texture_descriptor.usage = bevy::render::render_resource::TextureUsages::TEXTURE_BINDING
+        | bevy::render::render_resource::TextureUsages::COPY_DST
+        | bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT;
+    let nose_cam_target = images.add(nose_cam_image);
+
+    aircraft::spawn_nose_camera(&mut commands, aircraft0, nose_cam_target.clone());
+
+    // On-screen inset so the nose camera's output is visually verifiable
+    // without needing the readback step above.
+    commands.spawn((
+        ImageNode::new(nose_cam_target),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(16.0),
+            // Center vertically aligned with the bottom-right attitude HUD
+            // sphere (at the default 1280x720 design size its centre sits
+            // 153.2 px above the window bottom, minus half the 180 px inset).
+            bottom: Val::Px(63.0),
+            width: Val::Px(240.0),
+            height: Val::Px(180.0),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BorderColor::from(Color::srgb(0.2, 0.9, 0.5)),
+    ));
 }
 
 fn spawn_terrain_when_ready(
@@ -410,6 +537,40 @@ fn window_shortcuts(
                 _ => WindowMode::Windowed,
             };
             info!("window mode -> {:?}", window.mode);
+        }
+    }
+}
+
+/// `Space` toggles pause/resume; `.` steps exactly one simulation tick while
+/// paused (pausing first if not already paused). Both act through the
+/// `SimCommand` mailbox in `SimControl` — the simulation thread's own pacing
+/// clock stays authoritative; this system only expresses user intent.
+/// A no-op (not an error) before `setup_simulation` has inserted `SimControl`,
+/// e.g. the one frame where the config failed to load.
+fn sim_time_control_keys(keys: Res<ButtonInput<KeyCode>>, control: Option<ResMut<SimControl>>) {
+    let Some(mut control) = control else {
+        return;
+    };
+    if keys.just_pressed(KeyCode::Space) {
+        control.paused = !control.paused;
+        let cmd = if control.paused {
+            SimCommand::Pause
+        } else {
+            SimCommand::Resume
+        };
+        match control.tx.send(cmd) {
+            Ok(()) => info!(
+                "simulation {}",
+                if control.paused { "paused" } else { "resumed" }
+            ),
+            Err(_) => warn!("sim_time_control_keys: simulation thread is gone"),
+        }
+    }
+    if keys.just_pressed(KeyCode::Period) {
+        control.paused = true;
+        match control.tx.send(SimCommand::Step(1)) {
+            Ok(()) => info!("simulation: single step"),
+            Err(_) => warn!("sim_time_control_keys: simulation thread is gone"),
         }
     }
 }

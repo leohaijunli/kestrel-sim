@@ -11,6 +11,7 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::camera::RenderTarget;
 
 use crate::stl::load_stl_mesh;
 
@@ -85,6 +86,40 @@ pub fn spawn_aircraft(
         .id();
     spawn_ring(commands, meshes, materials, index);
     parent
+}
+
+/// Marks the aircraft-mounted "nose camera" child entity. Its render target
+/// is the `Image` handle `main.rs::setup` also shows as an on-screen inset;
+/// feeding those pixels to an external consumer (a vision algorithm, a
+/// MAVLink camera stream) still needs a GPU->CPU readback step this does not
+/// add yet — see the call site for why that is left as a follow-up.
+#[derive(Component)]
+pub struct NoseCameraMarker;
+
+/// Spawn a camera mounted at the aircraft's nose, rendering into `target`
+/// instead of the window. Parented to `aircraft_root` so it inherits that
+/// entity's world transform every frame with no extra sync system, the same
+/// way the propeller/ring children do.
+///
+/// The local offset/orientation below is approximate (forward and slightly
+/// up from the model origin, looking down local -Z per Bevy's camera
+/// convention) — nudge it once you can see the inset on screen, the STL's
+/// exact nose position was not re-derived here.
+pub fn spawn_nose_camera(commands: &mut Commands, aircraft_root: Entity, target: Handle<Image>) {
+    commands.entity(aircraft_root).with_children(|b| {
+        b.spawn((
+            NoseCameraMarker,
+            Camera3d::default(),
+            Camera {
+                order: 1,
+                ..default()
+            },
+            // Bevy 0.20 moved the render target out of `Camera` into its own
+            // component (`RenderTarget::Image`).
+            RenderTarget::Image(target.into()),
+            Transform::from_xyz(0.0, 0.05, -0.25).looking_to(Vec3::NEG_Z, Vec3::Y),
+        ));
+    });
 }
 
 /// Spins the propeller blades. Each blade stores its hub position and base

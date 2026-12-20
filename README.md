@@ -32,7 +32,8 @@ KestrelSim/
 │  ├─ sensor_model.rs       # 传感器误差模型
 │  ├─ main_types.rs         # 主线程/仿真线程共享快照类型
 │  ├─ math.rs               # 向量/四元数/大地测量工具
-│  └─ fdm/                  # 飞控动力学后端（JSBSim Python 桥）
+│  ├─ fdm/                  # 飞控动力学后端（JSBSim Python 桥）
+│  └─ bin/kestrel_headless.rs # 无渲染模式入口（`cargo build --bin kestrel_headless`）
 ├─ python/jsbsim_bridge.py  # JSBSim 常驻桥接进程
 ├─ assets/
 │  ├─ aircraft/             # 飞机 STL / 螺旋桨 DAE
@@ -95,9 +96,31 @@ $env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
 运行时行为：
 
 - 窗口标题 `KestrelSim`，默认 1280×720，可自由缩放；`F11` 切换无边框全屏，`Esc` 退出。
+- 时间控制：`Space` 暂停/恢复仿真，`.`（句点）在暂停状态下单步推进一个仿真周期。
+- 左下角叠加机头摄像头（离屏渲染）画面；当前仅用于画面预览，尚未做 GPU→CPU 回读供外部视觉算法或 MAVLink 视频流消费。机头摄像头位置/朝向为近似值，可按需要调整。
+- IBL 环境光照：当前仓库未附带 `assets/environment/diffuse.ktx2` 与 `assets/environment/specular.ktx2`，缺失时自动回退为方向光 + 环境光（日志会提示资源缺失，不影响运行）；放入这两个 ktx2 文件即可启用金属漆面反射。
 - 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
 - 若配置了 `log_csv`，CSV 日志按相对 crate 目录解析（默认 `logs/kestrel_sim.csv`），父目录会自动创建。
-- 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。
+- 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。该功能仅在 debug 构建中启用（`cargo build`）；`--release` 构建不写截图。
+
+### 无渲染模式（headless）
+
+仿真核心不依赖 Bevy，可脱离窗口与 GPU 运行，适合批量参数扫描、CI 回归或无显示环境：
+
+```powershell
+cargo build --release --bin kestrel_headless
+.\target\release\kestrel_headless.exe --config config/kestrel_sim.json --duration 60
+```
+
+参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `--config PATH` | 配置文件；缺省时依次取 `$KESTREL_SIM_CONFIG`、当前目录下的 `config/kestrel_sim.json` |
+| `--duration SECS` | 仿真时长（秒）；省略则运行到 Ctrl-C |
+| `--realtime` | 按墙钟节奏推进；省略则以 FDM 后端允许的最快速度运行 |
+
+CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输出路径仍由配置中的 `log_csv` 决定，可直接交给数据监测页面或 `monitor/monitor_gui.py` 分析。配置加载失败或仿真步进失败时返回非零退出码。
 
 ## 配置说明（`config/kestrel_sim.json`）
 

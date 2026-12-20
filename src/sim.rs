@@ -13,7 +13,7 @@
 //! 5. append a decimated row to the optional CSV log.
 
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::BufWriter;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -88,11 +88,49 @@ struct HilVehicleState {
     sensors: Option<crate::sensor_model::SensorModel>,
 }
 
-struct CsvLog {
-    writer: BufWriter<File>,
+/// One CSV log row; field order here *is* the column order, and the header
+/// line is derived from these field names by the `csv` writer on the first
+/// row. There is no separate header constant to keep in sync with a
+/// hand-written positional `format!` string, which was the previous design
+/// (a field inserted in the wrong position would silently misalign every
+/// column after it). Numeric fields are pre-formatted to the same fixed
+/// precision the old `format!` used, so existing tooling that parses this
+/// CSV (monitor_analysis.py, dashboard_template.html) sees byte-identical
+/// column text.
+#[derive(serde::Serialize)]
+struct LogRow<'a> {
+    time_s: String,
+    vehicle: &'a str,
+    lat_deg: String,
+    lon_deg: String,
+    alt_msl_m: String,
+    alt_rel_m: String,
+    pos_n_m: String,
+    pos_e_m: String,
+    pos_d_m: String,
+    vn_mps: String,
+    ve_mps: String,
+    vd_mps: String,
+    roll_deg: String,
+    pitch_deg: String,
+    yaw_deg: String,
+    p_rps: String,
+    q_rps: String,
+    r_rps: String,
+    airspeed_mps: String,
+    throttle: String,
+    on_ground: u8,
+    armed: u8,
+    mode: &'a str,
+    act0: String,
+    act1: String,
+    act2: String,
+    act3: String,
 }
 
-const CSV_HEADER: &str = "time_s,vehicle,lat_deg,lon_deg,alt_msl_m,alt_rel_m,pos_n_m,pos_e_m,pos_d_m,vn_mps,ve_mps,vd_mps,roll_deg,pitch_deg,yaw_deg,p_rps,q_rps,r_rps,airspeed_mps,throttle,on_ground,armed,mode,act0,act1,act2,act3\n";
+struct CsvLog {
+    writer: csv::Writer<BufWriter<File>>,
+}
 
 impl CsvLog {
     fn open(path: &std::path::Path) -> Result<Self, String> {
@@ -105,13 +143,9 @@ impl CsvLog {
         }
         let file = File::create(path)
             .map_err(|e| format!("failed to create log file {}: {e}", path.display()))?;
-        let mut writer = BufWriter::new(file);
-        writer
-            .write_all(CSV_HEADER.as_bytes())
-            .map_err(|e| format!("failed to write CSV header: {e}"))?;
-        writer
-            .flush()
-            .map_err(|e| format!("failed to flush CSV header: {e}"))?;
+        // `has_headers(true)` (the default) writes the header row from
+        // `LogRow`'s field names the first time `serialize` is called below.
+        let writer = csv::WriterBuilder::new().from_writer(BufWriter::new(file));
         Ok(Self { writer })
     }
 }
@@ -601,52 +635,51 @@ impl Simulation {
             return Ok(());
         }
         let n = self.config.vehicles.len();
-        let mut text = String::new();
         for i in 0..n {
             let state = self.backend.state(i);
             let telem = self.backend.telemetry(i);
             let (roll, pitch, yaw) = quat_to_euler(state.quat);
             let (mode, armed) = match &self.autopilots[i] {
-                Some(ap) => (ap.mode.name(), if ap.armed { 1 } else { 0 }),
-                None => ("HIL", 0),
+                Some(ap) => (ap.mode.name(), if ap.armed { 1u8 } else { 0u8 }),
+                None => ("HIL", 0u8),
             };
             let cmd = &self.last_commands[i];
-            let act = [cmd.get(0), cmd.get(1), cmd.get(2), cmd.get(3)];
-            text.push_str(&format!(
-                "{:.3},{},{:.7},{:.7},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.4},{:.4},{:.4},{:.3},{:.3},{},{},{},{:.4},{:.4},{:.4},{:.4}\n",
-                self.sim_time,
-                self.config.vehicles[i].name,
-                state.lat_deg,
-                state.lon_deg,
-                state.alt_msl_m,
-                state.altitude_rel_m(),
-                state.pos_ned[0],
-                state.pos_ned[1],
-                state.pos_ned[2],
-                state.vel_ned[0],
-                state.vel_ned[1],
-                state.vel_ned[2],
-                roll.to_degrees(),
-                pitch.to_degrees(),
-                yaw.to_degrees(),
-                state.omega_body[0],
-                state.omega_body[1],
-                state.omega_body[2],
-                telem.airspeed_mps,
-                telem.throttle,
-                if state.on_ground { 1 } else { 0 },
+            let row = LogRow {
+                time_s: format!("{:.3}", self.sim_time),
+                vehicle: &self.config.vehicles[i].name,
+                lat_deg: format!("{:.7}", state.lat_deg),
+                lon_deg: format!("{:.7}", state.lon_deg),
+                alt_msl_m: format!("{:.3}", state.alt_msl_m),
+                alt_rel_m: format!("{:.3}", state.altitude_rel_m()),
+                pos_n_m: format!("{:.3}", state.pos_ned[0]),
+                pos_e_m: format!("{:.3}", state.pos_ned[1]),
+                pos_d_m: format!("{:.3}", state.pos_ned[2]),
+                vn_mps: format!("{:.3}", state.vel_ned[0]),
+                ve_mps: format!("{:.3}", state.vel_ned[1]),
+                vd_mps: format!("{:.3}", state.vel_ned[2]),
+                roll_deg: format!("{:.3}", roll.to_degrees()),
+                pitch_deg: format!("{:.3}", pitch.to_degrees()),
+                yaw_deg: format!("{:.3}", yaw.to_degrees()),
+                p_rps: format!("{:.4}", state.omega_body[0]),
+                q_rps: format!("{:.4}", state.omega_body[1]),
+                r_rps: format!("{:.4}", state.omega_body[2]),
+                airspeed_mps: format!("{:.3}", telem.airspeed_mps),
+                throttle: format!("{:.3}", telem.throttle),
+                on_ground: if state.on_ground { 1 } else { 0 },
                 armed,
                 mode,
-                act[0],
-                act[1],
-                act[2],
-                act[3],
-            ));
+                act0: format!("{:.4}", cmd.get(0)),
+                act1: format!("{:.4}", cmd.get(1)),
+                act2: format!("{:.4}", cmd.get(2)),
+                act3: format!("{:.4}", cmd.get(3)),
+            };
+            if let Some(log) = self.log.as_mut() {
+                log.writer
+                    .serialize(&row)
+                    .map_err(|e| format!("failed to write CSV row: {e}"))?;
+            }
         }
         if let Some(log) = self.log.as_mut() {
-            log.writer
-                .write_all(text.as_bytes())
-                .map_err(|e| format!("failed to write CSV log: {e}"))?;
             log.writer
                 .flush()
                 .map_err(|e| format!("failed to flush CSV log: {e}"))?;
