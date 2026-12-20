@@ -81,6 +81,15 @@ pub fn load_albedo(assets: &AssetServer) -> Handle<Image> {
     assets.load(format!("terrain/{name}"))
 }
 
+/// Load the terrain normal map via the asset server. Generated alongside the
+/// albedo by `tools/fetch_scene.py`; adds surface micro-detail (rock/foliage
+/// relief) that the base-colour-only material was missing.
+pub fn load_normal_map(assets: &AssetServer) -> Handle<Image> {
+    let name = std::env::var("KESTREL_NORMAL")
+        .unwrap_or_else(|_| "terrain_normal.png".into());
+    assets.load(format!("terrain/{name}"))
+}
+
 /// Build a terrain mesh from a loaded height image.
 ///
 /// `img` is an 8-bit or 16-bit greyscale heightmap; the red channel maps to
@@ -225,6 +234,7 @@ pub fn spawn_terrain_if_ready(
     images: &Assets<Image>,
     height: &Handle<Image>,
     albedo: &Handle<Image>,
+    normal: &Handle<Image>,
     spawned: &mut bool,
     spec: &TerrainSpec,
 ) -> bool {
@@ -243,6 +253,9 @@ pub fn spawn_terrain_if_ready(
         sample_height_m(himg, 0),
     );
     let Some(_aimg) = images.get(albedo) else {
+        return false;
+    };
+    let Some(_nimg) = images.get(normal) else {
         return false;
     };
     // Report what the decoder actually produced, so a corrupt or empty GPU
@@ -276,7 +289,10 @@ pub fn spawn_terrain_if_ready(
     // emissive (a red frame means mesh + lighting are fine). KESTREL_TEX_PLANE=1
     // additionally spawns a 200 m quad 40 m above the pad using the same albedo
     // handle, unlit, so we can tell a broken texture from a lighting problem.
-    let flat_red = std::env::var("KESTREL_FLAT_RED").is_ok();
+    // Diagnostic overrides are debug-build only: a release build should never
+    // silently pick up a leftover KESTREL_FLAT_RED/TEX_PLANE env var (e.g. a
+    // CI variable collision) and render an unexpected scene with no hint why.
+    let flat_red = cfg!(debug_assertions) && std::env::var("KESTREL_FLAT_RED").is_ok();
     let mat = if flat_red {
         info!("diagnostic: flat emissive red terrain (no texture)");
         StandardMaterial {
@@ -289,14 +305,17 @@ pub fn spawn_terrain_if_ready(
         // Lit PBR: the relief must cast shadows, otherwise hills and flat
         // ground look identical from above. The Esri mosaic is already
         // display-referred, so keep albedo near 1.0 and let the sun shape it.
+        // The normal map adds surface micro-detail (rock/foliage relief) on
+        // top of the heightfield mesh's own resolution.
         StandardMaterial {
             base_color_texture: Some(albedo.clone()),
+            normal_map_texture: Some(normal.clone()),
             perceptual_roughness: 0.92,
             metallic: 0.0,
             ..default()
         }
     };
-    if std::env::var("KESTREL_TEX_PLANE").is_ok() {
+    if cfg!(debug_assertions) && std::env::var("KESTREL_TEX_PLANE").is_ok() {
         let white = std::env::var("KESTREL_WHITE_PLANE").is_ok();
         info!("diagnostic: spawning {} plane at y=60", if white { "white" } else { "albedo" });
         let mut quad = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);

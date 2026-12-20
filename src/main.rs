@@ -11,6 +11,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::CascadeShadowConfigBuilder;
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 
 use kestrel_sim::config::SimConfig;
@@ -33,8 +34,8 @@ fn main() {
     // Bevy resolves `AssetPlugin.file_path` relative to the executable directory
     // on Windows; embed the crate manifest dir at compile time for an absolute root.
     let asset_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-    App::new()
-        .insert_resource(ClearColor(Color::srgb(0.55, 0.72, 0.88)))
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb(0.55, 0.72, 0.88)))
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin {
@@ -63,29 +64,47 @@ fn main() {
         .insert_resource(TrailEnabled(true))
         .init_resource::<TrailTracker>()
         .add_systems(Startup, (setup, setup_simulation, hud::setup_hud))
+        // Simulation-sync systems: copy the latest sim-thread snapshot into
+        // the render world every frame.
         .add_systems(
             Update,
             (
                 spawn_terrain_when_ready,
-                orbit_camera,
-                window_shortcuts,
-                auto_screenshot,
-                log_camera_once,
                 sync_aircraft_from_sim,
                 aircraft::animate_ring,
                 animate_props_from_sim,
-                hud::toggle_trail,
-                hud::age_trail,
-                hud::append_trail_point,
             ),
         )
-        .add_systems(EguiPrimaryContextPass, hud::draw_hud)
-        .run();
+        // User-interaction systems (camera orbit, window shortcuts).
+        .add_systems(Update, (orbit_camera, window_shortcuts))
+        // Trail (flight-path) systems have an implicit ordering dependency:
+        // a key press must be seen before aging existing points, and existing
+        // points must be aged before a new one is appended. `.chain()` makes
+        // that explicit instead of relying on registration order, which Bevy's
+        // parallel scheduler does not otherwise guarantee once more systems
+        // are added to this set.
+        .add_systems(
+            Update,
+            (hud::toggle_trail, hud::age_trail, hud::append_trail_point).chain(),
+        )
+        .add_systems(EguiPrimaryContextPass, hud::draw_hud);
+
+    // Development-only diagnostics: a fixed-time auto-screenshot and a
+    // one-shot camera/terrain log line. These exist to verify the rendered
+    // scene during development and have no place in a release build.
+    #[cfg(debug_assertions)]
+    app.add_systems(Update, (auto_screenshot, log_camera_once));
+
+    app.run();
 }
 
 /// Create the flight simulation from `config/kestrel_sim.json` and store it as a
 /// resource. The JSBSim Python bridge is spawned here.
-fn setup_simulation(mut commands: Commands) {
+fn setup_simulation(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let config_path = std::env::var_os("KESTREL_SIM_CONFIG")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIG_PATH));
@@ -119,6 +138,12 @@ fn setup_simulation(mut commands: Commands) {
             );
             let dt = sim.config().dt;
             let n = sim.config().vehicles.len();
+            // Vehicle 0's visual was already spawned in `setup`; spawn the
+            // rest now that the vehicle count is known (configs may declare
+            // 1..=16 vehicles, see `config.rs::SimConfig::validate`).
+            for i in 1..n {
+                aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, i);
+            }
             let snapshots = Arc::new(Mutex::new(
                 (0..n)
                     .map(|i| {
@@ -246,6 +271,7 @@ struct OrbitCamera {
 struct TerrainHandles {
     height: Handle<Image>,
     albedo: Handle<Image>,
+    normal: Handle<Image>,
     spawned: bool,
 }
 
@@ -257,6 +283,7 @@ fn setup(
 ) {
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
+    let normal = terrain::load_normal_map(&assets);
     // Terrain scale/pad come from terrain_meta.json (auto-downloaded per home);
     // the trail needs the same scale to project the ground track correctly.
     let spec = terrain::TerrainSpec::from_meta();
@@ -270,6 +297,7 @@ fn setup(
     commands.insert_resource(TerrainHandles {
         height,
         albedo,
+        normal,
         spawned: false,
     });
 
@@ -312,6 +340,19 @@ fn setup(
         },
         Camera3d::default(),
         Tonemapping::Linear,
+        // 4x MSAA: cheap, immediate win on the aerial texture's sharp edges
+        // and the terrain mesh silhouette against the sky.
+        Msaa::Sample4,
+        // Distance fog so the 3 km terrain patch fades into the sky colour
+        // instead of cutting off hard at its edge.
+        DistanceFog {
+            color: Color::srgb(0.75, 0.84, 0.92),
+            falloff: FogFalloff::Linear {
+                start: 1500.0,
+                end: 3000.0,
+            },
+            ..default()
+        },
         OrbitCamera {
             yaw: 0.6,
             pitch: 0.34,
@@ -322,7 +363,10 @@ fn setup(
         Transform::from_xyz(0.0, 4.5, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Spawn the quadrotor visual (one vehicle, index 0).
+    // Spawn the quadrotor visual for vehicle 0 unconditionally, so there is
+    // still something on screen if the simulation config fails to load.
+    // `setup_simulation` spawns any additional vehicles (index 1..n) once the
+    // config is known.
     aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0);
 }
 
@@ -339,9 +383,10 @@ fn spawn_terrain_when_ready(
     }
     let h = handles.height.clone();
     let a = handles.albedo.clone();
+    let nmap = handles.normal.clone();
     terrain::spawn_terrain_if_ready(
         &mut commands, &mut meshes, &mut materials, &images,
-        &h, &a, &mut handles.spawned, &spec,
+        &h, &a, &nmap, &mut handles.spawned, &spec,
     );
 }
 
