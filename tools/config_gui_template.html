@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KestrelSim · JSBSim Config</title>
+<style>
+  :root {
+    --bg: #090e1a;
+    --panel: #111a2c;
+    --panel-2: #0d1526;
+    --line: #22304a;
+    --text: #e7eefb;
+    --muted: #8da2c2;
+    --faint: #5c6f8e;
+    --accent: #46d3ff;
+    --green: #3ddc97;
+    --orange: #ffb454;
+    --purple: #b28dff;
+    --red: #ff6b7a;
+    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1100px 600px at 12% -10%, rgba(70, 211, 255, .10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(178, 141, 255, .08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  .topbar {
+    display: flex; align-items: center; gap: 18px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(9, 14, 26, .86);
+    backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 225px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(70,211,255,.22), rgba(178,141,255,.22));
+    border: 1px solid rgba(70,211,255,.35);
+    color: var(--accent); font-size: 19px;
+    box-shadow: 0 0 24px rgba(70,211,255,.14) inset;
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .2px; font-weight: 650; }
+  .brand p { margin: 0; font-size: 11.5px; color: var(--muted); }
+  .filebox { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .name-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+  .filebox .name {
+    font: 600 12.5px/1.3 var(--mono); color: #cfe3ff;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .filebox .meta { font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font: 700 9.5px/1 var(--mono); letter-spacing: .10em;
+    color: var(--accent); border: 1px solid rgba(70,211,255,.4);
+    background: rgba(70,211,255,.10); border-radius: 999px; padding: 3px 7px;
+    white-space: nowrap; flex: 0 0 auto;
+  }
+  .badge.ok { color: var(--green); border-color: rgba(61,220,151,.4); background: rgba(61,220,151,.10); }
+  .badge.warn { color: var(--orange); border-color: rgba(255,180,84,.45); background: rgba(255,180,84,.09); }
+  .badge.bad { color: var(--red); border-color: rgba(255,107,122,.5); background: rgba(255,107,122,.10); }
+  .badge.neutral { color: #cfe3ff; border-color: #3c5279; background: rgba(60,82,121,.15); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  button {
+    appearance: none; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: #162238; color: var(--text);
+    padding: 8px 13px; font: 600 12.5px/1 "Segoe UI", system-ui, sans-serif;
+    transition: border-color .15s, background .15s, transform .05s;
+  }
+  button:hover { border-color: #3c5279; background: #1a2944; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:disabled:hover { border-color: var(--line); background: #162238; }
+  button.primary {
+    border-color: rgba(70,211,255,.45);
+    background: linear-gradient(180deg, rgba(70,211,255,.20), rgba(70,211,255,.10));
+    color: #d9f7ff;
+  }
+  button.danger { border-color: rgba(255,107,122,.4); color: #ffc9d0; background: rgba(255,107,122,.10); }
+  button.mini { padding: 6px 11px; font-size: 11.5px; border-radius: 8px; }
+  button.icon-btn { border: 1px solid var(--line); background: transparent; color: var(--red); border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 12px; }
+  button.icon-btn:hover { background: rgba(255,107,122,.12); border-color: rgba(255,107,122,.5); }
+  .layout {
+    display: grid; grid-template-columns: 262px minmax(0, 1fr);
+    gap: 14px; padding: 14px; align-items: start;
+  }
+  .sidebar { display: flex; flex-direction: column; gap: 14px; min-width: 0; position: sticky; top: 78px; }
+  .editor { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .panel {
+    background: linear-gradient(180deg, rgba(20,31,52,.92), rgba(13,21,38,.94));
+    border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.18);
+    display: flex; flex-direction: column; min-width: 0;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 11px 14px 9px; border-bottom: 1px solid rgba(34,48,74,.75);
+  }
+  .panel-head h2 {
+    margin: 0; font-size: 12px; letter-spacing: .10em; text-transform: uppercase;
+    color: #b9cbe6; font-weight: 650;
+  }
+  .panel-head .sub { font-size: 11.5px; color: var(--faint); text-align: right; }
+  section.sec { scroll-margin-top: 78px; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(218px, 1fr));
+    gap: 12px 14px; padding: 14px;
+  }
+  .subhead {
+    padding: 14px 14px 0; font-size: 10.5px; letter-spacing: .10em;
+    text-transform: uppercase; color: var(--accent); font-weight: 650;
+  }
+  .subhead-full { grid-column: 1 / -1; font-size: 10.5px; letter-spacing: .10em; text-transform: uppercase; color: var(--accent); font-weight: 650; margin-top: 4px; }
+  .badge-row { display: flex; align-items: center; gap: 10px; padding: 13px 14px 0; flex-wrap: wrap; }
+  .badge-chip {
+    font: 600 10.5px/1 var(--mono); letter-spacing: .05em; padding: 4px 8px; border-radius: 999px;
+    border: 1px solid rgba(70,211,255,.4); color: var(--accent); background: rgba(70,211,255,.09);
+  }
+  .sub-inline { font-size: 11.5px; color: var(--faint); }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field.wide { grid-column: 1 / -1; }
+  .field .lbl { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .field .lbl b { font-weight: 600; color: #cfe3ff; }
+  .field .lbl code { font: 10.5px/1 var(--mono); color: var(--faint); }
+  .input-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .input-row input { flex: 1; min-width: 0; }
+  .unit { font: 10.5px/1 var(--mono); color: var(--faint); white-space: nowrap; flex: 0 0 auto; }
+  .help { font-size: 10.5px; color: var(--faint); line-height: 1.4; }
+  .caps { display: flex; gap: 8px; padding-left: 1px; }
+  .cap { font: 9.5px/1 var(--mono); color: var(--faint); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; padding: 2px 0; }
+  .check input { flex: 0 0 auto; }
+  .check b { color: #cfe3ff; }
+  input[type="text"], input[type="number"], select {
+    width: 100%; min-width: 0; background: #0b1322; color: var(--text);
+    border: 1px solid #2a3b58; border-radius: 8px; padding: 7px 9px;
+    font: 12.5px/1.3 var(--mono); outline: none;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus {
+    border-color: rgba(70,211,255,.6); box-shadow: 0 0 0 3px rgba(70,211,255,.12);
+  }
+  input[type="text"]:disabled, input[type="number"]:disabled { opacity: .45; }
+  input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+  .vehicle-list { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+  .vehicle-item { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+  .vehicle-item .vi-name { font: 600 12.5px/1.2 var(--mono); color: #cfe3ff; }
+  .vehicle-item .vi-sub { font-size: 10.5px; color: var(--faint); }
+  .vehicle-item.active {
+    border-color: rgba(70,211,255,.55);
+    background: linear-gradient(180deg, rgba(70,211,255,.16), rgba(70,211,255,.07));
+  }
+  .side-actions { display: flex; gap: 8px; padding: 10px; flex-wrap: wrap; }
+  .side-actions button { flex: 1 1 auto; }
+  .section-nav { display: flex; flex-direction: column; padding: 8px; gap: 2px; }
+  .section-nav a { color: var(--muted); text-decoration: none; font-size: 12px; padding: 6px 9px; border-radius: 8px; }
+  .section-nav a:hover { background: rgba(70,211,255,.08); color: var(--text); }
+  .summary { padding: 10px 12px; font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+  .summary .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .summary .row b { color: #cfe3ff; font-family: var(--mono); font-weight: 600; font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .summary .row span { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .prop-list { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .prop-row { display: grid; grid-template-columns: minmax(140px, 1fr) 130px 30px; gap: 8px; align-items: center; }
+  .actions-inline { display: flex; gap: 8px; padding: 2px 14px 14px; flex-wrap: wrap; }
+  .sensor-table { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 4px; }
+  .sensor-head, .sensor-row { display: grid; grid-template-columns: 150px repeat(4, minmax(84px, 1fr)); gap: 8px; align-items: center; }
+  .sensor-head span { font: 9.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 0 2px; }
+  .sensor-name { font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; }
+  .sensor-name small { font: 10px/1 var(--mono); color: var(--faint); }
+  .json-wrap { position: relative; padding: 14px; }
+  .json-preview {
+    max-height: 480px; overflow: auto; background: #0b1322; border: 1px solid #22304a;
+    border-radius: 10px; padding: 12px; font: 11.5px/1.55 var(--mono);
+    color: #b9d8e8; white-space: pre; margin: 0;
+  }
+  .json-wrap .mini { position: absolute; top: 22px; right: 22px; }
+  .banner { margin: 14px 14px 0; border-radius: 12px; border: 1px solid var(--line); padding: 10px 14px; background: rgba(9,14,26,.7); }
+  .banner h3 { margin: 0 0 6px; font-size: 12.5px; }
+  .banner ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+  .banner.ok { border-color: rgba(61,220,151,.45); } .banner.ok h3 { color: var(--green); }
+  .banner.error { border-color: rgba(255,107,122,.5); } .banner.error h3 { color: var(--red); } .banner.error ul { color: #ffc9d0; }
+  footer {
+    display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 8px 20px 16px; color: var(--faint); font-size: 11px;
+  }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static; }
+    .topbar { flex-wrap: wrap; }
+    .filebox { order: 3; flex-basis: 100%; }
+    .actions { margin-left: auto; }
+  }
+  @media (max-width: 620px) {
+    .brand { min-width: 0; }
+    .brand p { display: none; }
+    .sensor-head, .sensor-row { grid-template-columns: 110px repeat(4, minmax(64px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">⚙</div>
+    <div>
+      <h1>JSBSim Config</h1>
+      <p>KestrelSim · FDM + autopilot + sensors</p>
+    </div>
+  </div>
+  <div class="filebox">
+    <div class="name-row">
+      <span class="name" id="cfgPath">config/kestrel_sim.json</span>
+      <span class="badge neutral" id="statusBadge">LOADING</span>
+      <span class="badge" id="validBadge" hidden>—</span>
+    </div>
+    <span class="meta" id="cfgMeta">Loading…</span>
+  </div>
+  <div class="actions">
+    <button id="reloadBtn" title="Reload from disk (discards unsaved edits)">Reload</button>
+    <button id="validateBtn" title="Run config validation against src/config.rs rules">Validate</button>
+    <button id="downloadBtn" title="Download the current JSON">Download</button>
+    <button class="primary" id="saveBtn" title="Validate and write the config file (Ctrl+S)">Save</button>
+  </div>
+</header>
+
+<div class="banner" id="banner" hidden>
+  <h3 id="bannerTitle"></h3>
+  <ul id="errorList"></ul>
+</div>
+
+<main class="layout">
+  <aside class="sidebar">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Vehicles</h2>
+        <span class="sub" id="vehicleCount">—</span>
+      </div>
+      <div class="vehicle-list" id="vehicleList"></div>
+      <div class="side-actions">
+        <button id="addVehicleBtn">+ Add</button>
+        <button id="dupVehicleBtn">Duplicate</button>
+        <button id="removeVehicleBtn" class="danger">Remove</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Sections</h2></div>
+      <nav class="section-nav">
+        <a href="#sec-sim">Simulation</a>
+        <a href="#sec-vehicle">Vehicle &amp; HIL</a>
+        <a href="#sec-fdm">JSBSim FDM</a>
+        <a href="#sec-mr">Multirotor autopilot</a>
+        <a href="#sec-fw">Fixed-wing autopilot</a>
+        <a href="#sec-sensors">Sensors</a>
+        <a href="#sec-json">JSON preview</a>
+      </nav>
+      <div class="side-actions">
+        <button id="resetAllBtn" class="danger" title="Reset the whole editor to the built-in defaults">Reset all to defaults</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Vehicle summary</h2></div>
+      <div class="summary" id="vehicleSummary"></div>
+    </section>
+  </aside>
+
+  <div class="editor" id="editor"></div>
+</main>
+
+<footer>
+  <span>Editing <b id="footPath">—</b> · validation mirrors src/config.rs::validate</span>
+  <span>saves are atomic; invalid configs are never written</span>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const editor = $("editor");
+
+  const state = {
+    config: null,
+    defaultConfig: null,
+    path: "",
+    exists: true,
+    revision: null,
+    dirty: false,
+    errors: [],
+    selected: 0,
+    validateSeq: 0,
+    toastTimer: 0,
+  };
+
+  // ---- helpers -----------------------------------------------------------
+
+  const esc = (s) => String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function segs(path) { return path.split("."); }
+
+  function getPath(path) {
+    let o = state.config;
+    for (const p of segs(path)) {
+      if (o == null) return undefined;
+      const k = /^\d+$/.test(p) ? Number(p) : p;
+      o = o[k];
+    }
+    return o;
+  }
+
+  function setPath(path, value) {
+    const parts = segs(path);
+    let o = state.config;
+    for (let i = 0; i < parts.length - 1; i++) {
+      if (o == null) return;
+      const p = parts[i];
+      const k = /^\d+$/.test(p) ? Number(p) : p;
+      if (o[k] == null || typeof o[k] !== "object") o[k] = {};
+      o = o[k];
+    }
+    if (o == null) return;
+    const last = parts[parts.length - 1];
+    o[/^\d+$/.test(last) ? Number(last) : last] = value;
+  }
+
+  const vp = (sub) => "vehicles." + state.selected + (sub || "");
+
+  function fmtNum(v) {
+    return (typeof v === "number" && Number.isFinite(v)) ? v : "";
+  }
+  function fmtInt(v) {
+    return (typeof v === "number" && Number.isFinite(v)) ? String(Math.trunc(v)) : "";
+  }
+
+  function fieldHtml(label, opts, inputHtml) {
+    const code = opts.pathShow ? `<code>${esc(opts.pathShow)}</code>` : "";
+    const unit = opts.unit ? `<span class="unit">${esc(opts.unit)}</span>` : "";
+    const help = opts.help ? `<small class="help">${esc(opts.help)}</small>` : "";
+    return `<span class="field ${opts.wide ? "wide" : ""}">
+      <span class="lbl"><b>${esc(label)}</b>${code}</span>
+      <span class="input-row">${inputHtml}${unit}</span>
+      ${help}
+    </span>`;
+  }
+
+  function bareNumInput(path, kind, opts) {
+    const v = getPath(path);
+    const val = kind === "int" ? fmtInt(v) : fmtNum(v);
+    return `<input type="number" data-bind="${esc(path)}" data-kind="${kind}"
+      value="${esc(val)}" ${opts && opts.step != null ? `step="${opts.step}"` : "step=\"any\""}>`;
+  }
+
+  function numField(path, label, opts) {
+    opts = opts || {};
+    const v = getPath(path);
+    const kind = opts.kind || "number";
+    const val = kind === "int" ? fmtInt(v) : fmtNum(v);
+    const attrs = [
+      `data-bind="${esc(path)}"`, `data-kind="${kind}"`, `step="${opts.step != null ? opts.step : "any"}"`,
+      opts.min != null ? `min="${opts.min}"` : "",
+      opts.max != null ? `max="${opts.max}"` : "",
+      opts.placeholder != null ? `placeholder="${esc(opts.placeholder)}"` : "",
+    ].join(" ");
+    return fieldHtml(label, opts, `<input type="number" ${attrs} value="${esc(val)}" inputmode="decimal">`);
+  }
+
+  function textField(path, label, opts) {
+    opts = opts || {};
+    const v = getPath(path);
+    const val = (v == null) ? "" : String(v);
+    const kind = opts.kind || (opts.optional ? "optional-text" : "text");
+    return fieldHtml(label, opts, `<input type="text" data-bind="${esc(path)}" data-kind="${kind}"
+      value="${esc(val)}" placeholder="${esc(opts.placeholder || "")}" spellcheck="false"
+      ${opts.list ? `list="${esc(opts.list)}"` : ""}>`);
+  }
+
+  function selectField(path, label, options, opts) {
+    opts = opts || {};
+    const v = getPath(path);
+    const val = (v == null) ? "" : String(v);
+    const inner = options.map((o) =>
+      `<option value="${esc(o.value)}"${String(o.value) === val ? " selected" : ""}>${esc(o.label)}</option>`).join("");
+    return fieldHtml(label, opts, `<select data-bind="${esc(path)}" data-kind="${opts.optional ? "select-optional" : "select"}">${inner}</select>`);
+  }
+
+  function checkField(path, label, opts) {
+    opts = opts || {};
+    const v = !!getPath(path);
+    const help = opts.help ? `<small class="help">${esc(opts.help)}</small>` : "";
+    return `<span class="field ${opts.wide ? "wide" : ""}">
+      <label class="check"><input type="checkbox" data-bind="${esc(path)}" data-kind="bool" ${v ? "checked" : ""}><span><b>${esc(label)}</b></span></label>
+      ${help}
+    </span>`;
+  }
+
+  function arrayField(path, labels, opts) {
+    opts = opts || {};
+    const cur = getPath(path);
+    const isNull = opts.optional && !Array.isArray(cur);
+    const arr = Array.isArray(cur) ? cur : [0, 0, 0];
+    const inputs = arr.map((v, i) =>
+      `<input type="number" data-bind-array="${esc(path)}" data-index="${i}" data-kind="${opts.optional ? "optional-number" : "number"}" step="any" value="${esc(isNull ? "" : fmtNum(arr[i]))}">`).join("");
+    const caps = labels.map((l) => `<span class="cap">${esc(l)}</span>`).join("");
+    const unit = opts.unit ? `<span class="unit">${esc(opts.unit)}</span>` : "";
+    const help = opts.help ? `<small class="help">${esc(opts.help)}</small>` : "";
+    return `<span class="field ${opts.wide ? "wide" : ""}">
+      <span class="lbl"><b>${esc(opts.label || "")}</b>${opts.pathShow ? `<code>${esc(opts.pathShow)}</code>` : ""}</span>
+      <span class="input-row">${inputs}${unit}</span>
+      <span class="caps">${caps}</span>
+      ${help}
+    </span>`;
+  }
+
+  function section(title, sub, id, inner) {
+    return `<section class="panel sec" id="${id}">
+      <div class="panel-head"><h2>${esc(title)}</h2><span class="sub">${esc(sub)}</span></div>
+      ${inner}
+    </section>`;
+  }
+
+  // ---- section renderers -------------------------------------------------
+
+  function renderSimulation() {
+    return section("Simulation", "dt · home · wind · logging", "sec-sim", `
+      <div class="grid">
+        ${numField("dt", "Timestep dt", { unit: "s", step: 0.0005, min: 0.0005, max: 0.05, pathShow: "dt", help: "0.004 s = 250 Hz; range 0.0005–0.05 s." })}
+        ${numField("home.lat_deg", "Home latitude", { unit: "°", step: 0.00001, min: -90, max: 90, pathShow: "home.lat_deg" })}
+        ${numField("home.lon_deg", "Home longitude", { unit: "°", step: 0.00001, min: -180, max: 180, pathShow: "home.lon_deg" })}
+        ${numField("home.alt_msl", "Home altitude MSL", { unit: "m", step: 0.1, pathShow: "home.alt_msl", help: "Geodetic anchor for the local NED origin." })}
+        ${arrayField("wind_ned_mps", ["N", "E", "D"], { label: "Constant wind (NED)", unit: "m/s", pathShow: "wind_ned_mps", help: "Zero = calm air." })}
+        ${textField("log_csv", "CSV log path", { optional: true, placeholder: "logs/kestrel_sim.csv", pathShow: "log_csv", help: "Blank = disabled; --log overrides." })}
+        ${textField("snapshot_udp", "Snapshot UDP target", { optional: true, placeholder: "127.0.0.1:14600", pathShow: "snapshot_udp", help: "JSON state snapshots; blank = disabled." })}
+      </div>`);
+  }
+
+  function hilTcpField() {
+    const v = state.config.vehicles[state.selected];
+    const hil = v.hil_tcp;
+    const enabled = hil != null;
+    const bind = (hil && hil.bind) ? hil.bind : "";
+    return `<span class="field">
+      <span class="lbl"><b>HIL MAVLink TCP server bind</b><code>hil_tcp</code></span>
+      <span class="input-row">
+        <input type="text" id="hilTcpBind" value="${esc(bind)}" placeholder="0.0.0.0:4560" spellcheck="false" ${enabled ? "" : "disabled"}>
+        <label class="check" title="When off, no hil_tcp entry is written"><input type="checkbox" id="hilTcpEnable" ${enabled ? "checked" : ""}><span>Enabled</span></label>
+      </span>
+      <small class="help">HIL sensor messages are sent only on this HIL TCP connection. Blank = disabled; requires input_mode = hil. External autopilot / HIL bridges connect as TCP client (default 127.0.0.1:4560).</small>
+    </span>`;
+  }
+
+  function renderVehicle() {
+    const v = vp("");
+    return section("Vehicle & HIL", state.config.vehicles[state.selected].name || "vehicle", "sec-vehicle", `
+      <div class="subhead">Identity & links</div>
+      <div class="grid">
+        ${textField(v + ".name", "Name", { pathShow: "name", help: "Unique vehicle name, used in logs." })}
+        ${numField(v + ".sysid", "MAVLink system ID", { kind: "int", min: 1, max: 254, step: 1, pathShow: "sysid", help: "1..=254; unique per vehicle." })}
+        ${numField(v + ".compid", "Component ID", { kind: "int", min: 1, max: 255, step: 1, pathShow: "compid", help: "Non-zero." })}
+        ${textField(v + ".udp_bind", "MAVLink UDP bind", { placeholder: "127.0.0.1:14560", pathShow: "udp_bind", help: "IP:port literal the simulator binds; unique per vehicle." })}
+        ${selectField(v + ".input_mode", "Input mode", [
+          { value: "hil", label: "hil — raw HIL actuators from external autopilot / FC" },
+          { value: "direct", label: "direct — built-in autopilot" },
+        ], { pathShow: "input_mode", help: "hil = HIL_ACTUATOR_CONTROLS from an external autopilot; direct = built-in autopilot." })}
+        ${selectField(v + ".hil_encoding", "HIL encoding", [
+          { value: "", label: "auto (unit for quad_x, signed for fixed_wing)" },
+          { value: "unit", label: "unit — motors 0..1, surfaces 0.5 neutral" },
+          { value: "signed", label: "signed — motors 0..1, surfaces -1..1" },
+          { value: "centered", label: "centered — all channels -1..1" },
+        ], { optional: true, pathShow: "hil_encoding" })}
+        ${textField(v + ".hil_channels", "HIL channel map", { optional: true, kind: "hil-channels", placeholder: "4,5,6,7", pathShow: "hil_channels", help: "FDM channel i reads incoming actuator index i (from this comma list). At least 4 entries, each < 16; blank = identity." })}
+        ${numField(v + ".hil_failsafe_timeout_s", "Actuator failsafe timeout", { unit: "s", step: 0.1, min: 0, pathShow: "hil_failsafe_timeout_s", help: "Zero actuators after this many seconds with no commands; 0 disables." })}
+      </div>
+      <div class="subhead">HIL MAVLink TCP server</div>
+      <div class="grid">
+        ${hilTcpField()}
+      </div>
+      <div class="subhead">Initial state (local NED relative to home)</div>
+      <div class="grid">
+        ${arrayField(v + ".initial.pos_ned", ["N", "E", "D"], { label: "Position", unit: "m", pathShow: "initial.pos_ned" })}
+        ${numField(v + ".initial.roll_deg", "Roll", { unit: "°", step: 0.5, pathShow: "initial.roll_deg" })}
+        ${numField(v + ".initial.pitch_deg", "Pitch", { unit: "°", step: 0.5, pathShow: "initial.pitch_deg" })}
+        ${numField(v + ".initial.yaw_deg", "Yaw", { unit: "°", step: 0.5, pathShow: "initial.yaw_deg" })}
+        ${numField(v + ".initial.airspeed_mps", "Initial airspeed", { unit: "m/s", step: 0.5, pathShow: "initial.airspeed_mps", help: "Used when vel_ned is blank." })}
+        ${arrayField(v + ".initial.vel_ned", ["N", "E", "D"], { label: "Initial velocity (optional)", unit: "m/s", optional: true, pathShow: "initial.vel_ned", help: "Explicit NED velocity; all blank = derive from airspeed + attitude." })}
+      </div>`);
+  }
+
+  function renderFdm() {
+    const v = vp("");
+    return section("JSBSim FDM", "model · control · engines · clearance", "sec-fdm", `
+      <div class="badge-row">
+        <span class="badge-chip">fdm.type = jsbsim</span>
+        <span class="sub-inline">each vehicle gets its own FGFDMExec inside python/jsbsim_bridge.py</span>
+      </div>
+      <datalist id="fdmModels">
+        <option value="F450"><option value="c172p"><option value="c172x">
+        <option value="f16"><option value="pa28"><option value="A320">
+        <option value="737"><option value="747">
+      </datalist>
+      <div class="grid">
+        ${textField(v + ".fdm.model", "Aircraft model", { placeholder: "F450", list: "fdmModels", pathShow: "fdm.model", help: "JSBSim aircraft directory name, e.g. F450, c172p, f16, pa28." })}
+        ${selectField(v + ".fdm.control", "Actuator mapping", [
+          { value: "quad_x", label: "quad_x — multirotor (4 motors)" },
+          { value: "fixed_wing", label: "fixed_wing — throttle + elevator/aileron/rudder" },
+        ], { pathShow: "fdm.control", help: "quad_x = multirotor mixer; fixed_wing = conventional control surfaces." })}
+        ${checkField(v + ".fdm.start_engines", "Start engines after init", { help: "Piston/jet engine start for fixed-wing models; ignored by the F450." })}
+        ${numField(v + ".fdm.ground_clearance_m", "Ground clearance", { kind: "optional-number", unit: "m", step: 0.05, placeholder: "auto", pathShow: "fdm.ground_clearance_m", help: "Minimum initial height above local ground; blank = 0.2 m (quad_x) / 1.5 m (fixed_wing). Must be > 0." })}
+      </div>
+      <div class="subhead">Optional JSBSim paths (blank = bundled default)</div>
+      <div class="grid">
+        ${textField(v + ".fdm.root_dir", "JSBSim root", { optional: true, placeholder: "/usr/share/jsbsim", pathShow: "fdm.root_dir" })}
+        ${textField(v + ".fdm.aircraft_path", "Aircraft dir", { optional: true, placeholder: "…/aircraft", pathShow: "fdm.aircraft_path" })}
+        ${textField(v + ".fdm.engine_path", "Engine dir", { optional: true, placeholder: "…/engine", pathShow: "fdm.engine_path" })}
+        ${textField(v + ".fdm.systems_path", "Systems dir", { optional: true, placeholder: "…/systems", pathShow: "fdm.systems_path" })}
+      </div>
+      <div class="subhead">init_properties (extra JSBSim properties)</div>
+      <div class="prop-list">
+        <div id="initPropRows"></div>
+        <div class="actions-inline" style="padding:0">
+          <button type="button" id="addPropBtn" class="mini">+ Add property</button>
+          <button type="button" id="resetFdmBtn" class="mini">Reset JSBSim defaults</button>
+        </div>
+        <small class="help">Properties set after initialisation on every reset, e.g. fcs/throttle-cmd-norm = 0.0.</small>
+      </div>`);
+  }
+
+  function renderMr() {
+    const a = vp(".autopilot");
+    return section("Multirotor autopilot", "direct-mode cascade · mr_*", "sec-mr", `
+      <div class="grid">
+        <div class="subhead-full">Position / velocity cascade</div>
+        ${numField(a + ".mr_kp_pos_h", "Horizontal position Kp", { step: 0.05, pathShow: "mr_kp_pos_h" })}
+        ${numField(a + ".mr_kp_pos_z", "Vertical position Kp", { step: 0.05, pathShow: "mr_kp_pos_z" })}
+        ${numField(a + ".mr_kp_vel_h", "Horizontal velocity Kp", { step: 0.05, pathShow: "mr_kp_vel_h" })}
+        ${numField(a + ".mr_kp_vz", "Vertical velocity Kp", { step: 0.05, pathShow: "mr_kp_vz" })}
+        ${numField(a + ".mr_ki_vz", "Vertical velocity Ki", { step: 0.01, pathShow: "mr_ki_vz" })}
+        <div class="subhead-full">Speed &amp; acceleration limits</div>
+        ${numField(a + ".mr_max_horiz_speed", "Max horizontal speed", { unit: "m/s", step: 0.5, pathShow: "mr_max_horiz_speed", help: "> 0" })}
+        ${numField(a + ".mr_max_vert_speed", "Max vertical speed", { unit: "m/s", step: 0.5, pathShow: "mr_max_vert_speed", help: "> 0" })}
+        ${numField(a + ".mr_max_horiz_accel", "Max horizontal accel", { unit: "m/s²", step: 0.5, pathShow: "mr_max_horiz_accel", help: "> 0" })}
+        ${numField(a + ".mr_max_vert_accel_up", "Max vertical accel up", { unit: "m/s²", step: 0.5, pathShow: "mr_max_vert_accel_up" })}
+        ${numField(a + ".mr_max_vert_accel_down", "Max vertical accel down", { unit: "m/s²", step: 0.5, pathShow: "mr_max_vert_accel_down" })}
+        <div class="subhead-full">Attitude / rate loop</div>
+        ${numField(a + ".mr_k_att", "Attitude gain", { step: 0.5, pathShow: "mr_k_att", help: "> 0" })}
+        ${numField(a + ".mr_k_att_yaw", "Yaw attitude gain", { step: 0.5, pathShow: "mr_k_att_yaw" })}
+        ${numField(a + ".mr_k_rate", "Rate gain", { step: 0.5, pathShow: "mr_k_rate", help: "> 0" })}
+        ${numField(a + ".mr_k_rate_yaw", "Yaw rate gain", { step: 0.5, pathShow: "mr_k_rate_yaw" })}
+        <div class="subhead-full">Motor throttle mapping</div>
+        ${numField(a + ".mr_hover_throttle", "Hover throttle", { step: 0.005, pathShow: "mr_hover_throttle", help: "Motor throttle at T/W = 1 (0.413 for stock F450)." })}
+        ${numField(a + ".mr_throttle_per_tw", "Throttle per T/W", { step: 0.001, pathShow: "mr_throttle_per_tw", help: "1 / TWR (≈ 0.263 for stock F450)." })}
+        <div class="subhead-full">Mission</div>
+        ${numField(a + ".mr_wp_accept_radius", "Waypoint accept radius", { unit: "m", step: 0.5, pathShow: "mr_wp_accept_radius", help: "Used when a mission item radius is 0." })}
+      </div>
+      <div class="actions-inline">
+        <button type="button" id="resetMrBtn" class="mini">Reset multirotor defaults</button>
+      </div>`);
+  }
+
+  function renderFw() {
+    const a = vp(".autopilot");
+    return section("Fixed-wing autopilot", "guidance & attitude · fw_*", "sec-fw", `
+      <div class="grid">
+        <div class="subhead-full">Cruise &amp; speed</div>
+        ${numField(a + ".fw_cruise_airspeed_mps", "Cruise airspeed", { unit: "m/s", step: 0.5, pathShow: "fw_cruise_airspeed_mps", help: "Must exceed fw_min_airspeed." })}
+        ${numField(a + ".fw_cruise_throttle", "Cruise throttle", { step: 0.01, min: 0, max: 1, pathShow: "fw_cruise_throttle" })}
+        ${numField(a + ".fw_min_airspeed", "Min airspeed", { unit: "m/s", step: 0.5, pathShow: "fw_min_airspeed", help: "> 0 and below cruise." })}
+        ${numField(a + ".fw_k_airspeed", "Airspeed gain", { step: 0.01, pathShow: "fw_k_airspeed" })}
+        <div class="subhead-full">Navigation</div>
+        ${numField(a + ".fw_k_heading", "Heading gain", { step: 0.05, pathShow: "fw_k_heading" })}
+        ${numField(a + ".fw_max_bank_rad", "Max bank angle", { unit: "rad", step: 0.01, pathShow: "fw_max_bank_rad", help: "0 < bank < π/2 (default 0.489)." })}
+        ${numField(a + ".fw_loiter_radius_m", "Loiter radius", { unit: "m", step: 5, pathShow: "fw_loiter_radius_m", help: "> 0" })}
+        ${checkField(a + ".fw_loiter_right", "Loiter right (clockwise)", { pathShow: "fw_loiter_right" })}
+        ${numField(a + ".fw_wp_accept_radius", "Waypoint accept radius", { unit: "m", step: 1, pathShow: "fw_wp_accept_radius" })}
+        <div class="subhead-full">Altitude / climb</div>
+        ${numField(a + ".fw_k_alt", "Altitude gain", { step: 0.01, pathShow: "fw_k_alt" })}
+        ${numField(a + ".fw_k_alt_i", "Altitude integral", { step: 0.001, pathShow: "fw_k_alt_i" })}
+        ${numField(a + ".fw_k_vz", "Vertical speed gain", { step: 0.01, pathShow: "fw_k_vz" })}
+        ${numField(a + ".fw_k_climb_throttle", "Climb throttle gain", { step: 0.005, pathShow: "fw_k_climb_throttle" })}
+        ${numField(a + ".fw_max_climb_rate_mps", "Max climb rate", { unit: "m/s", step: 0.5, pathShow: "fw_max_climb_rate_mps" })}
+        <div class="subhead-full">Pitch / attitude</div>
+        ${numField(a + ".fw_pitch_trim_rad", "Pitch trim", { unit: "rad", step: 0.005, pathShow: "fw_pitch_trim_rad" })}
+        ${numField(a + ".fw_max_pitch_rad", "Max pitch angle", { unit: "rad", step: 0.01, pathShow: "fw_max_pitch_rad", help: "0 < pitch < π/2 (default 0.279)." })}
+        ${numField(a + ".fw_k_roll_att", "Roll attitude gain", { step: 0.1, pathShow: "fw_k_roll_att" })}
+        ${numField(a + ".fw_k_roll_rate", "Roll rate gain", { step: 0.1, pathShow: "fw_k_roll_rate" })}
+        ${numField(a + ".fw_k_pitch_att", "Pitch attitude gain", { step: 0.1, pathShow: "fw_k_pitch_att" })}
+        ${numField(a + ".fw_k_pitch_rate", "Pitch rate gain", { step: 0.1, pathShow: "fw_k_pitch_rate" })}
+        ${numField(a + ".fw_k_yaw_rate", "Yaw rate gain", { step: 0.1, pathShow: "fw_k_yaw_rate" })}
+      </div>
+      <div class="actions-inline">
+        <button type="button" id="resetFwBtn" class="mini">Reset fixed-wing defaults</button>
+      </div>`);
+  }
+
+  function sensorRowHtml(ch, label, unit) {
+    const base = vp(".sensors." + ch);
+    return `<div class="sensor-row">
+      <span class="sensor-name">${esc(label)}<small>${esc(unit)}</small></span>
+      ${["bias", "scale", "noise_sigma", "drift_sigma_per_s"].map((k) =>
+        bareNumInput(base + "." + k, "number", { step: "any" })).join("")}
+    </div>`;
+  }
+
+  function renderSensors() {
+    const s = vp(".sensors");
+    return section("Sensors", "high-fidelity model · sensors", "sec-sensors", `
+      <div class="grid">
+        ${checkField(s + ".enabled", "Enable high-fidelity sensor model", { wide: true, help: "Off = legacy white-noise HIL stream. Enable for realistic sensor bias / noise / drift modelling." })}
+      </div>
+      <div class="subhead">Channels</div>
+      <div class="sensor-table">
+        <div class="sensor-head"><span></span><span>bias</span><span>scale</span><span>noise σ</span><span>drift σ/√s</span></div>
+        ${sensorRowHtml("imu_acc", "Accelerometer", "m/s²")}
+        ${sensorRowHtml("imu_gyro", "Gyroscope", "rad/s")}
+        ${sensorRowHtml("baro", "Barometer", "Pa")}
+        ${sensorRowHtml("mag", "Magnetometer", "gauss")}
+      </div>
+      <div class="subhead">GPS</div>
+      <div class="grid">
+        ${numField(s + ".gps.pos_sigma_m", "Horizontal position σ", { unit: "m", step: 0.01, pathShow: "gps.pos_sigma_m", help: "1σ; HIL_GPS eph = 2×σ." })}
+        ${numField(s + ".gps.alt_sigma_m", "Vertical position σ", { unit: "m", step: 0.01, pathShow: "gps.alt_sigma_m", help: "1σ; HIL_GPS epv = 2×σ." })}
+        ${numField(s + ".gps.vel_sigma_mps", "Velocity σ", { unit: "m/s", step: 0.005, pathShow: "gps.vel_sigma_mps" })}
+        ${numField(s + ".gps.drift_sigma_m_per_s", "Position drift σ/√s", { unit: "m", step: 0.0005, pathShow: "gps.drift_sigma_m_per_s", help: "Slow continuous random walk, not per-fix jumps." })}
+        ${numField(s + ".gps.satellites", "Satellites in view", { kind: "int", min: 0, max: 255, step: 1, pathShow: "gps.satellites" })}
+        ${numField(s + ".gps.cog_sigma_deg", "Course jitter σ", { unit: "°", step: 0.05, pathShow: "gps.cog_sigma_deg" })}
+        ${numField(s + ".gps.period_s", "Update period", { unit: "s", step: 0.05, pathShow: "gps.period_s", help: "0 = every sample; 0.2 = 5 Hz." })}
+      </div>
+      <div class="actions-inline">
+        <button type="button" id="sensorPresetBtn" class="mini">Apply conservative preset (flight-tested)</button>
+        <button type="button" id="sensorResetBtn" class="mini">Reset sensors</button>
+      </div>`);
+  }
+
+  function renderJson() {
+    return section("JSON preview", "what will be written to disk", "sec-json", `
+      <div class="json-wrap">
+        <pre id="jsonPreview" class="json-preview"></pre>
+        <button type="button" id="copyBtn" class="mini">Copy JSON</button>
+      </div>`);
+  }
+
+  // ---- render orchestration ---------------------------------------------
+
+  function renderEditor() {
+    editor.innerHTML =
+      renderSimulation() + renderVehicle() + renderFdm() +
+      renderMr() + renderFw() + renderSensors() + renderJson();
+    renderInitProps();
+  }
+
+  function renderVehicleList() {
+    const list = $("vehicleList");
+    const vs = state.config.vehicles;
+    list.innerHTML = "";
+    vs.forEach((v, i) => {
+      const fdm = v.fdm || {};
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "vehicle-item" + (i === state.selected ? " active" : "");
+      el.innerHTML = `<span class="vi-name">${esc(v.name || "(unnamed)")}</span><span class="vi-sub">${esc(fdm.model || "?")} · ${esc(fdm.control || "?")}</span>`;
+      el.addEventListener("click", () => { state.selected = i; renderAll(); });
+      list.appendChild(el);
+    });
+    $("vehicleCount").textContent = vs.length + " / 16";
+    $("removeVehicleBtn").disabled = vs.length <= 1;
+    $("addVehicleBtn").disabled = vs.length >= 16;
+    $("dupVehicleBtn").disabled = vs.length >= 16;
+  }
+
+  function renderSummary() {
+    const box = $("vehicleSummary");
+    const v = state.config.vehicles[state.selected];
+    const fdm = v.fdm || {};
+    const gc = (fdm.ground_clearance_m == null)
+      ? (fdm.control === "fixed_wing" ? 1.5 : 0.2)
+      : fdm.ground_clearance_m;
+    const rows = [
+      ["Name", v.name],
+      ["System", `sysid ${v.sysid} · compid ${v.compid}`],
+      ["Input", v.input_mode],
+      ["FDM", `${fdm.model} / ${fdm.control}`],
+      ["Clearance", `${gc} m`],
+      ["Sensors", v.sensors && v.sensors.enabled ? "enabled" : "off"],
+      ["Autopilot", fdm.control === "fixed_wing" ? "fixed-wing" : "multirotor"],
+      ["HIL TCP", (v.hil_tcp && v.hil_tcp.bind) ? v.hil_tcp.bind : "disabled"],
+    ];
+    box.innerHTML = rows.map(([k, val]) =>
+      `<div class="row"><span>${esc(k)}</span><b title="${esc(val)}">${esc(val)}</b></div>`).join("");
+  }
+
+  function renderInitProps() {
+    const props = getPath(vp(".fdm.init_properties"));
+    const rows = $("initPropRows");
+    if (!rows) return;
+    const entries = (props && typeof props === "object") ? Object.entries(props) : [];
+    rows.innerHTML = entries.length
+      ? entries.map(([k, v], i) => propRowHtml(k, v, i)).join("")
+      : `<div class="help" style="padding:2px 0">No extra properties. Add one to set a JSBSim property after initialisation.</div>`;
+  }
+
+  function propRowHtml(k, v, idx) {
+    return `<div class="prop-row" data-idx="${idx}">
+      <input type="text" class="prop-key" value="${esc(k)}" placeholder="fcs/throttle-cmd-norm" spellcheck="false">
+      <input type="number" class="prop-val" step="any" value="${esc(fmtNum(v))}">
+      <button type="button" class="icon-btn prop-del" title="Remove property">✕</button>
+    </div>`;
+  }
+
+  function addPropRow() {
+    const rows = $("initPropRows");
+    const div = document.createElement("div");
+    div.className = "prop-row";
+    div.innerHTML = `<input type="text" class="prop-key" placeholder="fcs/throttle-cmd-norm" spellcheck="false">
+      <input type="number" class="prop-val" step="any" value="0">
+      <button type="button" class="icon-btn prop-del" title="Remove property">✕</button>`;
+    rows.appendChild(div);
+    div.querySelector(".prop-key").focus();
+    syncInitProperties();
+  }
+
+  function syncInitProperties() {
+    const obj = {};
+    document.querySelectorAll("#initPropRows .prop-row").forEach((row) => {
+      const k = row.querySelector(".prop-key").value.trim();
+      if (!k) return;
+      const raw = row.querySelector(".prop-val").value.trim();
+      const n = Number(raw);
+      obj[k] = (raw === "" || !Number.isFinite(n)) ? 0 : n;
+    });
+    setPath(vp(".fdm.init_properties"), obj);
+    afterChange();
+  }
+
+  function renderAll() {
+    if (!state.config) return;
+    state.selected = Math.max(0, Math.min(state.selected, state.config.vehicles.length - 1));
+    renderVehicleList();
+    renderEditor();
+    renderSummary();
+    updateMeta();
+    updatePreview();
+    updateFoot();
+    bindSectionButtons();
+  }
+
+  // ---- field binding -----------------------------------------------------
+
+  function applyBind(t, path) {
+    const kind = t.dataset.kind;
+    let value;
+    if (kind === "bool") {
+      value = t.checked;
+    } else if (kind === "int") {
+      const raw = t.value.trim();
+      value = raw === "" ? 0 : Math.trunc(Number(raw));
+      if (!Number.isFinite(value)) value = 0;
+    } else if (kind === "number") {
+      const raw = t.value.trim();
+      value = raw === "" ? 0 : Number(raw);
+      if (!Number.isFinite(value)) value = 0;
+    } else if (kind === "optional-number") {
+      const raw = t.value.trim();
+      value = raw === "" ? null : Number(raw);
+      if (value != null && !Number.isFinite(value)) value = null;
+    } else if (kind === "hil-channels") {
+      const raw = t.value.trim();
+      if (!raw) {
+        value = null;
+      } else {
+        const nums = raw.split(",").map((s) => s.trim()).filter((s) => s !== "").map(Number);
+        value = (nums.length && nums.every(Number.isFinite)) ? nums.map((n) => Math.trunc(n)) : null;
+      }
+    } else if (kind === "select-optional") {
+      value = t.value === "" ? null : t.value;
+    } else if (kind === "select") {
+      value = t.value;
+    } else if (kind === "optional-text") {
+      value = t.value === "" ? null : t.value;
+    } else {
+      value = t.value;
+    }
+    setPath(path, value);
+  }
+
+  function applyArrayBind(t, path) {
+    const idx = Number(t.dataset.index);
+    const kind = t.dataset.kind;
+    let cur = getPath(path);
+    if (!Array.isArray(cur)) cur = [0, 0, 0];
+    if (kind === "optional-number") {
+      const raw = t.value.trim();
+      if (raw === "") {
+        const allBlank = Array.from(document.querySelectorAll(`[data-bind-array="${CSS.escape(path)}"]`))
+          .every((i) => i.value.trim() === "");
+        if (allBlank) { setPath(path, null); return; }
+        cur[idx] = Number.isFinite(Number(cur[idx])) ? Number(cur[idx]) : 0;
+      } else {
+        let n = Number(raw);
+        if (!Number.isFinite(n)) n = 0;
+        cur[idx] = n;
+      }
+    } else {
+      const raw = t.value.trim();
+      let n = raw === "" ? 0 : Number(raw);
+      if (!Number.isFinite(n)) n = 0;
+      cur[idx] = n;
+    }
+    setPath(path, cur);
+  }
+
+  function handleHilTcp() {
+    const enable = $("hilTcpEnable");
+    const bindEl = $("hilTcpBind");
+    const v = state.config.vehicles[state.selected];
+    if (enable.checked) {
+      bindEl.disabled = false;
+      const bind = bindEl.value.trim() || "0.0.0.0:4560";
+      v.hil_tcp = { bind };
+    } else {
+      bindEl.disabled = true;
+      v.hil_tcp = null;
+    }
+  }
+
+  function onFieldInput(e) {
+    const t = e.target;
+    if (t && t.dataset && t.dataset.handling) return;
+    if (t && t.dataset) t.dataset.handling = "1";
+    setTimeout(() => { if (t && t.dataset) delete t.dataset.handling; }, 0);
+    if (t.id === "hilTcpEnable" || t.id === "hilTcpBind") {
+      handleHilTcp();
+      afterChange();
+      return;
+    }
+    if (t.classList && (t.classList.contains("prop-key") || t.classList.contains("prop-val"))) {
+      syncInitProperties();
+      return;
+    }
+    if (t.id === "addPropBtn") { addPropRow(); return; }
+    if (t.classList && t.classList.contains("prop-del")) {
+      const row = t.closest(".prop-row");
+      if (row) row.remove();
+      syncInitProperties();
+      return;
+    }
+    const bind = t.dataset && t.dataset.bind;
+    if (bind) { applyBind(t, bind); afterChange(); return; }
+    const arrBind = t.dataset && t.dataset.bindArray;
+    if (arrBind) { applyArrayBind(t, arrBind); afterChange(); return; }
+  }
+
+  // ---- status / meta / banner ---------------------------------------------
+
+  function setStatus(text, kind) {
+    const el = $("statusBadge");
+    el.textContent = text;
+    el.className = "badge " + (kind || "neutral");
+  }
+
+  function setValidBadge(text, bad) {
+    const el = $("validBadge");
+    if (!text) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = text;
+    el.className = "badge " + (bad ? "bad" : "ok");
+  }
+
+  function showBanner(kind, title, items) {
+    const banner = $("banner");
+    banner.hidden = false;
+    banner.className = "banner " + kind;
+    $("bannerTitle").textContent = title;
+    $("errorList").innerHTML = (items || []).map((m) => `<li>${esc(m)}</li>`).join("") || `<li>—</li>`;
+  }
+
+  function hideBanner() { $("banner").hidden = true; }
+
+  function updateMeta() {
+    if (!state.config) return;
+    const vs = state.config.vehicles;
+    const fdm = vs[state.selected] && vs[state.selected].fdm || {};
+    $("cfgPath").textContent = state.path || "config/kestrel_sim.json";
+    $("cfgMeta").textContent =
+      `${vs.length} vehicle(s) · ${fdm.model || "?"}/${fdm.control || "?"} · ` +
+      (state.exists ? "rev " + (state.revision || "—") : "new file") + " · " +
+      (state.dirty ? "unsaved changes" : "synced with disk");
+    updateFoot();
+  }
+
+  function updateFoot() {
+    $("footPath").textContent = state.path || "—";
+  }
+
+  function updatePreview() {
+    const el = $("jsonPreview");
+    if (el) el.textContent = state.config ? JSON.stringify(state.config, null, 2) : "";
+  }
+
+  function afterChange() {
+    if (!state.config) return;
+    state.dirty = true;
+    state.errors = [];
+    updateMeta();
+    setStatus("MODIFIED", "warn");
+    hideBanner();
+    updatePreview();
+    renderSummary();
+    scheduleValidate();
+  }
+
+  // ---- validation ----------------------------------------------------------
+
+  let validateTimer = 0;
+  function scheduleValidate() {
+    window.clearTimeout(validateTimer);
+    setValidBadge("CHECKING");
+    validateTimer = window.setTimeout(runValidate, 350);
+  }
+
+  async function runValidate() {
+    if (!state.config) return;
+    const seq = ++state.validateSeq;
+    try {
+      const res = await fetch("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: state.config }),
+      });
+      const data = await res.json();
+      if (seq !== state.validateSeq) return;
+      if (!data || data.errors === undefined) { setValidBadge("ERR", true); return; }
+      if (data.errors && data.errors.length) {
+        state.errors = data.errors;
+        setValidBadge(`${data.errors.length} issue${data.errors.length > 1 ? "s" : ""}`, true);
+        showBanner("error", "Config is invalid — fix the issues below before saving", data.errors);
+      } else {
+        state.errors = [];
+        setValidBadge("VALID");
+        hideBanner();
+      }
+    } catch (err) {
+      if (seq !== state.validateSeq) return;
+      setValidBadge("ERR", true);
+      showBanner("error", "Validation request failed", [String(err && err.message || err)]);
+    }
+  }
+
+  function runValidateNow() {
+    window.clearTimeout(validateTimer);
+    runValidate();
+  }
+
+  // ---- save / load / download ---------------------------------------------
+
+  async function loadConfig() {
+    setStatus("LOADING", "neutral");
+    setValidBadge("", false);
+    hideBanner();
+    try {
+      const res = await fetch("/api/config", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setStatus("ERROR", "bad");
+        showBanner("error", "Could not load the config", data.errors || ["HTTP " + res.status]);
+        return;
+      }
+      state.config = data.config;
+      state.defaultConfig = data.default_config;
+      state.path = data.path;
+      state.exists = data.exists !== false;
+      state.revision = data.revision;
+      state.selected = 0;
+      state.dirty = false;
+      state.errors = data.errors || [];
+      renderAll();
+      setStatus(data.exists ? "LOADED" : "NEW FILE", "neutral");
+      if (state.errors && state.errors.length) {
+        setValidBadge(`${state.errors.length} issue${state.errors.length > 1 ? "s" : ""}`, true);
+        showBanner("error", "Loaded config has validation issues", state.errors);
+      } else {
+        setValidBadge("VALID");
+        hideBanner();
+      }
+    } catch (err) {
+      setStatus("ERROR", "bad");
+      showBanner("error", "Could not load the config", [String(err && err.message || err)]);
+    }
+  }
+
+  async function saveConfig() {
+    if (!state.config) return;
+    setStatus("SAVING", "neutral");
+    try {
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: state.config }),
+      });
+      let data = null;
+      try { data = await res.json(); } catch (err) { data = null; }
+      if (!res.ok || !data || !data.ok) {
+        const errors = (data && data.errors) || ["HTTP " + res.status];
+        state.errors = errors;
+        setStatus("INVALID", "bad");
+        setValidBadge(`${errors.length} issue${errors.length > 1 ? "s" : ""}`, true);
+        showBanner("error", "Save rejected — fix the issues below", errors);
+        return;
+      }
+      state.config = data.config;
+      state.path = data.path;
+      state.revision = data.revision;
+      state.exists = true;
+      state.dirty = false;
+      state.errors = [];
+      renderAll();
+      setStatus("SAVED", "ok");
+      setValidBadge("VALID");
+      showBanner("ok", "Saved", [`${data.path} · ${data.bytes} bytes · ${data.saved_at || ""}`]);
+      setTimeout(hideBanner, 5000);
+    } catch (err) {
+      setStatus("ERROR", "bad");
+      showBanner("error", "Save failed", [String(err && err.message || err)]);
+    }
+  }
+
+  function downloadJson() {
+    if (!state.config) return;
+    const blob = new Blob([JSON.stringify(state.config, null, 2) + "\n"], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = state.path ? state.path.split(/[\\/]/).pop() : "kestrel_sim.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function copyJson() {
+    const text = JSON.stringify(state.config, null, 2);
+    const done = () => showBanner("ok", "Copied", ["JSON copied to clipboard"]);
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (err) { /* ignore */ }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  // ---- vehicle management --------------------------------------------------
+
+  function usedSet(key) {
+    const s = new Set();
+    state.config.vehicles.forEach((v) => {
+      const val = key(v);
+      if (val != null) s.add(val);
+    });
+    return s;
+  }
+
+  function nextSysid() {
+    const used = usedSet((v) => v.sysid);
+    for (let i = 1; i <= 254; i++) if (!used.has(i)) return i;
+    return 1;
+  }
+
+  function nextPort(base, key) {
+    const used = usedSet(key);
+    let p = base;
+    while (used.has(p)) p++;
+    return p;
+  }
+
+  function freshVehicle() {
+    const base = JSON.parse(JSON.stringify(state.defaultConfig.vehicles[0]));
+    const idx = state.config.vehicles.length;
+    base.name = "kestrel_quad_" + (idx + 1);
+    base.sysid = nextSysid();
+    base.udp_bind = "127.0.0.1:" + nextPort(14560, (v) => {
+      try { return Number(String(v.udp_bind).split(":")[1]); } catch (err) { return null; }
+    });
+    if (base.hil_tcp) {
+      base.hil_tcp.bind = "0.0.0.0:" + nextPort(4560, (v) => {
+        if (!v.hil_tcp) return null;
+        try { return Number(String(v.hil_tcp.bind).split(":")[1]); } catch (err) { return null; }
+      });
+    }
+    base.hil_channels = null;
+    base.hil_encoding = null;
+    return base;
+  }
+
+  function addVehicle() {
+    if (state.config.vehicles.length >= 16) return;
+    state.config.vehicles.push(freshVehicle());
+    state.selected = state.config.vehicles.length - 1;
+    renderAll();
+    afterChange();
+  }
+
+  function duplicateVehicle() {
+    if (state.config.vehicles.length >= 16) return;
+    const v = JSON.parse(JSON.stringify(state.config.vehicles[state.selected]));
+    v.name = (v.name || "kestrel_quad") + "_copy";
+    v.sysid = nextSysid();
+    v.udp_bind = "127.0.0.1:" + nextPort(14560, (vv) => {
+      try { return Number(String(vv.udp_bind).split(":")[1]); } catch (err) { return null; }
+    });
+    if (v.hil_tcp) {
+      v.hil_tcp.bind = "0.0.0.0:" + nextPort(4560, (vv) => {
+        if (!vv.hil_tcp) return null;
+        try { return Number(String(vv.hil_tcp.bind).split(":")[1]); } catch (err) { return null; }
+      });
+    }
+    state.config.vehicles.splice(state.selected + 1, 0, v);
+    state.selected += 1;
+    renderAll();
+    afterChange();
+  }
+
+  function removeVehicle() {
+    if (state.config.vehicles.length <= 1) return;
+    state.config.vehicles.splice(state.selected, 1);
+    state.selected = Math.max(0, Math.min(state.selected, state.config.vehicles.length - 1));
+    renderAll();
+    afterChange();
+  }
+
+  function resetAll() {
+    state.config = JSON.parse(JSON.stringify(state.defaultConfig));
+    state.selected = 0;
+    renderAll();
+    afterChange();
+  }
+
+  function resetMr() {
+    const d = state.defaultConfig.vehicles[0].autopilot;
+    const ap = state.config.vehicles[state.selected].autopilot;
+    Object.keys(d).filter((k) => k.startsWith("mr_")).forEach((k) => { ap[k] = d[k]; });
+    renderAll();
+    afterChange();
+  }
+
+  function resetFw() {
+    const d = state.defaultConfig.vehicles[0].autopilot;
+    const ap = state.config.vehicles[state.selected].autopilot;
+    Object.keys(d).filter((k) => k.startsWith("fw_")).forEach((k) => { ap[k] = d[k]; });
+    renderAll();
+    afterChange();
+  }
+
+  function resetFdm() {
+    state.config.vehicles[state.selected].fdm = JSON.parse(JSON.stringify(state.defaultConfig.vehicles[0].fdm));
+    renderAll();
+    afterChange();
+  }
+
+  function resetSensors() {
+    state.config.vehicles[state.selected].sensors = JSON.parse(JSON.stringify(state.defaultConfig.vehicles[0].sensors));
+    renderAll();
+    afterChange();
+  }
+
+  function applySensorPreset() {
+    const s = state.config.vehicles[state.selected].sensors;
+    s.enabled = true;
+    s.imu_acc = { bias: 0.005, scale: 0.0005, noise_sigma: 0.007, drift_sigma_per_s: 0.0001 };
+    s.imu_gyro = { bias: 0.0002, scale: 0.0002, noise_sigma: 0.0007, drift_sigma_per_s: 0.00005 };
+    s.baro = { bias: 1.0, scale: 0.0001, noise_sigma: 1.0, drift_sigma_per_s: 0.0005 };
+    s.mag = { bias: 0.001, scale: 0.0005, noise_sigma: 0.0003, drift_sigma_per_s: 0.0001 };
+    s.gps = { pos_sigma_m: 0.1, alt_sigma_m: 0.2, vel_sigma_mps: 0.02, drift_sigma_m_per_s: 0.002,
+              satellites: 12, cog_sigma_deg: 0.2, period_s: 0.2 };
+    renderAll();
+    afterChange();
+  }
+
+  // ---- wiring ---------------------------------------------------------------
+
+  function bindSectionButtons() {
+    const map = {
+      addVehicleBtn: addVehicle,
+      dupVehicleBtn: duplicateVehicle,
+      removeVehicleBtn: removeVehicle,
+      resetAllBtn: () => { if (window.confirm("Reset the whole editor to built-in defaults?")) resetAll(); },
+      resetMrBtn: resetMr,
+      resetFwBtn: resetFw,
+      resetFdmBtn: resetFdm,
+      sensorPresetBtn: applySensorPreset,
+      sensorResetBtn: resetSensors,
+      addPropBtn: addPropRow,
+      copyBtn: copyJson,
+    };
+    for (const id of Object.keys(map)) {
+      const el = $(id);
+      if (el) el.addEventListener("click", map[id]);
+    }
+  }
+
+  editor.addEventListener("input", onFieldInput);
+  editor.addEventListener("change", onFieldInput);
+  editor.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains("prop-del")) {
+      const row = t.closest(".prop-row");
+      if (row) row.remove();
+      syncInitProperties();
+    }
+  });
+
+  $("saveBtn").addEventListener("click", saveConfig);
+  $("validateBtn").addEventListener("click", runValidateNow);
+  $("reloadBtn").addEventListener("click", () => {
+    if (state.dirty && !window.confirm("Discard unsaved changes and reload from disk?")) return;
+    loadConfig();
+  });
+  $("downloadBtn").addEventListener("click", downloadJson);
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+      e.preventDefault();
+      saveConfig();
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (state.dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  loadConfig();
+})();
+</script>
+</body>
+</html>

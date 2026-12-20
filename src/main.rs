@@ -1,0 +1,482 @@
+//! KestrelSim: standalone flight simulator
+//! (JSBSim flight dynamics + bevy PBR rendering + HUD + generic MAVLink link).
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use bevy::prelude::*;
+use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::CascadeShadowConfigBuilder;
+use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+
+use kestrel_sim::config::SimConfig;
+use kestrel_sim::main_types::{SimResource, VehicleSnapshot};
+use kestrel_sim::sim::Simulation;
+
+mod terrain;
+mod aircraft;
+mod stl;
+mod hud;
+
+use aircraft::{AircraftMarker, RingMarker};
+use hud::{TrailEnabled, TrailTracker};
+use terrain::TerrainSpec;
+
+/// Config path relative to the crate manifest dir.
+const CONFIG_PATH: &str = "config/kestrel_sim.json";
+
+fn main() {
+    // Bevy resolves `AssetPlugin.file_path` relative to the executable directory
+    // on Windows; embed the crate manifest dir at compile time for an absolute root.
+    let asset_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    App::new()
+        .insert_resource(ClearColor(Color::srgb(0.55, 0.72, 0.88)))
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    file_path: asset_root.to_string_lossy().into_owned(),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "KestrelSim".into(),
+                        resolution: (1280, 720).into(),
+                        // Adaptive: the user can freely resize / maximize the
+                        // window (F11 toggles borderless fullscreen) and the
+                        // HUD reflows to the current client size.
+                        resizable: true,
+                        resize_constraints: bevy::window::WindowResizeConstraints {
+                            min_width: 800.0,
+                            min_height: 450.0,
+                            ..default()
+                        },
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
+        .add_plugins(EguiPlugin::default())
+        .insert_resource(TrailEnabled(true))
+        .init_resource::<TrailTracker>()
+        .add_systems(Startup, (setup, setup_simulation, hud::setup_hud))
+        .add_systems(
+            Update,
+            (
+                spawn_terrain_when_ready,
+                orbit_camera,
+                window_shortcuts,
+                auto_screenshot,
+                log_camera_once,
+                sync_aircraft_from_sim,
+                aircraft::animate_ring,
+                animate_props_from_sim,
+                hud::toggle_trail,
+                hud::age_trail,
+                hud::append_trail_point,
+            ),
+        )
+        .add_systems(EguiPrimaryContextPass, hud::draw_hud)
+        .run();
+}
+
+/// Create the flight simulation from `config/kestrel_sim.json` and store it as a
+/// resource. The JSBSim Python bridge is spawned here.
+fn setup_simulation(mut commands: Commands) {
+    let config_path = std::env::var_os("KESTREL_SIM_CONFIG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIG_PATH));
+    let cfg = match SimConfig::from_file(&config_path) {
+        Ok(c) => c,
+        Err(e) => {
+            error!("failed to load config {}: {e}", config_path.display());
+            return;
+        }
+    };
+    // Resolve the CSV log path relative to the crate manifest dir, since the
+    // working directory varies between invocations.
+    let log_path: Option<PathBuf> = match &cfg.log_csv {
+        Some(p) => {
+            let pb = PathBuf::from(p);
+            if pb.is_absolute() {
+                Some(pb)
+            } else {
+                Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(pb))
+            }
+        }
+        None => None,
+    };
+    match Simulation::new(cfg, log_path) {
+        Ok(mut sim) => {
+            info!(
+                "simulation bound: udp={:?} hil_tcp={:?} vehicles={}",
+                sim.link().local_addrs(),
+                sim.link().hil_tcp_addrs(),
+                sim.config().vehicles.len(),
+            );
+            let dt = sim.config().dt;
+            let n = sim.config().vehicles.len();
+            let snapshots = Arc::new(Mutex::new(
+                (0..n)
+                    .map(|i| {
+                        let s = sim.state(i);
+                        VehicleSnapshot {
+                            pos_ned: [s.pos_ned[0], s.pos_ned[1], s.pos_ned[2]],
+                            quat: [s.quat[0], s.quat[1], s.quat[2], s.quat[3]],
+                            throttle: sim.telemetry(i).throttle,
+                            t_sec: sim.sim_time(),
+                            vel_ned: [s.vel_ned[0], s.vel_ned[1], s.vel_ned[2]],
+                            on_ground: s.on_ground,
+                            motors: motors_from_sim(&sim, i),
+                            has_autopilot: sim.autopilot(i).is_some(),
+                            armed: sim.autopilot(i).map(|a| a.armed).unwrap_or(false),
+                            mode: sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL"),
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            ));
+            let shared = snapshots.clone();
+            // Simulation thread: fixed-step at cfg.dt, paced to the wall
+            // clock so HIL timestamps never fall behind real time. Missed
+            // ticks are dropped (no catch-up spiral).
+            std::thread::spawn(move || {
+                let tick = Duration::from_secs_f64(dt);
+                let mut next = Instant::now();
+                loop {
+                    if let Err(e) = sim.step() {
+                        warn!("simulation step failed: {e}");
+                        std::thread::sleep(Duration::from_millis(10));
+                        continue;
+                    }
+                    {
+                        let mut g = shared.lock().unwrap();
+                        for (i, snap) in g.iter_mut().enumerate() {
+                            let s = sim.state(i);
+                            snap.pos_ned = [s.pos_ned[0], s.pos_ned[1], s.pos_ned[2]];
+                            snap.quat = [s.quat[0], s.quat[1], s.quat[2], s.quat[3]];
+                            snap.throttle = sim.telemetry(i).throttle;
+                            snap.t_sec = sim.sim_time();
+                            snap.vel_ned = [s.vel_ned[0], s.vel_ned[1], s.vel_ned[2]];
+                            snap.on_ground = s.on_ground;
+                            snap.motors = motors_from_sim(&sim, i);
+                            snap.has_autopilot = sim.autopilot(i).is_some();
+                            snap.armed = sim.autopilot(i).map(|a| a.armed).unwrap_or(false);
+                            snap.mode = sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL");
+                        }
+                    }
+                    next += tick;
+                    let now = Instant::now();
+                    if next > now {
+                        std::thread::sleep(next - now);
+                    } else {
+                        next = now;
+                    }
+                }
+            });
+            commands.insert_resource(SimResource { snapshots });
+        }
+        Err(e) => {
+            error!("failed to start simulation: {e}");
+            // Keep the window alive so the error is visible; no sim resource
+            // is inserted and the sync systems become no-ops.
+        }
+    }
+}
+
+/// Per-motor actuator commands (0..=1) applied to the FDM on the latest step.
+fn motors_from_sim(sim: &Simulation, i: usize) -> [f32; 4] {
+    let ch = sim.last_command(i);
+    std::array::from_fn(|k| ch.get(k).copied().unwrap_or(0.0).clamp(0.0, 1.0) as f32)
+}
+
+/// Copy the latest simulation snapshots into the aircraft entities' transforms.
+fn sync_aircraft_from_sim(
+    res: Option<Res<SimResource>>,
+    mut query: Query<(&AircraftMarker, &mut Transform), Without<RingMarker>>,
+) {
+    let Some(res) = res else {
+        return;
+    };
+    let snaps = res.snapshots.lock().unwrap();
+    for (marker, mut tf) in &mut query {
+        let Some(s) = snaps.get(marker.index) else {
+            continue;
+        };
+        aircraft::sync_aircraft_transform(s.pos_ned, s.quat, &mut tf);
+    }
+}
+
+/// Capture a screenshot a couple of times so we can verify the rendered scene.
+/// Each shot is triggered exactly once when `elapsed >= at` (no narrow time
+/// window, so slow software rendering / low frame rates still fire it).
+fn auto_screenshot(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut fired: Local<[bool; 2]>,
+) {
+    let t = time.elapsed_secs();
+    // Screenshots go to <project>/logs (absolute, since the working dir varies).
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("logs");
+    let shots: [(f32, &str); 2] = [(12.0, "terrain_shot1.png"), (16.0, "terrain_shot2.png")];
+    for (i, (at, name)) in shots.iter().enumerate() {
+        if !fired[i] && t >= *at {
+            fired[i] = true;
+            let e = commands.spawn(Screenshot::primary_window()).id();
+            let path = dir.join(name);
+            commands.entity(e).observe(save_to_disk(path));
+        }
+    }
+}
+
+#[derive(Component)]
+struct OrbitCamera {
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+    /// Point the camera orbits around (dragged by right-button pan).
+    focus: Vec3,
+    /// When true the focus follows the aircraft (index 0).
+    follow_aircraft: bool,
+}
+
+#[derive(Resource)]
+struct TerrainHandles {
+    height: Handle<Image>,
+    albedo: Handle<Image>,
+    spawned: bool,
+}
+
+fn setup(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let height = terrain::load_heightmap(&assets);
+    let albedo = terrain::load_albedo(&assets);
+    // Terrain scale/pad come from terrain_meta.json (auto-downloaded per home);
+    // the trail needs the same scale to project the ground track correctly.
+    let spec = terrain::TerrainSpec::from_meta();
+    info!("terrain spec: patch={} m pad={} m radius={} m",
+          spec.patch_m, spec.pad_height, spec.pad_radius);
+    commands.insert_resource(spec);
+    // The trail projects its ground track onto the real terrain height.
+    commands.insert_resource(hud::TrailGround {
+        height: height.clone(),
+    });
+    commands.insert_resource(TerrainHandles {
+        height,
+        albedo,
+        spawned: false,
+    });
+
+    // Sun light. A low sun (≈25 deg elevation) throws long shadows across the
+    // relief, which is the only reliable cue for terrain shape from above.
+    // Illuminance is calibrated against the aerial texture's albedo so the
+    // lit ground stays near its source brightness instead of clipping.
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 5000.0,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(
+            EulerRot::XYZ,
+            -1.10, // elevation ≈ 25 deg above the horizon -> long shadows
+            0.9,   // azimuth: shadows fall toward the camera-ish side
+            0.0,
+        )),
+        CascadeShadowConfigBuilder {
+            num_cascades: 4,
+            maximum_distance: 2500.0,
+            first_cascade_far_bound: 300.0,
+            ..default()
+        }
+        .build(),
+    ));
+
+    // Camera. Wide enough to cover the 3 km patch and its western high ground;
+    // the orbit system owns the transform each frame.
+    //
+    // bevy 0.20 defaults the camera to AgX tonemapping, which crushes mid-tones
+    // and desaturates (measured: texture luma median 114 -> 27 on screen).
+    // Linear tonemapping keeps the aerial photography's own colours.
+    commands.spawn((
+        AmbientLight {
+            color: Color::srgb(0.78, 0.85, 1.0),
+            brightness: 60.0,
+            affects_lightmapped_meshes: false,
+        },
+        Camera3d::default(),
+        Tonemapping::Linear,
+        OrbitCamera {
+            yaw: 0.6,
+            pitch: 0.34,
+            distance: 26.0,
+            focus: Vec3::ZERO,
+            follow_aircraft: true,
+        },
+        Transform::from_xyz(0.0, 4.5, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+
+    // Spawn the quadrotor visual (one vehicle, index 0).
+    aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0);
+}
+
+fn spawn_terrain_when_ready(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    images: Res<Assets<Image>>,
+    mut handles: ResMut<TerrainHandles>,
+    spec: Res<TerrainSpec>,
+) {
+    if handles.spawned {
+        return;
+    }
+    let h = handles.height.clone();
+    let a = handles.albedo.clone();
+    terrain::spawn_terrain_if_ready(
+        &mut commands, &mut meshes, &mut materials, &images,
+        &h, &a, &mut handles.spawned, &spec,
+    );
+}
+
+/// Window shortcuts: `Esc` closes the app, `F11` toggles borderless fullscreen
+/// so the window can adapt to any display / the user can resize freely.
+fn window_shortcuts(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut exit: MessageWriter<AppExit>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if keys.just_pressed(KeyCode::Escape) {
+        info!("Escape pressed: exiting");
+        exit.write(AppExit::Success);
+    }
+    if keys.just_pressed(KeyCode::F11) {
+        if let Ok(mut window) = windows.single_mut() {
+            window.mode = match window.mode {
+                WindowMode::Windowed => {
+                    WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+                }
+                _ => WindowMode::Windowed,
+            };
+            info!("window mode -> {:?}", window.mode);
+        }
+    }
+}
+
+fn orbit_camera(
+    time: Res<Time>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse_motion: Res<AccumulatedMouseMotion>,
+    mouse_scroll: Res<AccumulatedMouseScroll>,
+    mut query: Query<(&mut OrbitCamera, &mut Transform), With<Camera3d>>,
+    aircraft: Query<(&AircraftMarker, &Transform), Without<Camera3d>>,
+) {
+    let Ok((mut cam, mut tf)) = query.single_mut() else {
+        return;
+    };
+    let dt = time.delta_secs();
+
+    // Mode switching.
+    if keys.just_pressed(KeyCode::Digit1) {
+        cam.follow_aircraft = true;
+    }
+    if keys.just_pressed(KeyCode::Digit0) {
+        cam.follow_aircraft = false;
+    }
+
+    // Mouse orbit (left button) using the accumulated motion delta.
+    if mouse.pressed(MouseButton::Left) {
+        let d = mouse_motion.delta;
+        cam.yaw -= d.x * 0.005;
+        cam.pitch = (cam.pitch + d.y * 0.005).clamp(-0.05, 1.4);
+    }
+    // Mouse pan (right button) moves the focus in the camera plane.
+    if mouse.pressed(MouseButton::Right) {
+        let d = mouse_motion.delta;
+        let fwd = Vec3::from(tf.forward());
+        let right = Vec3::from(tf.right());
+        let k = cam.distance * 0.0015;
+        cam.focus += (-right * d.x + fwd * d.y) * k;
+    }
+    // Scroll zoom.
+    let scroll = mouse_scroll.delta.y;
+    if scroll.abs() > 1e-6 {
+        cam.distance = (cam.distance * (1.0 - scroll * 0.08)).clamp(2.0, 6000.0);
+    }
+    // Keyboard zoom / tilt / pan.
+    if keys.pressed(KeyCode::KeyZ) {
+        cam.distance = (cam.distance * (1.0 + 1.5 * dt)).clamp(2.0, 6000.0);
+    }
+    if keys.pressed(KeyCode::KeyX) {
+        cam.distance = (cam.distance * (1.0 - 1.5 * dt)).clamp(2.0, 6000.0);
+    }
+    if keys.pressed(KeyCode::KeyQ) {
+        cam.pitch = (cam.pitch + 0.5 * dt).clamp(-0.05, 1.4);
+    }
+    if keys.pressed(KeyCode::KeyW) {
+        cam.pitch = (cam.pitch - 0.5 * dt).clamp(-0.05, 1.4);
+    }
+    if keys.pressed(KeyCode::KeyA) {
+        cam.yaw += 0.6 * dt;
+    }
+    if keys.pressed(KeyCode::KeyD) {
+        cam.yaw -= 0.6 * dt;
+    }
+
+    // Follow the aircraft (index 0): keep the focus on it.
+    if cam.follow_aircraft {
+        if let Some((_, atf)) = aircraft.iter().next() {
+            cam.focus = atf.translation;
+        }
+    }
+
+    let dir = Vec3::new(
+        cam.yaw.sin() * cam.pitch.cos(),
+        cam.pitch.sin(),
+        cam.yaw.cos() * cam.pitch.cos(),
+    );
+    tf.translation = cam.focus + dir * cam.distance;
+    tf.look_at(cam.focus, Vec3::Y);
+}
+
+/// Wrapper: read each motor's actuator command from the latest snapshot and
+/// spin the corresponding propeller blade (stopped when the command is zero).
+fn animate_props_from_sim(
+    time: Res<Time>,
+    res: Option<Res<SimResource>>,
+    q: Query<(&mut aircraft::PropBlade, &mut Transform)>,
+) {
+    let motors = res
+        .and_then(|r| r.snapshots.lock().unwrap().first().map(|s| s.motors))
+        .unwrap_or([0.0; 4]);
+    aircraft::animate_props_with(time, motors, q);
+}
+
+/// One-shot diagnostic: report the camera pose and the terrain entity so a
+/// black frame can be told apart from a camera that is simply not looking at
+/// anything.
+fn log_camera_once(
+    mut done: Local<bool>,
+    query: Query<(&OrbitCamera, &Transform), With<Camera3d>>,
+    terrain: Query<Entity, With<Mesh3d>>,
+) {
+    if *done {
+        return;
+    }
+    let Some((cam, tf)) = query.iter().next() else {
+        return;
+    };
+    let n = terrain.iter().count();
+    info!(
+        "cam pos {:?} yaw {:.2} pitch {:.2} dist {:.0}; mesh entities: {}",
+        tf.translation, cam.yaw, cam.pitch, cam.distance, n
+    );
+    *done = true;
+}

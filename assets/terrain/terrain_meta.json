@@ -1,0 +1,38 @@
+{
+  "site": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194,
+    "description": "auto-generated from simulator config home"
+  },
+  "patch_m": 3000.0,
+  "pad_radius_m": 60.0,
+  "pad_height_m": 19.11,
+  "height": {
+    "file": "terrain_height.png",
+    "px": [
+      300,
+      300
+    ],
+    "encoding": "uint16 linear: metres = value/65535*1000 - 500",
+    "range_m": [
+      0.0,
+      113.8
+    ],
+    "source": "Copernicus GLO-30 DEM (30 m/px, windowed)",
+    "licence": "ESA/Copernicus open data"
+  },
+  "albedo": {
+    "file": "terrain_albedo.png",
+    "px": [
+      512,
+      512
+    ],
+    "metres_per_pixel": 5.859375,
+    "source_zoom": 18,
+    "source_metres_per_pixel": 0.395,
+    "source": "Esri World Imagery (ArcGIS Online tile service)",
+    "licence": "(c) Esri and its licensors - use permitted, redistribution NOT permitted",
+    "gitignored": true
+  },
+  "generator": "tools/fetch_scene.py"
+}

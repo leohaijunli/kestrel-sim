@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KestrelSim · Data Monitor</title>
+<style>
+  :root {
+    --bg: #090e1a; --panel: #111a2c; --panel-2: #0d1526; --line: #22304a;
+    --text: #e7eefb; --muted: #8da2c2; --faint: #5c6f8e; --accent: #46d3ff;
+    --green: #3ddc97; --orange: #ffb454; --purple: #b28dff; --red: #ff6b7a;
+    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1100px 600px at 12% -10%, rgba(70, 211, 255, .10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(178, 141, 255, .08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  .topbar {
+    display: flex; align-items: center; gap: 18px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(9, 14, 26, .86);
+    backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 235px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(70,211,255,.22), rgba(178,141,255,.22));
+    border: 1px solid rgba(70,211,255,.35);
+    color: var(--accent); font-size: 19px;
+    box-shadow: 0 0 24px rgba(70,211,255,.14) inset;
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .2px; font-weight: 650; }
+  .brand p { margin: 0; font-size: 11.5px; color: var(--muted); }
+  .filebox { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .file-name { font: 600 13px/1.3 var(--mono); color: #cfe3ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--px, var(--faint)); display: inline-block; flex: none; }
+  .dot.live { background: var(--green); box-shadow: 0 0 8px rgba(61,220,151,.7); }
+  .dot.stale { background: var(--red); }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  button, .filebtn {
+    appearance: none; cursor: pointer; border: 1px solid var(--line); border-radius: 9px;
+    background: #162238; color: var(--text); padding: 8px 12px;
+    font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+    transition: border-color .15s, background .15s;
+  }
+  button:hover, .filebtn:hover { border-color: #3c5279; background: #1a2944; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .filebtn input { display: none; }
+  .page { padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 14px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
+  .stat {
+    background: linear-gradient(180deg, rgba(20,31,52,.92), rgba(13,21,38,.94));
+    border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px;
+  }
+  .stat .label { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font: 650 20px/1.25 var(--mono); color: #e7f2ff; margin-top: 3px; }
+  .stat .sub { font-size: 11px; color: var(--faint); margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 14px; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: linear-gradient(180deg, rgba(20,31,52,.92), rgba(13,21,38,.94));
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18);
+    display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 11px 14px 9px; border-bottom: 1px solid rgba(34,48,74,.75); }
+  .panel-head h2 { margin: 0; font-size: 12px; letter-spacing: .10em; text-transform: uppercase; color: #b9cbe6; font-weight: 650; }
+  .panel-head .sub { font-size: 11.5px; color: var(--faint); }
+  .chart-wrap { padding: 10px; }
+  canvas { width: 100%; display: block; border-radius: 10px; background: #0b1322; }
+  #mapCanvas { height: 420px; }
+  #altCanvas, #speedCanvas { height: 198px; }
+  .right-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .kv { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; font-size: 11.5px; }
+  .kv .k { color: var(--faint); }
+  .kv .v { color: #cfe3ff; font-family: var(--mono); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card { background: rgba(13,21,38,.7); border: 1px solid rgba(34,48,74,.8); border-radius: 12px; padding: 11px 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: 600 10.5px/1 var(--mono); border: 1px solid rgba(70,211,255,.35); background: rgba(70,211,255,.08);
+    color: #cdefff; border-radius: 999px; padding: 4px 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--muted); padding: 8px 4px 2px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .empty-overlay { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 12px; pointer-events: none; }
+  .drop-hint { border: 1px dashed rgba(70,211,255,.35); border-radius: 12px; padding: 10px 13px; font-size: 11.5px;
+    color: var(--muted); text-align: center; background: rgba(70,211,255,.03); }
+  body.dragging .drop-hint { border-color: var(--accent); color: #d9f7ff; background: rgba(70,211,255,.10); }
+  footer { color: var(--faint); font-size: 11px; text-align: center; padding-top: 4px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">✦</div>
+    <div>
+      <h1>KestrelSim Monitor</h1>
+      <p>flight data dashboard · live CSV + reports</p>
+    </div>
+  </div>
+  <div class="filebox">
+    <div class="name-row">
+      <span class="dot" id="liveDot"></span>
+      <span class="file-name" id="fileName">No data</span>
+    </div>
+    <span class="meta" id="fileMeta">Open a KestrelSim CSV or drop it anywhere</span>
+  </div>
+  <div class="toolbar">
+    <label class="filebtn">Open CSV…<input type="file" id="fileInput" accept=".csv,text/csv"></label>
+    <button id="autoBtn" disabled title="Live mode only">Auto refresh: OFF</button>
+  </div>
+</header>
+
+<main class="page">
+  <div class="drop-hint" id="dropHint">Drop a KestrelSim CSV anywhere on this page to inspect it locally — nothing is uploaded.</div>
+
+  <div class="stats-grid" id="statsGrid"></div>
+
+  <div class="grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Ground track · N / E</h2>
+        <span class="sub" id="mapSub">—</span>
+      </div>
+      <div class="chart-wrap" style="position:relative">
+        <canvas id="mapCanvas"></canvas>
+        <div class="empty-overlay" id="mapEmpty">No flight data yet</div>
+      </div>
+      <div class="legend" style="padding:0 14px 10px">
+        <span><i class="swatch" style="background:var(--muted)"></i>On ground</span>
+        <span><i class="swatch" style="background:var(--accent)"></i>Airborne</span>
+        <span><i class="swatch" style="background:var(--orange)"></i>Latest sample</span>
+      </div>
+    </section>
+
+    <div class="right-col">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Altitude vs time</h2>
+          <span class="sub" id="altSub">—</span>
+        </div>
+        <div class="chart-wrap"><canvas id="altCanvas"></canvas></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Ground speed vs time</h2>
+          <span class="sub" id="speedSub">—</span>
+        </div>
+        <div class="chart-wrap"><canvas id="speedCanvas"></canvas></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="details">
+    <div class="card">
+      <h3>Latest sample</h3>
+      <div class="kv" id="lastKv"></div>
+    </div>
+    <div class="card">
+      <h3>Modes</h3>
+      <div class="chips" id="modeChips"></div>
+    </div>
+    <div class="card">
+      <h3>Aircraft / log</h3>
+      <div class="kv" id="metaKv"></div>
+    </div>
+  </div>
+
+  <footer>KestrelSim data monitor · CSV stays local, nothing is uploaded</footer>
+</main>
+
+<script>
+const INITIAL = __INITIAL_DATA__;
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const C = {
+    bg: "#0b1322", grid: "rgba(141,162,194,.12)", axis: "#8da2c2", faint: "#5c6f8e",
+    text: "#e7eefb", muted: "#8da2c2", accent: "#46d3ff", green: "#3ddc97",
+    orange: "#ffb454", purple: "#b28dff",
+  };
+
+  const state = {
+    file: "",
+    generated: "",
+    revision: null,
+    stats: null,
+    samples: [],
+    live: null,
+    localFile: false,
+    autoRefresh: false,
+    liveOk: true,
+    timer: 0,
+  };
+
+  const mapCanvas = $("mapCanvas");
+  const altCanvas = $("altCanvas");
+  const speedCanvas = $("speedCanvas");
+
+  const fmt = (v, digits = 1) => (Number.isFinite(v) ? v.toFixed(digits) : "—");
+  const esc = (s) => String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  function canvasSize(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, canvas.clientWidth);
+    const h = Math.max(1, canvas.clientHeight);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function niceStep(raw) {
+    if (!(raw > 0) || !Number.isFinite(raw)) return 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const norm = raw / mag;
+    const f = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+    return f * mag;
+  }
+
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else quoted = false;
+        } else cur += ch;
+      } else if (ch === '"') {
+        quoted = true;
+      } else if (ch === ",") {
+        out.push(cur); cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function parseCsvText(text) {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length < 2) throw new Error("CSV is empty");
+    const header = parseCsvLine(lines[0]).map((h) => h.trim());
+    const idx = {};
+    header.forEach((h, i) => { idx[h] = i; });
+    const col = (cells, name) => {
+      const i = idx[name];
+      if (i == null) return "";
+      return cells[i] == null ? "" : String(cells[i]).trim();
+    };
+    const num = (cells, name, fallback = NaN) => {
+      const v = parseFloat(col(cells, name));
+      return Number.isFinite(v) ? v : fallback;
+    };
+    for (const req of ["time_s", "pos_n_m", "pos_e_m", "alt_rel_m"]) {
+      if (!(req in idx)) throw new Error("missing required column: " + req);
+    }
+    const samples = [];
+    for (let li = 1; li < lines.length; li++) {
+      const cells = parseCsvLine(lines[li]);
+      const t = num(cells, "time_s");
+      const n = num(cells, "pos_n_m");
+      const e = num(cells, "pos_e_m");
+      const alt = num(cells, "alt_rel_m");
+      if (![t, n, e, alt].every(Number.isFinite)) continue;
+      const vn = num(cells, "vn_mps", 0);
+      const ve = num(cells, "ve_mps", 0);
+      const vd = num(cells, "vd_mps", 0);
+      samples.push({
+        t, n, e, alt,
+        ground: num(cells, "on_ground"),
+        armed: num(cells, "armed"),
+        mode: col(cells, "mode"),
+        vehicle: col(cells, "vehicle") || "vehicle",
+        speed: Math.hypot(vn, ve),
+        vspeed: -vd,
+        throttle: num(cells, "throttle"),
+        roll: num(cells, "roll_deg"),
+        pitch: num(cells, "pitch_deg"),
+        yaw: num(cells, "yaw_deg"),
+      });
+    }
+    if (!samples.length) throw new Error("no finite time/position/altitude rows");
+    return samples;
+  }
+
+  function isAirborne(s) {
+    return Number.isFinite(s.ground) ? s.ground < 0.5 : s.alt > 1.0;
+  }
+
+  function sampleOut(s) {
+    return {
+      t: s.t, n: s.n, e: s.e, alt: s.alt, ground: s.ground, armed: s.armed,
+      mode: s.mode || "", vehicle: s.vehicle || "", speed: s.speed,
+      vspeed: s.vspeed, throttle: s.throttle,
+    };
+  }
+
+  function computeStats(samples) {
+    if (!samples.length) return null;
+    let maxAlt = samples[0], minAlt = samples[0];
+    let maxSpeed = samples[0], maxClimb = samples[0], maxSink = samples[0];
+    let airSamples = 0, groundSamples = 0, airSeconds = 0, armedSeconds = 0;
+    let length = 0, thrSum = 0, thrN = 0;
+    const lastBy = {}, modes = {}, vehicles = new Set(), cells = new Set();
+    let nMin = Infinity, nMax = -Infinity, eMin = Infinity, eMax = -Infinity;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const prev = i > 0 ? samples[i - 1] : null;
+      const dt = prev ? Math.max(0, s.t - prev.t) : 0;
+      if (s.alt > maxAlt.alt) maxAlt = s;
+      if (s.alt < minAlt.alt) minAlt = s;
+      if (s.speed > maxSpeed.speed) maxSpeed = s;
+      if (s.vspeed > maxClimb.vspeed) maxClimb = s;
+      if (s.vspeed < maxSink.vspeed) maxSink = s;
+      if (isAirborne(s)) { airSamples++; airSeconds += dt; } else groundSamples++;
+      if (Number.isFinite(s.armed) && s.armed >= 0.5) armedSeconds += dt;
+      const key = s.vehicle || "";
+      if (lastBy[key]) length += Math.hypot(s.n - lastBy[key].n, s.e - lastBy[key].e);
+      lastBy[key] = s;
+      if (Number.isFinite(s.throttle)) { thrSum += s.throttle; thrN++; }
+      const m = s.mode || "-";
+      modes[m] = (modes[m] || 0) + 1;
+      if (s.vehicle) vehicles.add(s.vehicle);
+      cells.add(Math.floor(s.n / 10) + "," + Math.floor(s.e / 10));
+      nMin = Math.min(nMin, s.n); nMax = Math.max(nMax, s.n);
+      eMin = Math.min(eMin, s.e); eMax = Math.max(eMax, s.e);
+    }
+    const first = samples[0], last = samples[samples.length - 1];
+    return {
+      rows: samples.length,
+      vehicles: Array.from(vehicles).sort(),
+      duration_s: last.t - first.t,
+      t_start: first.t,
+      t_end: last.t,
+      max_alt: { t: maxAlt.t, alt: maxAlt.alt },
+      min_alt: minAlt.alt,
+      airborne_samples: airSamples,
+      ground_samples: groundSamples,
+      air_seconds: airSeconds,
+      armed_seconds: armedSeconds,
+      path_length: length,
+      max_speed: { t: maxSpeed.t, speed: maxSpeed.speed },
+      max_climb: maxClimb.vspeed,
+      max_sink: maxSink.vspeed,
+      throttle_avg: thrN ? thrSum / thrN : null,
+      modes,
+      cells_count: cells.size,
+      bounds: { n_min: nMin, n_max: nMax, e_min: eMin, e_max: eMax },
+      last: sampleOut(last),
+    };
+  }
+
+  function applyPayload(payload) {
+    if (!payload) payload = {};
+    state.file = payload.file || "";
+    state.generated = payload.generated || "";
+    state.revision = payload.revision || null;
+    state.stats = payload.stats || null;
+    state.samples = Array.isArray(payload.samples) ? payload.samples : [];
+    if (payload.live && payload.live.endpoint) {
+      state.live = payload.live;
+      if (!state.localFile) state.autoRefresh = true;
+    } else if (!state.localFile) {
+      state.live = null;
+    }
+    renderAll();
+    updateAutoButton();
+  }
+
+  function renderMeta() {
+    $("fileName").textContent = state.file || "No data";
+    const s = state.stats;
+    const parts = [];
+    if (s) {
+      parts.push(s.rows + " rows");
+      if (s.vehicles && s.vehicles.length) parts.push(s.vehicles.join(", "));
+      parts.push(fmt(s.duration_s, 1) + " s");
+    }
+    if (state.generated) {
+      try { parts.push("generated " + new Date(state.generated).toLocaleString()); }
+      catch (e) { parts.push("generated " + state.generated); }
+    }
+    $("fileMeta").textContent = parts.join(" · ") || "No flight data";
+    const dot = $("liveDot");
+    if (state.localFile) {
+      dot.className = "dot";
+      dot.style.background = C.purple;
+    } else if (state.live) {
+      dot.className = "dot " + (state.liveOk ? "live" : "stale");
+      dot.style.background = "";
+    } else {
+      dot.className = "dot";
+      dot.style.background = "";
+    }
+  }
+
+  function updateAutoButton() {
+    const btn = $("autoBtn");
+    if (!state.live) {
+      btn.disabled = true;
+      btn.textContent = "Auto refresh: OFF";
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = "Auto refresh: " + (state.autoRefresh ? "ON" : "OFF");
+    btn.title = "Polling " + state.live.endpoint + " every " + (state.live.interval_ms || 1000) + " ms";
+  }
+
+  function renderStats() {
+    const grid = $("statsGrid");
+    const s = state.stats;
+    if (!s) {
+      grid.innerHTML = "";
+      return;
+    }
+    const last = s.last || {};
+    const armedLabel = Number.isFinite(last.armed) ? (last.armed >= 0.5 ? "ARMED" : "DISARMED") : "—";
+    const cards = [
+      ["Rows", String(s.rows), (s.vehicles || []).join(", ") || "no vehicle id"],
+      ["Duration", fmt(s.duration_s, 1) + " s", "t " + fmt(s.t_start, 1) + " – " + fmt(s.t_end, 1) + " s"],
+      ["Max altitude", fmt(s.max_alt && s.max_alt.alt, 1) + " m", "at t=" + fmt(s.max_alt && s.max_alt.t, 1) + " s"],
+      ["Path length", fmt(s.path_length, 1) + " m", "horizontal, per vehicle"],
+      ["Air time", fmt(s.air_seconds, 1) + " s", s.airborne_samples + " samples / " + s.ground_samples + " ground"],
+      ["Armed time", fmt(s.armed_seconds, 1) + " s", "last: " + armedLabel],
+      ["Max speed", fmt(s.max_speed && s.max_speed.speed, 1) + " m/s", "at t=" + fmt(s.max_speed && s.max_speed.t, 1) + " s"],
+      ["Climb / sink", fmt(s.max_climb, 1) + " / " + fmt(s.max_sink, 1) + " m/s", "vertical speed extremes"],
+    ];
+    grid.innerHTML = cards.map(([label, value, sub]) =>
+      `<div class="stat"><div class="label">${esc(label)}</div>` +
+      `<div class="value">${esc(value)}</div><div class="sub">${esc(sub)}</div></div>`
+    ).join("");
+  }
+
+  function renderDetails() {
+    const s = state.stats;
+    const last = (s && s.last) || {};
+    if (!s) {
+      $("lastKv").innerHTML = "";
+      $("modeChips").innerHTML = "";
+      $("metaKv").innerHTML = "";
+      return;
+    }
+    const kv = (obj) => Object.entries(obj).map(([k, v]) =>
+      `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const armed = Number.isFinite(last.armed) ? (last.armed >= 0.5 ? "ARMED" : "DISARMED") : "—";
+    const ground = Number.isFinite(last.ground) ? (last.ground >= 0.5 ? "on ground" : "airborne") : "—";
+    $("lastKv").innerHTML = kv({
+      "t": fmt(last.t, 2) + " s",
+      "vehicle": last.vehicle || "—",
+      "mode": last.mode || "—",
+      "state": armed + " · " + ground,
+      "N / E": fmt(last.n, 1) + " / " + fmt(last.e, 1) + " m",
+      "altitude": fmt(last.alt, 1) + " m",
+      "speed": fmt(last.speed, 1) + " m/s",
+      "v/s": fmt(last.vspeed, 2) + " m/s",
+    });
+    const modes = Object.entries(s.modes || {});
+    $("modeChips").innerHTML = modes.length
+      ? modes.map(([m, n]) => `<span class="chip">${esc(m)} · ${esc(n)}</span>`).join("")
+      : `<span class="chip">none</span>`;
+    const b = s.bounds || {};
+    $("metaKv").innerHTML = kv({
+      "file": state.file || "—",
+      "vehicles": (s.vehicles || []).join(", ") || "—",
+      "N range": fmt(b.n_min, 1) + " … " + fmt(b.n_max, 1) + " m",
+      "E range": fmt(b.e_min, 1) + " … " + fmt(b.e_max, 1) + " m",
+      "grid cells (10 m)": s.cells_count,
+      "avg throttle": s.throttle_avg == null ? "—" : (s.throttle_avg * 100).toFixed(1) + " %",
+      "min altitude": fmt(s.min_alt, 1) + " m",
+      "revision": state.revision || "—",
+    });
+  }
+
+  function drawMap() {
+    const { ctx, w, h } = canvasSize(mapCanvas);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, w, h);
+    if (!state.samples.length) {
+      $("mapEmpty").style.display = "grid";
+      $("mapSub").textContent = "—";
+      return;
+    }
+    $("mapEmpty").style.display = "none";
+    const samples = state.samples;
+    let nMin = 0, nMax = 0, eMin = 0, eMax = 0;
+    for (const s of samples) {
+      nMin = Math.min(nMin, s.n); nMax = Math.max(nMax, s.n);
+      eMin = Math.min(eMin, s.e); eMax = Math.max(eMax, s.e);
+    }
+    const rawSpanN = Math.max(1, nMax - nMin), rawSpanE = Math.max(1, eMax - eMin);
+    const padN = rawSpanN * 0.10, padE = rawSpanE * 0.10;
+    nMin -= padN; nMax += padN; eMin -= padE; eMax += padE;
+    const spanN = nMax - nMin, spanE = eMax - eMin;
+    const padL = 48, padR = 16, padT = 16, padB = 34;
+    const scale = Math.min((w - padL - padR) / spanE, (h - padT - padB) / spanN);
+    const plotW = spanE * scale, plotH = spanN * scale;
+    const x0 = padL + (w - padL - padR - plotW) / 2;
+    const y0 = padT + (h - padT - padB - plotH) / 2;
+    const midN = (nMin + nMax) / 2, midE = (eMin + eMax) / 2;
+    const cx = x0 + plotW / 2, cy = y0 + plotH / 2;
+    const X = (e) => cx + (e - midE) * scale;
+    const Y = (n) => cy - (n - midN) * scale;
+
+    // Grid lines.
+    const step = niceStep(Math.max(spanE, spanN) / 5);
+    ctx.font = "10px " + getComputedStyle(document.body).fontFamily;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = C.grid;
+    ctx.fillStyle = C.faint;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let e = Math.ceil(eMin / step) * step; e <= eMax + 1e-9; e += step) {
+      const x = X(e);
+      if (x < x0 - 1 || x > x0 + plotW + 1) continue;
+      ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + plotH); ctx.stroke();
+      ctx.fillText(String(Math.round(e)), x, y0 + plotH + 6);
+    }
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let n = Math.ceil(nMin / step) * step; n <= nMax + 1e-9; n += step) {
+      const y = Y(n);
+      if (y < y0 - 1 || y > y0 + plotH + 1) continue;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + plotW, y); ctx.stroke();
+      ctx.fillText(String(Math.round(n)), x0 - 6, y);
+    }
+
+    // Home marker at (0,0).
+    if (0 >= eMin && 0 <= eMax && 0 >= nMin && 0 <= nMax) {
+      const hx = X(0), hy = Y(0);
+      ctx.strokeStyle = "rgba(178,141,255,.8)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(hx - 5, hy); ctx.lineTo(hx + 5, hy);
+      ctx.moveTo(hx, hy - 5); ctx.lineTo(hx, hy + 5);
+      ctx.stroke();
+      ctx.fillStyle = C.purple;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("home", hx + 7, hy - 3);
+    }
+
+    // Trajectory, coloured by ground / airborne state.
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (let i = 1; i < samples.length; i++) {
+      const a = samples[i - 1], b = samples[i];
+      const ax = X(a.e), ay = Y(a.n), bx = X(b.e), by = Y(b.n);
+      if (![ax, ay, bx, by].every(Number.isFinite)) continue;
+      ctx.strokeStyle = isAirborne(b) ? C.accent : C.muted;
+      ctx.globalAlpha = isAirborne(b) ? 0.95 : 0.65;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Latest sample marker.
+    const last = samples[samples.length - 1];
+    ctx.fillStyle = C.orange;
+    ctx.beginPath();
+    ctx.arc(X(last.e), Y(last.n), 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(9,14,26,.9)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    $("mapSub").textContent =
+      "N " + fmt(nMin, 0) + " … " + fmt(nMax, 0) + " m · E " + fmt(eMin, 0) + " … " + fmt(eMax, 0) + " m";
+  }
+
+  function drawSeries(canvas, opts) {
+    const { ctx, w, h } = canvasSize(canvas);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, w, h);
+    const samples = state.samples;
+    if (!samples.length) {
+      ctx.fillStyle = C.faint;
+      ctx.font = "12px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("No flight data yet", w / 2, h / 2);
+      opts.subEl.textContent = "—";
+      return;
+    }
+    const padL = 50, padR = 14, padT = 12, padB = 26;
+    const t0 = samples[0].t;
+    const t1 = Math.max(t0 + 0.1, samples[samples.length - 1].t);
+    let yMax = 0;
+    const vals = samples.map((s) => {
+      const v = Number(opts.value(s));
+      const safe = Number.isFinite(v) ? v : 0;
+      if (safe > yMax) yMax = safe;
+      return safe;
+    });
+    if (opts.minMax) yMax = Math.max(yMax, opts.minMax);
+    if (!(yMax > 0)) yMax = 1;
+    yMax = niceStep(yMax * 1.12);
+    // Round up to the nice step multiple.
+    yMax = Math.ceil(yMax / niceStep(yMax / 4)) * niceStep(yMax / 4);
+    if (!(yMax > 0)) yMax = 1;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const X = (t) => padL + ((t - t0) / (t1 - t0)) * plotW;
+    const Y = (v) => padT + plotH - Math.max(0, v) / yMax * plotH;
+
+    // Horizontal grid + y labels.
+    ctx.font = "10px " + getComputedStyle(document.body).fontFamily;
+    ctx.fillStyle = C.faint;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+      const val = yMax * k / 4;
+      const y = Y(val);
+      ctx.strokeStyle = C.grid;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      ctx.fillText(String(+val.toFixed(1)), padL - 6, y);
+    }
+    // X labels.
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const tx = niceStep((t1 - t0) / 4);
+    for (let t = Math.ceil(t0 / tx) * tx; t <= t1 + 1e-9; t += tx) {
+      const x = X(t);
+      if (x < padL - 1 || x > padL + plotW + 1) continue;
+      ctx.fillText(String(+t.toFixed(1)) + "s", x, padT + plotH + 6);
+    }
+
+    // Area + line.
+    ctx.beginPath();
+    for (let i = 0; i < samples.length; i++) {
+      const x = X(samples[i].t), y = Y(vals[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    const linePath = new Path2D();
+    for (let i = 0; i < samples.length; i++) {
+      const x = X(samples[i].t), y = Y(vals[i]);
+      if (i === 0) linePath.moveTo(x, y); else linePath.lineTo(x, y);
+    }
+    ctx.lineTo(X(samples[samples.length - 1].t), padT + plotH);
+    ctx.lineTo(X(samples[0].t), padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = opts.fill;
+    ctx.fill();
+    ctx.strokeStyle = opts.color;
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.stroke(linePath);
+
+    let bestI = 0;
+    for (let i = 1; i < vals.length; i++) if (vals[i] > vals[bestI]) bestI = i;
+    ctx.fillStyle = opts.color;
+    ctx.beginPath(); ctx.arc(X(samples[bestI].t), Y(vals[bestI]), 3, 0, Math.PI * 2); ctx.fill();
+
+    opts.subEl.textContent = "max " + fmt(vals[bestI], opts.digits) + " " + opts.unit +
+      " at t=" + fmt(samples[bestI].t, 1) + " s";
+  }
+
+  function renderCharts() {
+    drawMap();
+    drawSeries(altCanvas, {
+      value: (s) => s.alt, color: C.accent, fill: "rgba(70,211,255,.12)",
+      unit: "m", digits: 1, subEl: $("altSub"),
+    });
+    drawSeries(speedCanvas, {
+      value: (s) => s.speed, color: C.green, fill: "rgba(61,220,151,.12)",
+      unit: "m/s", digits: 1, subEl: $("speedSub"),
+    });
+  }
+
+  function renderAll() {
+    renderMeta();
+    renderStats();
+    renderDetails();
+    renderCharts();
+  }
+
+  function stopPolling() {
+    window.clearTimeout(state.timer);
+    state.timer = 0;
+  }
+
+  async function poll() {
+    stopPolling();
+    if (!state.live || !state.autoRefresh || state.localFile) return;
+    const interval = Math.max(250, state.live.interval_ms || 1000);
+    try {
+      const url = state.live.endpoint + (state.live.endpoint.includes("?") ? "&" : "?") + "t=" + Date.now();
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      state.liveOk = true;
+      if (data && Array.isArray(data.samples) && data.revision !== state.revision) {
+        state.file = data.file || state.file;
+        state.generated = data.generated || state.generated;
+        state.revision = data.revision || null;
+        state.stats = data.stats || null;
+        state.samples = data.samples;
+        if (data.live) state.live = data.live;
+        renderAll();
+      }
+    } catch (err) {
+      state.liveOk = false;
+      renderMeta();
+    }
+    if (state.live && state.autoRefresh && !state.localFile) {
+      state.timer = window.setTimeout(poll, interval);
+    }
+  }
+
+  function loadLocalFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const samples = parseCsvText(String(reader.result || ""));
+        state.localFile = true;
+        state.live = null;
+        state.autoRefresh = false;
+        state.liveOk = true;
+        stopPolling();
+        state.file = file.name;
+        state.generated = new Date().toISOString();
+        state.revision = null;
+        state.samples = samples;
+        state.stats = computeStats(samples);
+        renderAll();
+        updateAutoButton();
+      } catch (err) {
+        alert("Could not read CSV: " + err.message);
+      }
+    };
+    reader.onerror = () => alert("Could not read " + file.name);
+    reader.readAsText(file);
+  }
+
+  $("fileInput").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) loadLocalFile(f);
+    e.target.value = "";
+  });
+  $("autoBtn").addEventListener("click", () => {
+    if (!state.live) return;
+    state.autoRefresh = !state.autoRefresh;
+    updateAutoButton();
+    if (state.autoRefresh) poll(); else stopPolling();
+  });
+
+  window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+  window.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) document.body.classList.remove("dragging");
+  });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    document.body.classList.remove("dragging");
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadLocalFile(f);
+  });
+
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(renderCharts, 60);
+  });
+
+  applyPayload(INITIAL || {});
+  if (state.live && state.autoRefresh) poll();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+//! Aircraft visual model: the iris quadrotor loaded from STL.
+//!
+//! The mesh is read from `assets/aircraft/iris.stl` once at startup and shared
+//! by every spawned aircraft. Each aircraft entity carries an [`AircraftMarker`];
+//! a per-frame system reads the simulation vehicle state and writes it to the
+//! entity's Transform, so the rendered pose always matches what the
+//! simulation / JSBSim believes.
+//!
+//! To swap in another vehicle, replace `assets/aircraft/*.stl` — no code change
+//! required beyond the vehicle name.
+
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+
+use crate::stl::load_stl_mesh;
+
+/// Marks an entity as a simulated vehicle; `index` selects the vehicle slot in
+/// the Simulation's state array.
+#[derive(Component)]
+pub struct AircraftMarker {
+    pub index: usize,
+}
+
+/// Default STL path for the iris quadrotor (relative to the crate manifest).
+pub const AIRCRAFT_STL: &str = "assets/aircraft/iris.stl";
+
+/// Spawn one aircraft visual from the STL asset. Missing mesh falls back to a
+/// simple box so the sim is still visible.
+pub fn spawn_aircraft(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    index: usize,
+) -> Entity {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mesh = load_stl_mesh(&manifest.join(AIRCRAFT_STL)).map_err(|e| {
+        warn!("{e}; falling back to a placeholder box");
+    });
+    let mesh_handle = match mesh {
+        Ok(m) => meshes.add(m),
+        Err(()) => meshes.add(Cuboid::new(0.4, 0.15, 0.4)),
+    };
+    let mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.25, 0.25, 0.30),
+        metallic: 0.15,
+        perceptual_roughness: 0.6,
+        ..default()
+    });
+
+    let parent = commands
+        .spawn((
+            AircraftMarker { index },
+            Transform::from_xyz(0.0, 1.0, 0.0),
+            Visibility::default(),
+        ))
+        .with_children(|b| {
+            b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat)));
+            // Spinning props: two-blade boxes per motor, positioned in STL
+            // model coordinates (x fwd, y left, z up): motor hubs sit at the
+            // four corners measured from the mesh itself
+            // (x ≈ ±0.124, y ≈ ±0.195, top z ≈ 0.047).
+            let blade_mat = materials.add(StandardMaterial {
+                base_color: Color::srgb(0.05, 0.06, 0.08),
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            });
+            let blade_mesh = meshes.add(Cuboid::new(0.19, 0.028, 0.012));
+            for (motor, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let hub = Vec3::new(sx * 0.124, sy * 0.195, 0.05);
+                b.spawn((
+                    Mesh3d(blade_mesh.clone()),
+                    MeshMaterial3d(blade_mat.clone()),
+                    Transform::from_translation(hub).with_rotation(Quat::IDENTITY),
+                    PropBlade {
+                        base_rot: Quat::IDENTITY,
+                        phase: 0.0,
+                        motor,
+                    },
+                ));
+            }
+        })
+        .id();
+    spawn_ring(commands, meshes, materials, index);
+    parent
+}
+
+/// Spins the propeller blades. Each blade stores its hub position and base
+/// rotation; the spin is a rotation about the hub's local Y axis applied in
+/// world space.
+#[derive(Component)]
+pub struct PropBlade {
+    pub base_rot: Quat,
+    pub phase: f32,
+    /// Motor index (0..4) this blade belongs to.
+    pub motor: usize,
+}
+
+/// Spins each propeller blade according to its own motor command.
+///
+/// `motors` are the per-motor actuator commands in `0..=1` from the latest
+/// simulation snapshot (index matches [`PropBlade::motor`]). A motor command of
+/// zero means stopped: the blade keeps its current angle instead of idling.
+pub fn animate_props_with(
+    time: Res<Time>,
+    motors: [f32; 4],
+    mut q: Query<(&mut PropBlade, &mut Transform)>,
+) {
+    let dt = time.delta_secs();
+    for (mut blade, mut tf) in &mut q {
+        let cmd = motors.get(blade.motor).copied().unwrap_or(0.0).clamp(0.0, 1.0);
+        if cmd > 0.005 {
+            // Visually readable spin rate (rad/s) proportional to motor command.
+            let omega = 4.0 + 32.0 * cmd;
+            blade.phase = (blade.phase + dt * omega) % std::f32::consts::TAU;
+        }
+        // Spin about the model Z axis (STL up), in local model space.
+        let spin = Quat::from_rotation_z(blade.phase);
+        tf.rotation = blade.base_rot.mul_quat(spin);
+    }
+}
+
+/// Marks the dashed pulsing ring around an aircraft; `index` says which one.
+#[derive(Component)]
+pub struct RingMarker {
+    pub index: usize,
+}
+
+/// Number of dashes in the ring.
+const RING_DASHES: usize = 24;
+/// Radius of the dashed ring around the aircraft, metres.
+const RING_RADIUS: f32 = 1.5;
+
+/// Build the dashed ring root entity (a child of the aircraft parent so it
+/// follows the drone; the parent keeps the ring horizontal relative to the
+/// ground since we overwrite its transform every frame).
+pub fn spawn_ring(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    index: usize,
+) -> Entity {
+    let dash_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 0.6, 0.0, 0.9),
+        emissive: LinearRgba::rgb(0.8, 0.35, 0.0),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let dash_mesh = meshes.add(Cuboid::new(0.16, 0.022, 0.022));
+
+    let mut root = commands.spawn((
+        RingMarker { index },
+        Transform::from_xyz(0.0, 0.6, 0.0),
+        Visibility::default(),
+    ));
+    root.with_children(|b| {
+        for i in 0..RING_DASHES {
+            let angle = i as f32 / RING_DASHES as f32 * std::f32::consts::TAU;
+            let (s, c) = angle.sin_cos();
+            b.spawn((
+                Mesh3d(dash_mesh.clone()),
+                MeshMaterial3d(dash_mat.clone()),
+                Transform::from_translation(Vec3::new(c * RING_RADIUS, 0.0, s * RING_RADIUS))
+                    .with_rotation(Quat::from_rotation_y(angle)),
+                NotShadowCaster,
+            ));
+        }
+    });
+    root.id()
+}
+
+/// Keep the dashed ring glued to its aircraft and animate it (rotate + pulse).
+pub fn animate_ring(
+    time: Res<Time>,
+    mut rings: Query<(&RingMarker, &mut Transform), Without<AircraftMarker>>,
+    aircraft: Query<(&AircraftMarker, &Transform)>,
+) {
+    let t = time.elapsed_secs();
+    let spin = 1.2 * t; // dashes travel around the drone
+    let pulse = 1.0 + 0.25 * (t * 4.0).sin();
+    for (ring, mut rt) in &mut rings {
+        if let Some((_, atf)) = aircraft.iter().find(|(a, _)| a.index == ring.index) {
+            rt.translation = atf.translation + Vec3::new(0.0, 0.6, 0.0);
+        }
+        rt.rotation = Quat::from_rotation_y(spin);
+        rt.scale = Vec3::splat(pulse);
+    }
+}
+
+/// Copy the simulation vehicle state into the aircraft's transform.
+///
+/// The vehicle state is NED (x north, y east, z down, metres) relative to the
+/// home ground point; the bevy world is x east, y up, z south with y=0 at the
+/// terrain pad. So: x_world = +ned.east, y_world = -ned.down, z_world = -ned.north.
+pub fn sync_aircraft_transform(
+    pos_ned: [f64; 3],
+    quat: [f64; 4],
+    tf: &mut Transform,
+) {
+    let (n, e, d) = (pos_ned[0], pos_ned[1], pos_ned[2]);
+    tf.translation = Vec3::new(e as f32, -d as f32, -n as f32);
+
+    // NED -> bevy basis change: north->-z, east->+x, down->-y.
+    // This is a 180 deg rotation about the (1,1,-1)/sqrt(3) axis, i.e. the
+    // unit quaternion (w=1/2, x=1/2, y=1/2, z=-1/2) in bevy (x,y,z,w) order.
+    let q_ned_to_bevy = Quat::from_xyzw(0.5, 0.5, -0.5, 0.5);
+    // body -> NED from the simulation (already in bevy's (x,y,z,w) memory order).
+    let q_body_to_ned = Quat::from_xyzw(quat[1] as f32, quat[2] as f32, quat[3] as f32, quat[0] as f32);
+    // The iris.stl is authored in Gazebo coordinates (x forward, y left,
+    // z up; measured bbox 0.30 x 0.48 x 0.11 m, motor hubs at x ±0.124,
+    // y ±0.195 matching the quadrotor motor layout). Map model -> body FRD
+    // (x forward, y right, z down) with a 180 deg rotation about the forward
+    // axis: right-handed FLU -> FRD.
+    let q_model_to_body = Quat::from_rotation_x(std::f32::consts::PI);
+    tf.rotation = q_ned_to_bevy.mul_quat(q_body_to_ned).mul_quat(q_model_to_body);
+}

@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["."]
+
+[package]
+name = "kestrel-sim"
+version = "0.1.0"
+edition = "2021"
+description = "KestrelSim: standalone flight simulator with JSBSim dynamics, bevy PBR rendering, HUD and generic MAVLink/HIL interface"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+bevy = { version = "0.20", features = ["png", "jpeg"] }
+# Explicitly enable the `image` crate's jpeg decoder (bevy's image feature maps here).
+image = { version = "0.25", features = ["jpeg", "png"] }
+rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "default"] }
+mavlink = { version = "0.21", features = ["dialect-ardupilotmega"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+bytemuck = { version = "1", features = ["derive"] }
+bevy_egui = "0.43"
+
+[profile.release]
+lto = "thin"
+opt-level = 3

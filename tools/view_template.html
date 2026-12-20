@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KestrelSim · 3D View</title>
+<style>
+  :root {
+    --bg: #090e1a; --panel: #111a2c; --line: #22304a; --text: #e7eefb;
+    --muted: #8da2c2; --faint: #5c6f8e; --accent: #46d3ff; --green: #3ddc97;
+    --orange: #ffb454; --red: #ff6b7a;
+    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  .bar {
+    display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+    border-bottom: 1px solid var(--line); background: rgba(9,14,26,.9);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .bar h1 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .05em; color: #cfe3ff; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font: 700 10px/1 var(--mono);
+    letter-spacing: .10em; color: var(--green); border: 1px solid rgba(61,220,151,.4);
+    background: rgba(61,220,151,.10); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+  .badge.warn { color: var(--orange); border-color: rgba(255,180,84,.45); background: rgba(255,180,84,.09); }
+  .badge.bad { color: var(--red); border-color: rgba(255,107,122,.5); background: rgba(255,107,122,.10); }
+  button { appearance: none; cursor: pointer; border: 1px solid var(--line); border-radius: 8px;
+    background: #162238; color: var(--text); padding: 6px 12px; font: 600 12px/1 "Segoe UI", sans-serif; }
+  button:hover { border-color: #3c5279; background: #1a2944; }
+  .wrap { height: calc(100% - 46px); display: flex; align-items: center; justify-content: center; padding: 8px; }
+  .wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
+  .hint { margin-left: auto; font-size: 11px; color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>三维画面 · 3D View</h1>
+  <span class="badge warn" id="viewBadge">CHECKING</span>
+  <button id="refreshBtn">Refresh</button>
+  <span class="hint">auto refresh every 3 s while the simulator is running</span>
+</div>
+<div class="wrap">
+  <img id="shot" alt="Simulator window" src="/api/run/screenshot" onerror="this.style.opacity='0.15'">
+</div>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let timer = 0;
+
+  async function tick() {
+    const img = $("shot");
+    img.src = "/api/run/screenshot?t=" + Date.now();
+    const badge = $("viewBadge");
+    try {
+      const r = await fetch("/api/run/status", { cache: "no-store" });
+      const d = await r.json();
+      if (d && d.ok && d.running) {
+        badge.textContent = "LIVE · RUNNING";
+        badge.className = "badge";
+      } else if (d && d.ok) {
+        badge.textContent = "NO RUN";
+        badge.className = "badge warn";
+      } else {
+        badge.textContent = "OFFLINE";
+        badge.className = "badge bad";
+      }
+    } catch (err) {
+      badge.textContent = "OFFLINE";
+      badge.className = "badge bad";
+    }
+  }
+
+  function loop() {
+    window.clearTimeout(timer);
+    tick();
+    timer = window.setTimeout(loop, 3000);
+  }
+
+  $("refreshBtn").addEventListener("click", loop);
+  loop();
+})();
+</script>
+</body>
+</html>

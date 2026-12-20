@@ -1,0 +1,64 @@
+{
+  "dt": 0.004,
+  "home": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194,
+    "alt_msl": 19.0
+  },
+  "wind_ned_mps": [0.0, 0.0, 0.0],
+  "log_csv": "logs/kestrel_sim.csv",
+  "vehicles": [
+    {
+      "name": "kestrel_quad",
+      "sysid": 1,
+      "compid": 1,
+      "udp_bind": "127.0.0.1:14560",
+      "input_mode": "hil",
+      "hil_failsafe_timeout_s": 2.0,
+      "hil_tcp": {
+        "bind": "0.0.0.0:4560"
+      },
+      "fdm": {
+        "type": "jsbsim",
+        "model": "F450",
+        "control": "quad_x"
+      },
+      "sensors": {
+        "enabled": false,
+        "imu_acc": {
+          "bias": 0.0,
+          "scale": 0.0,
+          "noise_sigma": 0.02,
+          "drift_sigma_per_s": 0.0
+        },
+        "imu_gyro": {
+          "bias": 0.0,
+          "scale": 0.0,
+          "noise_sigma": 0.002,
+          "drift_sigma_per_s": 0.0
+        },
+        "baro": {
+          "bias": 2.0,
+          "scale": 0.0,
+          "noise_sigma": 2.0,
+          "drift_sigma_per_s": 0.0
+        },
+        "mag": {
+          "bias": 0.0,
+          "scale": 0.0,
+          "noise_sigma": 0.001,
+          "drift_sigma_per_s": 0.0
+        },
+        "gps": {
+          "pos_sigma_m": 0.0,
+          "alt_sigma_m": 0.0,
+          "vel_sigma_mps": 0.0,
+          "drift_sigma_m_per_s": 0.0,
+          "satellites": 12,
+          "cog_sigma_deg": 0.0,
+          "period_s": 0.2
+        }
+      }
+    }
+  ]
+}

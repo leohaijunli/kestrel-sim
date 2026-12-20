@@ -1,0 +1,27 @@
+# Build artifacts
+/target
+
+# Cached downloads (DEM + Esri tiles) - large, reproducible
+assets/_cache/
+
+# Generated aerial mosaics. Esri World Imagery may be used but NOT redistributed,
+# so these files (and every resolution/format derivative) must never be
+# committed. Reproduce with:
+#   python tools/fetch_scene.py --config config/kestrel_sim.json
+assets/terrain/terrain_albedo*.png
+assets/terrain/terrain_albedo*.jpg
+
+# Local Python virtual environment (JSBSim bridge runtime)
+/.venv
+
+# Local run logs and screenshots
+logs/
+
+# Python bytecode cache
+__pycache__/
+*.pyc
+
+# Editor / OS noise
+*.bak
+Thumbs.db
+.DS_Store

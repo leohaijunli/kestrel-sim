@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KestrelSim · Simulation Control</title>
+<style>
+  :root {
+    --bg: #090e1a; --panel: #111a2c; --panel-2: #0d1526; --line: #22304a;
+    --text: #e7eefb; --muted: #8da2c2; --faint: #5c6f8e; --accent: #46d3ff;
+    --green: #3ddc97; --orange: #ffb454; --purple: #b28dff; --red: #ff6b7a;
+    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1100px 600px at 12% -10%, rgba(70, 211, 255, .10), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(178, 141, 255, .08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  .topbar {
+    display: flex; align-items: center; gap: 18px; padding: 14px 20px;
+    border-bottom: 1px solid var(--line); background: rgba(9, 14, 26, .86);
+    backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 250px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(70,211,255,.22), rgba(178,141,255,.22));
+    border: 1px solid rgba(70,211,255,.35); color: var(--accent); font-size: 19px;
+    box-shadow: 0 0 24px rgba(70,211,255,.14) inset;
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .2px; font-weight: 650; }
+  .brand p { margin: 0; font-size: 11.5px; color: var(--muted); }
+  .filebox { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .filebox .name { font: 600 12.5px/1.3 var(--mono); color: #cfe3ff; }
+  .filebox .meta { font-size: 11px; color: var(--faint); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  button {
+    appearance: none; cursor: pointer; border: 1px solid var(--line); border-radius: 9px;
+    background: #162238; color: var(--text); padding: 8px 13px;
+    font: 600 12.5px/1 "Segoe UI", system-ui, sans-serif;
+    transition: border-color .15s, background .15s, transform .05s;
+  }
+  button:hover { border-color: #3c5279; background: #1a2944; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { border-color: rgba(70,211,255,.45);
+    background: linear-gradient(180deg, rgba(70,211,255,.20), rgba(70,211,255,.10)); color: #d9f7ff; }
+  button.danger { border-color: rgba(255,107,122,.4); color: #ffc9d0; background: rgba(255,107,122,.10); }
+  button.green { border-color: rgba(61,220,151,.5); color: #d9ffef;
+    background: linear-gradient(180deg, rgba(61,220,151,.20), rgba(61,220,151,.09)); }
+  .layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; padding: 14px; }
+  @media (max-width: 1080px) {
+    .layout { grid-template-columns: 1fr; }
+    .monitor-frame { height: 480px; }
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(20,31,52,.92), rgba(13,21,38,.94));
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18);
+    display: flex; flex-direction: column; min-width: 0;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px 10px; border-bottom: 1px solid rgba(34,48,74,.75); }
+  .panel-head h2 { margin: 0; font-size: 12px; letter-spacing: .10em; text-transform: uppercase;
+    color: #b9cbe6; font-weight: 650; }
+  .panel-head .sub { font-size: 11.5px; color: var(--faint); }
+  .card-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font: 700 9.5px/1 var(--mono);
+    letter-spacing: .10em; color: var(--accent); border: 1px solid rgba(70,211,255,.4);
+    background: rgba(70,211,255,.10); border-radius: 999px; padding: 3px 7px; white-space: nowrap; }
+  .badge.ok { color: var(--green); border-color: rgba(61,220,151,.4); background: rgba(61,220,151,.10); }
+  .badge.warn { color: var(--orange); border-color: rgba(255,180,84,.45); background: rgba(255,180,84,.09); }
+  .badge.bad { color: var(--red); border-color: rgba(255,107,122,.5); background: rgba(255,107,122,.10); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row label { font-size: 12px; color: var(--muted); }
+  .row input[type=text], .row select {
+    background: #0b1322; color: var(--text); border: 1px solid #2a3b58; border-radius: 8px;
+    padding: 7px 9px; font: 12.5px/1.3 var(--mono); outline: none;
+  }
+  .row input[type=text]:focus, .row select:focus { border-color: rgba(70,211,255,.6); }
+  .kv { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 10px; font-size: 11.5px; }
+  .kv .k { color: var(--faint); } .kv .v { color: #cfe3ff; font-family: var(--mono); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logbox { background: #0b1322; border: 1px solid #22304a; border-radius: 10px; padding: 10px;
+    font: 11.5px/1.5 var(--mono); color: #b9d8e8; height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+  .checks { display: flex; flex-direction: column; gap: 6px; }
+  .check-row { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; }
+  .check-row .s-ok { color: var(--green); } .check-row .s-warn { color: var(--orange); } .check-row .s-bad { color: var(--red); }
+  .check-row .c-label { color: var(--muted); min-width: 130px; }
+  .check-row .c-detail { color: #cfe3ff; font-family: var(--mono); font-size: 11px; flex: 1; }
+  .check-row .c-hint { color: var(--faint); font-size: 10.5px; width: 100%; padding-left: 20px; }
+  .monitor-frame { width: 100%; height: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .view-frame { width: 100%; height: 480px; object-fit: contain; border: 1px solid var(--line); border-radius: 12px; background: #000; }
+  .modal-mask { position: fixed; inset: 0; background: rgba(4,8,16,.72); backdrop-filter: blur(3px); z-index: 40; display: none; }
+  .modal-mask.open { display: flex; align-items: center; justify-content: center; }
+  .modal { width: min(1240px, 96vw); height: min(88vh, 900px); background: var(--panel-2);
+    border: 1px solid #314668; border-radius: 16px; box-shadow: 0 24px 80px rgba(0,0,0,.5);
+    display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .modal-head h3 { margin: 0; font-size: 13px; color: #cfe3ff; }
+  .modal-head button { padding: 6px 12px; }
+  .modal-frame { flex: 1; border: 0; width: 100%; min-height: 0; }
+  .hint { font-size: 10.5px; color: var(--faint); }
+  footer { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 8px 20px 16px; color: var(--faint); font-size: 11px; }
+  @media (max-width: 720px) { .topbar { flex-wrap: wrap; } .filebox { order: 3; flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">⚙</div>
+    <div><h1>Simulation Control</h1><p>KestrelSim · run · setup · monitor</p></div>
+  </div>
+  <div class="filebox">
+    <span class="name" id="cfgPath">—</span>
+    <span class="meta" id="cfgMeta">Loading…</span>
+  </div>
+  <div class="actions">
+    <button id="editorBtn" class="primary">Configuration editor</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- Run -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>仿真启动 · Simulation</h2>
+      <span class="badge warn" id="runBadge">STOPPED</span>
+    </div>
+    <div class="card-body">
+      <div class="kv" id="runKv"></div>
+      <div class="row">
+        <button id="startBtn" class="green">▶ Start simulation</button>
+        <button id="stopBtn" class="danger">■ Stop</button>
+        <button id="refreshRunBtn">Refresh</button>
+      </div>
+      <button id="openReportBtn" class="primary" disabled>Generate &amp; open data report</button>
+      <p class="hint">Starts the local <code>kestrel-sim</code> binary with the config from the editor; console output goes to <code>logs/kestrel_sim_console.log</code>.</p>
+    </div>
+  </section>
+
+  <!-- Env -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>仿真环境配置 · Environment</h2>
+      <span class="badge" id="envBadge">CHECK</span>
+    </div>
+    <div class="card-body">
+      <div class="checks" id="envChecks"></div>
+      <div class="row">
+        <button id="setupBtn" class="primary">⚙ One-click configure (venv + terrain + build)</button>
+        <button id="recheckBtn">Re-check</button>
+      </div>
+      <pre class="logbox" id="envLog">No setup output yet.</pre>
+    </div>
+  </section>
+
+  <!-- Monitor -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>数据监测 · Data monitor</h2>
+      <span class="sub" id="monitorSub">live dashboard from logs/kestrel_sim.csv</span>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <button id="openMonitorBtn" class="primary">Open live monitor</button>
+        <button id="refreshMonitorBtn">Refresh</button>
+      </div>
+      <iframe class="monitor-frame" id="monitorFrame" src="/monitor/" title="Data monitor"></iframe>
+    </div>
+  </section>
+
+  <!-- 3D view -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>三维画面 · 3D view</h2>
+      <span class="badge warn" id="viewBadge">NO RUN</span>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <button id="openViewBtn" class="primary">⤢ Open 3D view (popup)</button>
+        <button id="refreshViewBtn">Refresh</button>
+        <label class="hint" style="margin-left:4px">auto refresh every 3 s while running</label>
+      </div>
+      <img id="simShot" class="view-frame" alt="Simulator window"
+           src="/api/run/screenshot" title="Click to open popup"
+           onclick="window.open('/view/', '_blank', 'width=1280,height=800')"
+           onerror="this.style.opacity='0.15'">
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>KestrelSim control · config editor, environment setup, live data monitor and 3D view in one place</span>
+</footer>
+
+<!-- Config editor modal -->
+<div class="modal-mask" id="editorMask">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="editorTitle">Configuration editor — config/kestrel_sim.json</h3>
+      <button id="closeEditorBtn">Close</button>
+    </div>
+    <iframe class="modal-frame" id="editorFrame" src="/editor/" title="Config editor"></iframe>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    run: null,
+    checks: null,
+    envTimer: 0,
+  };
+
+  async function api(path, opts) {
+    const res = await fetch(path, opts);
+    let data = null;
+    try { data = await res.json(); } catch (err) { data = null; }
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async function refreshCfg() {
+    try {
+      const { data } = await api("/api/config");
+      if (data && data.ok) {
+        $("cfgPath").textContent = data.path.split(/[\\/]/).pop();
+        const v = data.config.vehicles[0];
+        $("cfgMeta").textContent = `${data.config.vehicles.length} vehicle(s) · ${v.fdm.model}/${v.fdm.control} · rev ${(data.revision||"—").slice(0,10)}`;
+      } else {
+        $("cfgMeta").textContent = "config unavailable";
+      }
+    } catch (err) {
+      $("cfgMeta").textContent = "config error";
+    }
+  }
+
+  async function refreshRun() {
+    const { data } = await api("/api/run/status");
+    if (data && data.ok) {
+      state.run = data;
+      renderRun();
+    }
+  }
+
+  function renderRun() {
+    const r = state.run;
+    const badge = $("runBadge");
+    badge.textContent = r.running ? "RUNNING" : (r.available ? "STOPPED" : "NO BINARY");
+    badge.className = "badge " + (r.running ? "ok" : r.available ? "warn" : "bad");
+    $("runKv").innerHTML = [
+      ["Binary", r.available ? (r.binary_msg || r.binary || "ok") : (r.binary_msg || "not built")],
+      ["State", r.state || "—"],
+      ["PID", r.pid == null ? "—" : String(r.pid)],
+      ["Started", r.started_at || "—"],
+      ["CSV log", r.csv_exists ? "present" : "not yet"],
+      ["Report", r.report_exists ? "present" : "not yet"],
+      ["Logs dir", r.dir ? r.dir + "/logs" : "—"],
+    ].map(([k, v]) => `<div class="kv-row"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join("");
+    $("openReportBtn").disabled = !(r.csv_exists || r.report_exists);
+  }
+
+  const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+  async function refreshEnv() {
+    const { data } = await api("/api/env/check");
+    if (data && data.ok && Array.isArray(data.checks)) {
+      state.checks = data.checks;
+      renderEnv();
+    }
+  }
+
+  function renderEnv() {
+    const bad = state.checks.filter((c) => c.state === "bad").length;
+    const warn = state.checks.filter((c) => c.state === "warn").length;
+    const badge = $("envBadge");
+    badge.textContent = bad ? (bad + " issue(s)") : (warn ? warn + " warn" : "READY");
+    badge.className = "badge " + (bad ? "bad" : warn ? "warn" : "ok");
+    $("envChecks").innerHTML = state.checks.map((c) => {
+      const cls = c.state === "ok" ? "s-ok" : c.state === "warn" ? "s-warn" : "s-bad";
+      const icon = c.state === "ok" ? "✓" : c.state === "warn" ? "!" : "✗";
+      return `<div class="check-row"><span class="${cls}">${icon}</span><span class="c-label">${esc(c.label)}</span><span class="c-detail">${esc(c.detail)}</span></div>` +
+        (c.hint ? `<div class="c-hint">${esc(c.hint)}</div>` : "");
+    }).join("");
+  }
+
+  function startSetup() {
+    const actions = ["venv", "terrain", "build"];
+    $("envLog").textContent = "Starting setup…";
+    api("/api/env/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actions }) });
+    pollEnv(300);
+  }
+
+  async function pollEnv(interval) {
+    window.clearTimeout(state.envTimer);
+    const { data } = await api("/api/env/setup/status");
+    if (data && data.ok !== undefined) {
+      const log = data.lines.map(([a, t]) => `[${a}] ${t}`).join("\n");
+      $("envLog").textContent = log || $("envLog").textContent;
+      if (data.running) {
+        state.envTimer = window.setTimeout(() => pollEnv(300), interval);
+      } else {
+        if (data.done && data.error) $("envLog").textContent += "\nERROR: " + data.error;
+        if (data.done && data.ok) $("envLog").textContent += "\n== setup finished ==";
+        refreshEnv();
+      }
+    }
+  }
+
+  async function startRun() {
+    const { data: cfgData } = await api("/api/config");
+    if (!cfgData || !cfgData.ok) { alert("Config unavailable; cannot start."); return; }
+    $("startBtn").disabled = true;
+    const { data } = await api("/api/run/start", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: cfgData.config }) });
+    $("startBtn").disabled = false;
+    if (data && data.ok) {
+      await refreshRun();
+      viewLoop();
+      if ($("openMonitorBtn").textContent.trim() === "Open live monitor" || confirm("Simulation started. Open the live monitor?")) {
+        window.open("/monitor/", "_blank");
+      }
+    } else {
+      alert("Start failed:\n" + ((data && data.errors) || ["unknown"]).join("\n"));
+    }
+  }
+
+  $("editorBtn").addEventListener("click", () => {
+    $("editorMask").classList.add("open");
+  });
+  $("closeEditorBtn").addEventListener("click", () => {
+    $("editorMask").classList.remove("open");
+  });
+  $("editorMask").addEventListener("click", (e) => {
+    if (e.target === $("editorMask")) $("editorMask").classList.remove("open");
+  });
+  $("startBtn").addEventListener("click", startRun);
+  $("stopBtn").addEventListener("click", async () => {
+    await api("/api/run/stop", { method: "POST" });
+    await refreshRun();
+  });
+  $("refreshRunBtn").addEventListener("click", refreshRun);
+  $("openReportBtn").addEventListener("click", async () => {
+    const btn = $("openReportBtn");
+    btn.disabled = true;
+    const { data } = await api("/api/report", { method: "POST" });
+    btn.disabled = false;
+    if (data && data.ok) {
+      await refreshRun();
+      window.open(data.url || "/report/", "_blank");
+    } else {
+      alert("Report failed:\n" + ((data && data.errors) || ["unknown"]).join("\n"));
+    }
+  });
+  $("setupBtn").addEventListener("click", startSetup);
+  $("recheckBtn").addEventListener("click", refreshEnv);
+  $("openMonitorBtn").addEventListener("click", () => window.open("/monitor/", "_blank"));
+  $("refreshMonitorBtn").addEventListener("click", () => {
+    const frame = $("monitorFrame");
+    frame.src = "/monitor/?t=" + Date.now();
+  });
+
+  // 3D view: refresh the screenshot every 3 s while the simulator is running.
+  let viewTimer = 0;
+  function refreshView() {
+    const img = $("simShot");
+    img.src = "/api/run/screenshot?t=" + Date.now();
+    const badge = $("viewBadge");
+    if (state.run && state.run.running) {
+      badge.textContent = "RUNNING";
+      badge.className = "badge ok";
+    } else {
+      badge.textContent = "NO RUN";
+      badge.className = "badge warn";
+    }
+  }
+  function viewLoop() {
+    window.clearTimeout(viewTimer);
+    if (state.run && state.run.running) {
+      refreshView();
+      viewTimer = window.setTimeout(viewLoop, 3000);
+    }
+  }
+  $("openViewBtn").addEventListener("click", () => window.open("/view/", "_blank", "width=1280,height=800"));
+  $("refreshViewBtn").addEventListener("click", () => {
+    refreshView();
+    viewLoop();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") $("editorMask").classList.remove("open");
+  });
+
+  refreshCfg();
+  refreshRun().then(() => viewLoop());
+  refreshEnv();
+})();
+</script>
+</body>
+</html>

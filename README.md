@@ -1,0 +1,214 @@
+# KestrelSim
+
+KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
+
+## 功能概览
+
+- **飞行动力学**：常驻 Python 进程中的 JSBSim 桥接（`python/jsbsim_bridge.py`，每个飞行器一个 `FGFDMExec` 实例），支持四旋翼（`quad_x`，如 F450）与固定翼（`fixed_wing`）。
+- **三维场景与 HUD**：Bevy 渲染地形、飞机网格与螺旋桨动画；HUD 顶栏直接由 `VehicleSnapshot` 推导（显示 `KESTREL <mode> | ARMED/DISARMED`、`KESTREL HIL | EXTERNAL` 或 `KESTREL NO SIM`）。
+- **通用 MAVLink / HIL 接口**：每架飞行器独立的 UDP MAVLink 端点，可选 HIL MAVLink TCP 服务端；支持 `HIL_SENSOR` / `HIL_GPS` / `HIL_STATE_QUATERNION` 下行与 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 上行。
+- **数据监测**：CSV 日志记录、实时仪表盘（本地 HTTP 轮询）、自包含 HTML 报告生成。
+- **Web 控制台**：本地启动/停止仿真进程、配置可视化编辑器、环境检查与一键修复、实时数据监测、独立 3D 画面弹窗。
+- **可选传感器模型**：IMU / 气压计 / 磁罗盘 / GPS 的偏置、噪声、漂移与尺度误差建模。
+
+## 目录结构
+
+```
+KestrelSim/
+├─ Cargo.toml               # Rust 包 kestrel-sim（库 kestrel_sim）
+├─ config/kestrel_sim.json  # 默认配置
+├─ src/                     # Rust 源码
+│  ├─ main.rs               # Bevy 应用入口（窗口、相机、截图、快捷键）
+│  ├─ terrain.rs            # 地形高度场与影像加载
+│  ├─ aircraft.rs           # 飞机/螺旋桨网格与动画
+│  ├─ hud.rs                # egui HUD
+│  ├─ stl.rs                # STL 加载
+│  ├─ lib.rs                # 仿真核心库
+│  ├─ config.rs             # 配置结构与校验
+│  ├─ sim.rs                # 定步长多飞行器仿真循环 + CSV 日志
+│  ├─ link.rs               # UDP / HIL TCP 链路
+│  ├─ mavlink_io.rs         # MAVLink 消息编解码
+│  ├─ autopilot.rs          # 内置 direct 模式自驾仪
+│  ├─ sensor_model.rs       # 传感器误差模型
+│  ├─ main_types.rs         # 主线程/仿真线程共享快照类型
+│  ├─ math.rs               # 向量/四元数/大地测量工具
+│  └─ fdm/                  # 飞控动力学后端（JSBSim Python 桥）
+├─ python/jsbsim_bridge.py  # JSBSim 常驻桥接进程
+├─ assets/
+│  ├─ aircraft/             # 飞机 STL / 螺旋桨 DAE
+│  └─ terrain/              # 高度图、元数据与本地生成的地表影像
+├─ tools/
+│  ├─ config_gui.py         # 控制台 + 配置编辑器 Web 服务
+│  ├─ setup_env.py          # 环境检查与一键配置
+│  ├─ fetch_scene.py        # 按 home 坐标生成地形（DEM + 影像）
+│  └─ *_template.html       # 控制台 / 编辑器 / 3D 视图模板
+├─ monitor/
+│  ├─ monitor_gui.py        # 数据仪表盘与 HTML 报告生成（--live 实时模式）
+│  ├─ monitor_analysis.py   # CSV 解析与通用飞行统计
+│  └─ dashboard_template.html
+├─ logs/                    # 运行日志、截图、报告（git 忽略）
+└─ THIRD_PARTY_LICENSES.md  # 第三方许可与数据署名
+```
+
+## 环境要求
+
+- **Rust** stable 工具链（`cargo` / `rustc`）。
+- **Python 3.10+**，以及项目虚拟环境 `.venv`，其中安装 `jsbsim==1.3.3`、`numpy`、`pillow`、`rasterio`。
+- 仅在重新生成地形影像时需要网络访问（Copernicus DEM 与 Esri World Imagery）。
+
+初始化环境（二选一）：
+
+```powershell
+# 使用环境检查与一键配置脚本
+python tools/setup_env.py --check
+python tools/setup_env.py --setup venv terrain build
+
+# 或手动
+python -m venv .venv
+.venv\Scripts\pip install jsbsim==1.3.3 numpy pillow rasterio
+.venv\Scripts\python tools/fetch_scene.py --config config/kestrel_sim.json
+cargo build --release
+```
+
+`setup_env.py` 支持三个动作：
+
+| 动作 | 作用 |
+| --- | --- |
+| `venv` | 创建 `.venv` 并安装 JSBSim / numpy / pillow / rasterio |
+| `terrain` | 运行 `tools/fetch_scene.py`，依据配置中的 `home` 生成地形高度图、地表影像和元数据 |
+| `build` | 执行 `cargo build --release` 编译仿真器可执行文件 |
+
+## 构建与运行
+
+```powershell
+cargo build --release
+.\target\release\kestrel-sim.exe
+```
+
+默认加载 `config/kestrel_sim.json`（路径相对于 crate 目录）。可通过环境变量指定其他配置：
+
+```powershell
+$env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
+.\target\release\kestrel-sim.exe
+```
+
+运行时行为：
+
+- 窗口标题 `KestrelSim`，默认 1280×720，可自由缩放；`F11` 切换无边框全屏，`Esc` 退出。
+- 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
+- 若配置了 `log_csv`，CSV 日志按相对 crate 目录解析（默认 `logs/kestrel_sim.csv`），父目录会自动创建。
+- 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。
+
+## 配置说明（`config/kestrel_sim.json`）
+
+| 字段 | 说明 |
+| --- | --- |
+| `dt` | 固定仿真步长（秒），默认 `0.004`（250 Hz） |
+| `home` | 本地 NED 原点对应的地理坐标 `lat_deg` / `lon_deg` / `alt_msl` |
+| `wind_ned_mps` | 常值风向量（NED，m/s） |
+| `log_csv` | CSV 日志路径；留空/null 关闭日志 |
+| `snapshot_udp` | 可选，JSON 状态快照 UDP 目标（如 `127.0.0.1:14600`） |
+| `vehicles[]` | 1..16 架飞行器，每架拥有独立的 MAVLink 端点与 sysid |
+
+单架飞行器主要字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `name` | 飞行器名称（默认 `kestrel_quad`） |
+| `sysid` / `compid` | MAVLink 系统号 / 组件号 |
+| `udp_bind` | 该飞行器绑定的 UDP MAVLink 端点，默认 `127.0.0.1:14560` |
+| `input_mode` | `hil`：由外部飞控 HIL 执行器指令驱动；`direct`：由内置自驾仪通过 MAVLink 任务/姿态/位置指令驱动 |
+| `hil_encoding` | HIL 执行器通道解码方式：`unit`（0..1）、`signed`（油门 0..1，舵面 -1..1）、`centered`（全部 -1..1，油门居中映射） |
+| `hil_channels` | 可选，FDM 通道索引到输入 `controls[]` 索引的映射 |
+| `hil_failsafe_timeout_s` | HIL 模式下超过该时间未收到执行器指令则归零；`0` 关闭 |
+| `hil_tcp` | 可选，HIL MAVLink TCP 服务端（`{ "bind": "0.0.0.0:4560" }`）；仅 `input_mode = hil` 时有效 |
+| `initial` | 初始位置（NED）、姿态、空速或速度 |
+| `autopilot` | 内置自驾仪参数覆盖（direct 模式） |
+| `sensors` | 高保真传感器误差模型（IMU / 气压计 / 磁罗盘 / GPS） |
+| `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` 等 JSBSim 模型配置 |
+
+## MAVLink / HIL 接口
+
+- **UDP 端点**：`vehicles[].udp_bind`（默认 `127.0.0.1:14560`），用于地面站或内置自驾仪（`direct` 模式）的 MAVLink 通信。多飞行器时需为每架分配不同端口。
+- **HIL TCP 服务端**：当配置了 `hil_tcp` 且 `input_mode = "hil"` 时，外部飞控 / HIL 桥接程序作为 TCP 客户端连接到该地址（默认端口 4560）。时序传感器消息（`HIL_SENSOR`、`HIL_GPS`、`HIL_STATE_QUATERNION`）仅在该连接上下发，来自该连接的 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 驱动 FDM。地面站应连接飞控自身的 GCS 链路，而不是直连本端口。
+- **链路方向**：仿真器发送传感器与状态，飞控返回执行器指令；`hil_encoding` 与 `hil_channels` 用于适配不同飞控的通道约定。
+
+## Web 控制台
+
+```powershell
+python tools/config_gui.py            # 默认 http://127.0.0.1:8768/，自动打开浏览器
+python tools/config_gui.py --no-open  # 不自动打开浏览器
+python tools/config_gui.py --check    # 仅校验配置并退出
+python tools/config_gui.py --host 0.0.0.0 --port 0
+```
+
+主页 `/` 包含四个卡片：
+
+1. **Simulation run**：使用编辑器中的配置启动/停止本地 `kestrel-sim` 进程（从 `KESTREL_SIM_BIN`、`target/release`、`target/debug` 依次查找可执行文件），显示 PID、运行状态、日志与控制台输出。
+2. **Environment**：调用 `tools/setup_env.py` 检查 Python、`.venv`、JSBSim、Rust 工具链、可执行文件、地形资源、飞机模型、配置与日志；支持一键执行 `venv + terrain + build`。
+3. **Data monitor**：内嵌 `/monitor/` 实时仪表盘，跟随 `logs/kestrel_sim.csv`；可生成并打开报告（`POST /api/report` -> `/report/`）。
+4. **3D view**：显示最新截图，点击或按钮在独立弹窗打开 `/view/`。
+
+其他路由与 API：
+
+| 路径 | 说明 |
+| --- | --- |
+| `/editor/` | 配置可视化编辑器（`config/kestrel_sim.json`，支持校验、冲突检测与原子保存） |
+| `/view/` | 独立 3D 画面弹窗（运行中每 3 秒刷新截图） |
+| `/monitor/`、`/api/monitor` | 实时数据仪表盘与其 JSON 数据接口 |
+| `/report/` | 已生成的 `logs/monitor_report.html` |
+| `/api/config`（GET/POST） | 读取 / 校验 / 保存配置 |
+| `/api/validate`（POST） | 仅校验配置 |
+| `/api/env/check`、`/api/env/setup`、`/api/env/setup/status` | 环境检查与后台配置任务 |
+| `/api/run/status`、`/api/run/start`、`/api/run/stop`、`/api/run/logs`、`/api/run/screenshot` | 本地仿真进程控制 |
+| `/api/report`（POST） | 由当前 CSV 生成 `logs/monitor_report.html` |
+
+运行目录默认为仓库根目录（日志位于 `logs/`），可通过 `KESTREL_RUN_DIR` 覆盖。控制台启动仿真时会把当前配置写入 `logs/run_config.json`，并通过 `KESTREL_SIM_CONFIG` 传给子进程；进程标准输出写入 `logs/kestrel_sim_console.log`。
+
+相关环境变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `KESTREL_SIM_CONFIG` | 指定仿真器启动时读取的配置文件 |
+| `KESTREL_SIM_BIN` | 指定控制台启动的仿真器可执行文件 |
+| `KESTREL_RUN_DIR` | 指定控制台使用的运行目录（日志位于其 `logs/` 子目录） |
+| `KESTREL_ALBEDO` | 覆盖地表影像文件名（默认 `terrain_albedo.png`） |
+| `KESTREL_LOG_DIR` | `monitor_gui.py` 默认日志目录 |
+| `FLIGHT_SIM_BRIDGE` / `FLIGHT_SIM_PYTHON` | 覆盖 JSBSim 桥脚本 / Python 解释器路径 |
+
+## 数据监测与报告
+
+```powershell
+# 由 CSV 生成自包含 HTML 报告（默认 logs/monitor_report.html，自动打开浏览器）
+python monitor/monitor_gui.py logs/kestrel_sim.csv
+python monitor/monitor_gui.py logs/kestrel_sim.csv --out report.html --no-open
+
+# 实时仪表盘（本地 HTTP，页面自动轮询 CSV）
+python monitor/monitor_gui.py logs/kestrel_sim.csv --live --port 8765
+```
+
+仪表盘展示：统计卡片（行数、时长、最大高度、路径长度、空中/解锁时间、最大速度、爬升/下沉极值）、N/E 地面轨迹图（区分地面/空中状态）、高度与地速时间曲线、最新样本、模式分布与日志元信息。页面也支持拖放任意兼容的 CSV 在浏览器本地解析查看，数据不会上传。
+
+CSV 列（每架飞行器每个日志周期一行）由 `src/sim.rs` 定义：
+
+```
+time_s,vehicle,lat_deg,lon_deg,alt_msl_m,alt_rel_m,pos_n_m,pos_e_m,pos_d_m,
+vn_mps,ve_mps,vd_mps,roll_deg,pitch_deg,yaw_deg,p_rps,q_rps,r_rps,
+airspeed_mps,throttle,on_ground,armed,mode,act0,act1,act2,act3
+```
+
+## 环境检查 CLI
+
+```powershell
+python tools/setup_env.py --check
+python tools/setup_env.py --setup venv terrain build
+python tools/setup_env.py --all
+```
+
+`--all` 按依赖顺序执行全部动作。检查项包括：Python 解释器、`.venv`、JSBSim 库、Rust 工具链、可执行文件、地形资源、飞机模型、配置校验、日志与报告。
+
+## 地形与数据来源
+
+- 高程数据：Copernicus GLO-30 DEM（ESA/Copernicus 开放数据，可再分发）。
+- 地表影像：Esri World Imagery（© Esri 及其许可方，仅允许带署名本地使用，**不得作为数据集再分发**）。因此 `assets/terrain/terrain_albedo*.png|jpg`、 `assets/_cache/` 均已加入 `.gitignore`，克隆后需在本地运行 `tools/fetch_scene.py` 生成。
+- 详细许可见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
