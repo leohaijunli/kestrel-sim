@@ -240,6 +240,74 @@ Per-vehicle fields:
 | `sensors` | high-fidelity sensor error model (IMU / barometer / magnetometer / GPS) |
 | `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` and similar JSBSim model config |
 
+## Custom JSBSim models
+
+A vehicle has two independent halves: the **dynamics model** (JSBSim, chosen
+in config) and the **visual mesh** (STL, loaded from `assets/aircraft/`).
+They do not have to match — the mesh is cosmetic only — but for a sensible
+setup both should describe the same airframe.
+
+Dynamics model (`vehicles[].fdm`):
+
+```json
+"fdm": {
+  "type": "jsbsim",
+  "model": "F450",
+  "control": "quad_x",
+  "root_dir": null,
+  "aircraft_path": null,
+  "engine_path": null,
+  "systems_path": null,
+  "start_engines": true,
+  "init_properties": { "fcs/throttle-cmd-norm": 0.0 },
+  "ground_clearance_m": null
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `model` | JSBSim aircraft directory name (e.g. `F450`, `c172p`, `pa28`) |
+| `control` | actuator mapping: `quad_x` (4 motor commands) or `fixed_wing` (throttle + aileron/elevator/rudder) |
+| `root_dir` | optional custom JSBSim root directory; replaces the default data root |
+| `aircraft_path` / `engine_path` / `systems_path` | optional overrides for the `aircraft` / `engine` / `systems` subdirectories; if any is set, the model is loaded with explicit paths (`load_model_with_paths`) |
+| `start_engines` | start piston/jet engines after init (fixed-wing models) |
+| `init_properties` | extra JSBSim properties set after initialisation, e.g. throttle idle |
+| `ground_clearance_m` | minimum height of the initial state above ground (default 0.2 m for `quad_x`, 1.5 m for `fixed_wing`) |
+
+To fly a model that is not in the default JSBSim data set shipped with the
+Python package: put your aircraft directory (containing `<model>.xml` and
+its systems/engine files) anywhere on disk, point `aircraft_path` at its
+parent directory, and set `model` to the directory name. If your model needs
+custom engine/system directories, set `engine_path` / `systems_path` as well;
+omitted ones fall back to the JSBSim defaults.
+
+Things a custom model must satisfy for the built-in (direct-mode) autopilot
+and HIL actuator mapping to actually drive it:
+
+- The bridge drives exactly these JSBSim properties — a model that does not
+  expose them will not respond to controls: `quad_x` → `fcs/cmdFR_ext_nd`,
+  `fcs/cmdAL_ext_nd`, `fcs/cmdFL_ext_nd`, `fcs/cmdAR_ext_nd` (0..1, order
+  front-right / aft-left / front-left / aft-right); `fixed_wing` →
+  `fcs/throttle-cmd-norm`, `fcs/aileron-cmd-norm`,
+  `fcs/elevator-cmd-norm`, `fcs/rudder-cmd-norm`.
+- The PX4-style defaults in `autopilot` are tuned for the stock F450:
+  hover collective `mpc_thr_hover` is 0.413. For a different multirotor,
+  measure its hover throttle and set `mpc_thr_hover` accordingly, or
+  altitude control will drift; rate/attitude gains may also need retuning.
+- `control` must match the built-in autopilot kind (and the HIL encoding
+  defaults): `quad_x` for multirotors, `fixed_wing` for airplanes.
+
+Visual mesh: rendered from `assets/aircraft/iris.stl` (path is the
+`AIRCRAFT_STL` constant in `src/aircraft.rs`; replace that file, or point
+the constant at your own `.stl` under `assets/`). Author the mesh in Gazebo
+coordinates — x forward, y left, z up, meters, origin at the model centre —
+the transform in `sync_aircraft_transform` assumes exactly that frame.
+Propeller hubs are hardcoded to the iris layout
+(x ±0.124 m, y ±0.195 m, z 0.05 m) in `spawn_aircraft`; for an airframe of a
+very different size, adjust those hub positions too, or the spinning props
+will float away from the motors. If the STL is missing, a placeholder box
+is shown instead.
+
 ## MAVLink / HIL interface
 
 - **UDP endpoint**: `vehicles[].udp_bind` (default `127.0.0.1:14560`), used by
