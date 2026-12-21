@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies for Bevy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo build (windowed binary)
+        run: cargo build --release
+
+      - name: cargo build (headless binary)
+        run: cargo build --release --bin kestrel_headless
+
+      - name: cargo test
+        run: cargo test --release
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install JSBSim for the headless smoke test
+        # Only `jsbsim` is needed here: the headless binary never touches the
+        # Bevy renderer or `terrain.rs`, so no network access to Copernicus/
+        # Esri (and no `rasterio`/`pillow`) is required for this job.
+        run: pip install jsbsim==1.3.3
+
+      - name: Headless smoke test
+        # Exercises the default config's built-in "sweep" demo mission
+        # (direct mode, no external ground station needed) and fails the
+        # build if the vehicle never arms/takes off, or if the rate-control
+        # loop oscillates - see tools/smoke_test.py for the exact checks.
+        # This is the regression guard for the jitter issue fixed in the
+        # PX4 control-stack port.
+        run: python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
