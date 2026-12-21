@@ -331,17 +331,104 @@ is shown instead.
   returns actuator commands; `hil_encoding` and `hil_channels` adapt to
   different autopilots' channel conventions.
 
-## Web console
+## Web console (GUI)
+
+The GUI is a zero-dependency Python HTTP server (`tools/config_gui.py`,
+standard library only) plus two embedded frontend templates
+(`tools/control_template.html`, `tools/config_gui_template.html`):
 
 ```powershell
-python tools/config_gui.py            # http://127.0.0.1:8768/ by default, opens a browser
-python tools/config_gui.py --no-open
-python tools/config_gui.py --check    # validate the config and exit
-python tools/config_gui.py --host 0.0.0.0 --port 0
+python tools/config_gui.py                          # default config, http://127.0.0.1:8768/, opens a browser
+python tools/config_gui.py path/to/config.json      # edit a different config file
+python tools/config_gui.py --no-open                # do not open a browser
+python tools/config_gui.py --check                  # validate the config, print the result, exit
+python tools/config_gui.py --host 0.0.0.0 --port 0  # bind address; port 0 picks a free port
+python tools/kestrel.py config-gui                  # same, via the unified entry point
 ```
 
-See `README.zh.md` for the full route/API table (routes are the same in
-both languages - only the prose differs).
+Options: positional `config` path (default `config/kestrel_sim.json`),
+`--host` (default `127.0.0.1`), `--port` (default `8768`), `--no-open`,
+`--check`.
+
+### Main page `/` - four cards
+
+1. **Simulation run** - start/stop the local `kestrel-sim` process with the
+   editor's current config (binary lookup order: `KESTREL_SIM_BIN`,
+   `target/release`, `target/debug`); shows PID, run state, logs and
+   console output (`logs/kestrel_sim_console.log`).
+2. **Environment** - runs `tools/setup_env.py` checks (Python, `.venv`,
+   JSBSim, Rust toolchain, binaries, terrain assets, aircraft model,
+   config, logs); one-click `venv + terrain + build` setup.
+3. **Data monitor** - embedded `/monitor/` dashboard following
+   `logs/kestrel_sim.csv`; generate/open a report (`POST /api/report` →
+   `/report/`).
+4. **3D view** - latest simulator screenshot; open in a standalone popup
+   (`/view/`, refreshed every 3 s while running).
+
+### Config editor `/editor/`
+
+Open via the editor button/modal on the main page or directly at
+`/editor/`. Sections, top to bottom:
+
+| Section | Contents |
+| --- | --- |
+| Simulation | `dt`, home lat/lon/altitude, constant wind, CSV log path, snapshot UDP |
+| Vehicle & HIL | name, sysid/compid, UDP bind, `input_mode`, `demo_mission`, HIL encoding/channel map/failsafe, HIL TCP server bind, initial state |
+| JSBSim FDM | model, control mapping, engine start, ground clearance, optional JSBSim paths, `init_properties` rows (see [Custom JSBSim models](#custom-jsbsim-models)) |
+| Multirotor autopilot | PX4 `MPC_*` / `MC_*` parameters grouped by loop, with per-section reset to defaults |
+| Fixed-wing autopilot | `fw_*` guidance/control gains, with reset |
+| Sensors | IMU/baro/mag/GPS error-model parameters |
+| JSON preview | the live serialized config exactly as it would be saved |
+
+Left panel: vehicle list with **Add** (up to 16), **Duplicate** and
+**Remove** (last vehicle cannot be removed); a summary card shows the
+selected vehicle's name, sysids, input mode, FDM model/control, clearance,
+sensors, autopilot type and HIL TCP bind.
+
+Editing workflow:
+
+- Every change is re-validated automatically (debounced, ~350 ms) against
+  the same rules as `src/config.rs::validate`; the badge shows `VALID` or
+  `N issues`, and errors are listed in a banner (invalid saves are
+  rejected server-side too).
+- **Save** (button or `Ctrl+S`) validates and atomically writes the file
+  (temp file + rename). If the file changed on disk since it was loaded,
+  the save is rejected as a revision conflict — reload before saving.
+- **Download** saves the current JSON to your downloads folder without
+  touching the file on disk.
+- Per-section **Reset ... defaults** buttons restore built-in defaults for
+  that section only; **Reset all to defaults** resets the whole editor.
+
+### Routes and APIs
+
+| Path | Purpose |
+| --- | --- |
+| `/editor/` | visual config editor (`config/kestrel_sim.json`, validation, conflict detection, atomic save) |
+| `/view/` | standalone 3D-view popup (screenshot refreshed every 3 s while running) |
+| `/monitor/`, `/api/monitor` | live data dashboard and its JSON data endpoint |
+| `/report/` | generated `logs/monitor_report.html` |
+| `/api/config` (GET/POST) | read / validate / save config |
+| `/api/validate` (POST) | validate only |
+| `/api/env/check`, `/api/env/setup`, `/api/env/setup/status` | environment checks and the background setup task |
+| `/api/run/status`, `/api/run/start`, `/api/run/stop`, `/api/run/logs`, `/api/run/screenshot` | local simulator process control |
+| `/api/report` (POST) | generate `logs/monitor_report.html` from the current CSV |
+
+The run directory defaults to the repo root (logs under `logs/`), override
+with `KESTREL_RUN_DIR`. Starting a run writes the current config to
+`logs/run_config.json` and passes it to the child process via
+`KESTREL_SIM_CONFIG`; child stdout/stderr goes to
+`logs/kestrel_sim_console.log`.
+
+Environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `KESTREL_SIM_CONFIG` | config file the simulator binary loads at startup |
+| `KESTREL_SIM_BIN` | simulator executable the console launches |
+| `KESTREL_RUN_DIR` | console run directory (logs under its `logs/` subdir) |
+| `KESTREL_ALBEDO` | override terrain albedo image file name (default `terrain_albedo.png`) |
+| `KESTREL_LOG_DIR` | `monitor_gui.py` default log directory |
+| `FLIGHT_SIM_BRIDGE` / `FLIGHT_SIM_PYTHON` | override JSBSim bridge script / Python interpreter path |
 
 ## Data monitoring & reports
 

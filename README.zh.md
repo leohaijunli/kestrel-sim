@@ -220,6 +220,31 @@ python tools/config_gui.py --host 0.0.0.0 --port 0
 3. **Data monitor**：内嵌 `/monitor/` 实时仪表盘，跟随 `logs/kestrel_sim.csv`；可生成并打开报告（`POST /api/report` -> `/report/`）。
 4. **3D view**：显示最新截图，点击或按钮在独立弹窗打开 `/view/`。
 
+启动参数：位置参数 `config` 指定要编辑的配置文件（默认仓库根目录的 `config/kestrel_sim.json`）；`--host` 绑定地址（默认 `127.0.0.1`）；`--port` 端口（默认 `8768`，`0` 表示系统自动分配空闲端口）；`--no-open` 不自动打开浏览器；`--check` 只校验配置文件并打印结果后退出。也可经统一入口运行：`python tools/kestrel.py config-gui`。
+
+### 配置编辑器 `/editor/`
+
+从主页按钮/弹窗打开，或直接访问 `/editor/`。分区自上而下：
+
+| 分区 | 内容 |
+| --- | --- |
+| Simulation | `dt`、home 经纬度/海拔、常值风、CSV 日志路径、快照 UDP |
+| Vehicle & HIL | 名称、sysid/compid、UDP 绑定、`input_mode`、`demo_mission`、HIL 编码/通道映射/失效保护、HIL TCP 服务端绑定、初始状态 |
+| JSBSim FDM | 模型、控制映射、发动机启动、离地间隙、可选 JSBSim 路径、`init_properties` 行编辑（见「自定义 JSBSim 模型」一节） |
+| Multirotor autopilot | 按控制环分组的 PX4 `MPC_*` / `MC_*` 参数，每组可单独重置默认值 |
+| Fixed-wing autopilot | `fw_*` 制导/控制增益，可重置 |
+| Sensors | IMU/气压计/磁罗盘/GPS 误差模型参数 |
+| JSON preview | 当前配置的实时序列化结果（即保存后的文件内容） |
+
+左侧面板是飞行器列表：**Add**（最多 16 架）、**Duplicate**、**Remove**（最后一架不可删除）；右侧摘要卡显示选中飞行器的名称、系统号、输入模式、FDM 模型/控制映射、离地间隙、传感器、自驾仪类型与 HIL TCP 绑定。
+
+编辑流程：
+
+- 每次修改后会自动重新校验（防抖约 350 ms），规则与 `src/config.rs::validate` 一致；状态徽标显示 `VALID` 或 `N issues`，错误列在横幅中（服务端保存时同样会拒绝非法配置）。
+- **Save**（按钮或 `Ctrl+S`）校验通过后原子写入文件（临时文件 + 重命名）。若文件在加载后被外部改动过，保存会因 revision 冲突被拒绝——请重新加载后再保存。
+- **Download** 把当前 JSON 下载到浏览器下载目录，不写磁盘文件。
+- 各分区的 **Reset ... defaults** 只重置该区默认值；**Reset all to defaults** 重置整个编辑器。
+
 其他路由与 API：
 
 | 路径 | 说明 |
