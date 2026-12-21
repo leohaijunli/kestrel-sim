@@ -188,6 +188,8 @@ CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输
 
 要使用不在 Python 包默认 JSBSim 数据集里的模型：把你的飞行器目录（含 `<model>.xml` 及其系统/发动机文件）放在磁盘任意位置，让 `aircraft_path` 指向它的父目录，并把 `model` 设为目录名；如需自定义发动机/系统目录，再同时设置 `engine_path` / `systems_path`，省略的项回落到 JSBSim 默认值。
 
+以上所有字段都可以在 Web 控制台（`python tools/config_gui.py`，飞行器编辑器 → **JSBSim FDM** 区）直接配置：`model`（带建议列表的自由文本）、`control` 下拉框、`start_engines`、`ground_clearance_m`、四个可选路径字段（留空 = 包内默认）、以及可增删行的 `init_properties` 编辑器。（可视 STL 网格是唯一不在 GUI 里配置的部分，见下文。）
+
 自定义模型要让内置自驾仪（direct 模式）与 HIL 执行器映射真正驱动起来，必须满足：
 
 - 桥接层驱动的 JSBSim 属性是固定的——模型不暴露这些属性时指令不会有响应：`quad_x` → `fcs/cmdFR_ext_nd`、`fcs/cmdAL_ext_nd`、`fcs/cmdFL_ext_nd`、`fcs/cmdAR_ext_nd`（0..1，顺序为前右/后左/前左/后右）；`fixed_wing` → `fcs/throttle-cmd-norm`、`fcs/aileron-cmd-norm`、`fcs/elevator-cmd-norm`、`fcs/rudder-cmd-norm`。

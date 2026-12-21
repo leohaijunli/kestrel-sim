@@ -281,6 +281,13 @@ parent directory, and set `model` to the directory name. If your model needs
 custom engine/system directories, set `engine_path` / `systems_path` as well;
 omitted ones fall back to the JSBSim defaults.
 
+All of these fields are editable in the web console
+(`python tools/config_gui.py`, vehicle editor → **JSBSim FDM** section):
+`model` (free text with suggestions), the `control` dropdown,
+`start_engines`, `ground_clearance_m`, the four optional path fields
+(blank = bundled default), and `init_properties` as add/remove rows.
+(The visual STL mesh is the one part not configurable there — see below.)
+
 Things a custom model must satisfy for the built-in (direct-mode) autopilot
 and HIL actuator mapping to actually drive it:
 
