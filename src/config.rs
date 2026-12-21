@@ -276,6 +276,18 @@ pub struct VehicleConfig {
     /// absent, the legacy white-noise HIL stream is used.
     #[serde(default)]
     pub sensors: SensorModelConfig,
+    /// Optional Rhai script (`.rhai` file) giving this vehicle's Direct-mode
+    /// autopilot per-tick speed/throttle overrides. See `src/scripting.rs`.
+    /// Only meaningful when `input_mode = "direct"`; ignored in HIL mode.
+    #[serde(default)]
+    pub script_path: Option<String>,
+    /// Optional built-in demo mission for Direct-mode vehicles. Currently the
+    /// only supported value is `"sweep"`: shortly after startup the vehicle
+    /// arms itself and flies takeoff -> loiter circle -> lawnmower sweep ->
+    /// RTL/land without needing an external ground station. Ignored unless
+    /// `input_mode = "direct"`.
+    #[serde(default)]
+    pub demo_mission: Option<String>,
     pub fdm: FdmConfig,
 }
 
@@ -299,27 +311,79 @@ impl VehicleConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutopilotConfig {
-    // ---- multirotor cascade ----
-    pub mr_kp_pos_h: f64,
-    pub mr_kp_pos_z: f64,
-    pub mr_kp_vel_h: f64,
-    pub mr_kp_vz: f64,
-    pub mr_ki_vz: f64,
-    pub mr_max_horiz_speed: f64,
-    pub mr_max_vert_speed: f64,
-    pub mr_max_horiz_accel: f64,
-    pub mr_max_vert_accel_up: f64,
-    pub mr_max_vert_accel_down: f64,
-    pub mr_k_att: f64,
-    pub mr_k_att_yaw: f64,
-    pub mr_k_rate: f64,
-    pub mr_k_rate_yaw: f64,
-    /// Motor throttle command at T/W = 1 for the stock F450.
-    pub mr_hover_throttle: f64,
-    /// Increment of motor throttle per unit of T/W.
-    pub mr_throttle_per_tw: f64,
-    /// Waypoint acceptance radius used when a mission item gives 0, meters.
-    pub mr_wp_accept_radius: f64,
+    // ---- multirotor (PX4 v1.18.0 parameter names/defaults, lower-case) ----
+    // Position control gains (MPC_XY_P, MPC_Z_P, MPC_*_VEL_*_ACC)
+    pub mpc_xy_p: f64,
+    pub mpc_z_p: f64,
+    pub mpc_xy_vel_p_acc: f64,
+    pub mpc_z_vel_p_acc: f64,
+    pub mpc_xy_vel_i_acc: f64,
+    pub mpc_z_vel_i_acc: f64,
+    pub mpc_xy_vel_d_acc: f64,
+    pub mpc_z_vel_d_acc: f64,
+    // Position control limits
+    pub mpc_xy_vel_max: f64,
+    pub mpc_z_vel_max_up: f64,
+    pub mpc_z_vel_max_dn: f64,
+    pub mpc_tiltmax_air_deg: f64,
+    pub mpc_tiltmax_lnd_deg: f64,
+    pub mpc_thr_min: f64,
+    pub mpc_thr_max: f64,
+    pub mpc_thr_xy_marg: f64,
+    pub mpc_acc_decouple: bool,
+    /// Hover collective thrust; 0.413 for the stock F450 (PX4 default 0.5).
+    pub mpc_thr_hover: f64,
+    // Trajectory / takeoff / landing (MPC_XY_CRUISE, MPC_JERK_AUTO, ...)
+    pub mpc_xy_cruise: f64,
+    pub mpc_z_v_auto_up: f64,
+    pub mpc_z_v_auto_dn: f64,
+    pub mpc_acc_hor: f64,
+    pub mpc_acc_up_max: f64,
+    pub mpc_acc_down_max: f64,
+    pub mpc_jerk_auto: f64,
+    pub mpc_xy_traj_p: f64,
+    pub mpc_xy_err_max: f64,
+    pub mpc_z_err_max: f64,
+    pub mpc_tko_ramp_t: f64,
+    pub mpc_tko_speed: f64,
+    pub mpc_land_alt1: f64,
+    pub mpc_land_alt2: f64,
+    pub mpc_land_speed: f64,
+    pub com_spoolup_time: f64,
+    pub nav_mc_alt_rad: f64,
+    /// Waypoint acceptance radius when a mission item gives 0 (NAV_ACC_RAD).
+    pub nav_acc_rad: f64,
+    // Attitude control (MC_ROLL_P, MC_YAW_WEIGHT, MC_*RATE_MAX, MC_REF_*)
+    pub mc_roll_p: f64,
+    pub mc_pitch_p: f64,
+    pub mc_yaw_p: f64,
+    pub mc_yaw_weight: f64,
+    pub mc_rollrate_max_deg: f64,
+    pub mc_pitchrate_max_deg: f64,
+    pub mc_yawrate_max_deg: f64,
+    pub mc_ref_w_n: f64,
+    pub mc_ref_ff: f64,
+    pub mc_ref_ff_max_deg: f64,
+    // Rate control (MC_*RATE_P/I/D/K, integrator limits, MC_YAW_TQ_CUTOFF)
+    pub mc_rollrate_p: f64,
+    pub mc_rollrate_i: f64,
+    pub mc_rollrate_d: f64,
+    pub mc_rollrate_k: f64,
+    pub mc_pitchrate_p: f64,
+    pub mc_pitchrate_i: f64,
+    pub mc_pitchrate_d: f64,
+    pub mc_pitchrate_k: f64,
+    pub mc_yawrate_p: f64,
+    pub mc_yawrate_i: f64,
+    pub mc_yawrate_d: f64,
+    pub mc_yawrate_k: f64,
+    pub mc_rr_int_lim: f64,
+    pub mc_pr_int_lim: f64,
+    pub mc_yr_int_lim: f64,
+    pub mc_yaw_tq_cutoff: f64,
+    // Control allocation (MC_AIRMODE, CA_R*_SLEW as full-range seconds)
+    pub mc_airmode: u8,
+    pub mc_slew_rate_s: f64,
 
     // ---- fixed wing guidance / control ----
     pub fw_cruise_airspeed_mps: f64,
@@ -349,23 +413,71 @@ pub struct AutopilotConfig {
 impl Default for AutopilotConfig {
     fn default() -> Self {
         Self {
-            mr_kp_pos_h: 1.2,
-            mr_kp_pos_z: 1.6,
-            mr_kp_vel_h: 2.5,
-            mr_kp_vz: 3.0,
-            mr_ki_vz: 0.4,
-            mr_max_horiz_speed: 6.0,
-            mr_max_vert_speed: 3.0,
-            mr_max_horiz_accel: 6.0,
-            mr_max_vert_accel_up: 5.0,
-            mr_max_vert_accel_down: 4.0,
-            mr_k_att: 6.5,
-            mr_k_att_yaw: 3.0,
-            mr_k_rate: 20.0,
-            mr_k_rate_yaw: 10.0,
-            mr_hover_throttle: 0.413,
-            mr_throttle_per_tw: 1.0 / 3.8,
-            mr_wp_accept_radius: 2.5,
+            // PX4 v1.18.0 defaults (MPC_THR_HOVER 0.5 -> 0.413 for F450).
+            mpc_xy_p: 0.95,
+            mpc_z_p: 1.0,
+            mpc_xy_vel_p_acc: 1.8,
+            mpc_z_vel_p_acc: 4.0,
+            mpc_xy_vel_i_acc: 0.4,
+            mpc_z_vel_i_acc: 2.0,
+            mpc_xy_vel_d_acc: 0.2,
+            mpc_z_vel_d_acc: 0.0,
+            mpc_xy_vel_max: 12.0,
+            mpc_z_vel_max_up: 3.0,
+            mpc_z_vel_max_dn: 1.5,
+            mpc_tiltmax_air_deg: 45.0,
+            mpc_tiltmax_lnd_deg: 12.0,
+            mpc_thr_min: 0.12,
+            mpc_thr_max: 1.0,
+            mpc_thr_xy_marg: 0.3,
+            mpc_acc_decouple: true,
+            mpc_thr_hover: 0.413,
+            mpc_xy_cruise: 5.0,
+            mpc_z_v_auto_up: 3.0,
+            mpc_z_v_auto_dn: 1.5,
+            mpc_acc_hor: 3.0,
+            mpc_acc_up_max: 4.0,
+            mpc_acc_down_max: 3.0,
+            mpc_jerk_auto: 4.0,
+            mpc_xy_traj_p: 0.5,
+            mpc_xy_err_max: 2.0,
+            mpc_z_err_max: 1.0,
+            mpc_tko_ramp_t: 3.0,
+            mpc_tko_speed: 1.5,
+            mpc_land_alt1: 10.0,
+            mpc_land_alt2: 5.0,
+            mpc_land_speed: 0.7,
+            com_spoolup_time: 1.0,
+            nav_mc_alt_rad: 0.8,
+            nav_acc_rad: 10.0,
+            mc_roll_p: 4.0,
+            mc_pitch_p: 4.0,
+            mc_yaw_p: 2.8,
+            mc_yaw_weight: 0.4,
+            mc_rollrate_max_deg: 220.0,
+            mc_pitchrate_max_deg: 220.0,
+            mc_yawrate_max_deg: 200.0,
+            mc_ref_w_n: 50.0,
+            mc_ref_ff: 0.0,
+            mc_ref_ff_max_deg: 100.0,
+            mc_rollrate_p: 0.15,
+            mc_rollrate_i: 0.2,
+            mc_rollrate_d: 0.003,
+            mc_rollrate_k: 1.0,
+            mc_pitchrate_p: 0.15,
+            mc_pitchrate_i: 0.2,
+            mc_pitchrate_d: 0.003,
+            mc_pitchrate_k: 1.0,
+            mc_yawrate_p: 0.2,
+            mc_yawrate_i: 0.1,
+            mc_yawrate_d: 0.0,
+            mc_yawrate_k: 1.0,
+            mc_rr_int_lim: 0.3,
+            mc_pr_int_lim: 0.3,
+            mc_yr_int_lim: 0.3,
+            mc_yaw_tq_cutoff: 2.0,
+            mc_airmode: 0,
+            mc_slew_rate_s: 0.0,
 
             fw_cruise_airspeed_mps: 30.0,
             fw_cruise_throttle: 0.55,
@@ -544,16 +656,28 @@ impl SimConfig {
                 }
             }
             for (name, val) in [
-                ("mr_kp_pos_h", v.autopilot.mr_kp_pos_h),
-                ("mr_kp_pos_z", v.autopilot.mr_kp_pos_z),
-                ("mr_kp_vel_h", v.autopilot.mr_kp_vel_h),
-                ("mr_kp_vz", v.autopilot.mr_kp_vz),
-                ("mr_ki_vz", v.autopilot.mr_ki_vz),
-                ("mr_max_horiz_speed", v.autopilot.mr_max_horiz_speed),
-                ("mr_max_vert_speed", v.autopilot.mr_max_vert_speed),
-                ("mr_max_horiz_accel", v.autopilot.mr_max_horiz_accel),
-                ("mr_k_att", v.autopilot.mr_k_att),
-                ("mr_k_rate", v.autopilot.mr_k_rate),
+                ("mpc_xy_p", v.autopilot.mpc_xy_p),
+                ("mpc_z_p", v.autopilot.mpc_z_p),
+                ("mpc_xy_vel_p_acc", v.autopilot.mpc_xy_vel_p_acc),
+                ("mpc_z_vel_p_acc", v.autopilot.mpc_z_vel_p_acc),
+                ("mpc_xy_vel_max", v.autopilot.mpc_xy_vel_max),
+                ("mpc_z_vel_max_up", v.autopilot.mpc_z_vel_max_up),
+                ("mpc_z_vel_max_dn", v.autopilot.mpc_z_vel_max_dn),
+                ("mpc_tiltmax_air_deg", v.autopilot.mpc_tiltmax_air_deg),
+                ("mpc_tiltmax_lnd_deg", v.autopilot.mpc_tiltmax_lnd_deg),
+                ("mpc_thr_min", v.autopilot.mpc_thr_min),
+                ("mpc_thr_max", v.autopilot.mpc_thr_max),
+                ("mpc_thr_hover", v.autopilot.mpc_thr_hover),
+                ("mpc_xy_cruise", v.autopilot.mpc_xy_cruise),
+                ("mpc_acc_hor", v.autopilot.mpc_acc_hor),
+                ("mpc_jerk_auto", v.autopilot.mpc_jerk_auto),
+                ("nav_acc_rad", v.autopilot.nav_acc_rad),
+                ("mc_roll_p", v.autopilot.mc_roll_p),
+                ("mc_pitch_p", v.autopilot.mc_pitch_p),
+                ("mc_yaw_p", v.autopilot.mc_yaw_p),
+                ("mc_rollrate_p", v.autopilot.mc_rollrate_p),
+                ("mc_pitchrate_p", v.autopilot.mc_pitchrate_p),
+                ("mc_yawrate_p", v.autopilot.mc_yawrate_p),
                 ("fw_cruise_airspeed_mps", v.autopilot.fw_cruise_airspeed_mps),
                 ("fw_cruise_throttle", v.autopilot.fw_cruise_throttle),
                 ("fw_k_airspeed", v.autopilot.fw_k_airspeed),
@@ -590,11 +714,23 @@ impl SimConfig {
                     v.name
                 ));
             }
-            if v.autopilot.mr_max_horiz_speed <= 0.0
-                || v.autopilot.mr_max_vert_speed <= 0.0
-                || v.autopilot.mr_max_horiz_accel <= 0.0
-                || v.autopilot.mr_k_att <= 0.0
-                || v.autopilot.mr_k_rate <= 0.0
+            if v.autopilot.mpc_xy_vel_max <= 0.0
+                || v.autopilot.mpc_z_vel_max_up <= 0.0
+                || v.autopilot.mpc_z_vel_max_dn <= 0.0
+                || v.autopilot.mpc_xy_cruise <= 0.0
+                || v.autopilot.mpc_acc_hor <= 0.0
+                || v.autopilot.mpc_jerk_auto <= 0.0
+                || v.autopilot.mpc_tiltmax_air_deg <= 0.0
+                || v.autopilot.mpc_tiltmax_air_deg >= 90.0
+                || v.autopilot.mpc_tiltmax_lnd_deg <= 0.0
+                || v.autopilot.mpc_tiltmax_lnd_deg >= 90.0
+                || v.autopilot.mpc_thr_hover <= 0.0
+                || v.autopilot.mpc_thr_hover >= 1.0
+                || v.autopilot.mc_roll_p <= 0.0
+                || v.autopilot.mc_pitch_p <= 0.0
+                || v.autopilot.mc_rollrate_p <= 0.0
+                || v.autopilot.mc_pitchrate_p <= 0.0
+                || v.autopilot.nav_acc_rad <= 0.0
             {
                 return Err(format!(
                     "vehicle '{}': multirotor autopilot limits/gains must be > 0",

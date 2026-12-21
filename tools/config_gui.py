@@ -50,23 +50,71 @@ MAX_BODY_BYTES = 4 * 1024 * 1024
 DEFAULT_HOME = {"lat_deg": 47.397742, "lon_deg": 8.545594, "alt_msl": 488.0}
 
 AUTOPILOT_DEFAULTS = {
-    "mr_kp_pos_h": 1.2,
-    "mr_kp_pos_z": 1.6,
-    "mr_kp_vel_h": 2.5,
-    "mr_kp_vz": 3.0,
-    "mr_ki_vz": 0.4,
-    "mr_max_horiz_speed": 6.0,
-    "mr_max_vert_speed": 3.0,
-    "mr_max_horiz_accel": 6.0,
-    "mr_max_vert_accel_up": 5.0,
-    "mr_max_vert_accel_down": 4.0,
-    "mr_k_att": 6.5,
-    "mr_k_att_yaw": 3.0,
-    "mr_k_rate": 20.0,
-    "mr_k_rate_yaw": 10.0,
-    "mr_hover_throttle": 0.413,
-    "mr_throttle_per_tw": 1.0 / 3.8,
-    "mr_wp_accept_radius": 2.5,
+    # PX4 v1.18.0 multirotor defaults (MPC_THR_HOVER 0.5 -> 0.413 for F450).
+    "mpc_xy_p": 0.95,
+    "mpc_z_p": 1.0,
+    "mpc_xy_vel_p_acc": 1.8,
+    "mpc_z_vel_p_acc": 4.0,
+    "mpc_xy_vel_i_acc": 0.4,
+    "mpc_z_vel_i_acc": 2.0,
+    "mpc_xy_vel_d_acc": 0.2,
+    "mpc_z_vel_d_acc": 0.0,
+    "mpc_xy_vel_max": 12.0,
+    "mpc_z_vel_max_up": 3.0,
+    "mpc_z_vel_max_dn": 1.5,
+    "mpc_tiltmax_air_deg": 45.0,
+    "mpc_tiltmax_lnd_deg": 12.0,
+    "mpc_thr_min": 0.12,
+    "mpc_thr_max": 1.0,
+    "mpc_thr_xy_marg": 0.3,
+    "mpc_acc_decouple": True,
+    "mpc_thr_hover": 0.413,
+    "mpc_xy_cruise": 5.0,
+    "mpc_z_v_auto_up": 3.0,
+    "mpc_z_v_auto_dn": 1.5,
+    "mpc_acc_hor": 3.0,
+    "mpc_acc_up_max": 4.0,
+    "mpc_acc_down_max": 3.0,
+    "mpc_jerk_auto": 4.0,
+    "mpc_xy_traj_p": 0.5,
+    "mpc_xy_err_max": 2.0,
+    "mpc_z_err_max": 1.0,
+    "mpc_tko_ramp_t": 3.0,
+    "mpc_tko_speed": 1.5,
+    "mpc_land_alt1": 10.0,
+    "mpc_land_alt2": 5.0,
+    "mpc_land_speed": 0.7,
+    "com_spoolup_time": 1.0,
+    "nav_mc_alt_rad": 0.8,
+    "nav_acc_rad": 10.0,
+    "mc_roll_p": 4.0,
+    "mc_pitch_p": 4.0,
+    "mc_yaw_p": 2.8,
+    "mc_yaw_weight": 0.4,
+    "mc_rollrate_max_deg": 220.0,
+    "mc_pitchrate_max_deg": 220.0,
+    "mc_yawrate_max_deg": 200.0,
+    "mc_ref_w_n": 50.0,
+    "mc_ref_ff": 0.0,
+    "mc_ref_ff_max_deg": 100.0,
+    "mc_rollrate_p": 0.15,
+    "mc_rollrate_i": 0.2,
+    "mc_rollrate_d": 0.003,
+    "mc_rollrate_k": 1.0,
+    "mc_pitchrate_p": 0.15,
+    "mc_pitchrate_i": 0.2,
+    "mc_pitchrate_d": 0.003,
+    "mc_pitchrate_k": 1.0,
+    "mc_yawrate_p": 0.2,
+    "mc_yawrate_i": 0.1,
+    "mc_yawrate_d": 0.0,
+    "mc_yawrate_k": 1.0,
+    "mc_rr_int_lim": 0.3,
+    "mc_pr_int_lim": 0.3,
+    "mc_yr_int_lim": 0.3,
+    "mc_yaw_tq_cutoff": 2.0,
+    "mc_airmode": 0,
+    "mc_slew_rate_s": 0.0,
     "fw_cruise_airspeed_mps": 30.0,
     "fw_cruise_throttle": 0.55,
     "fw_k_airspeed": 0.05,
@@ -212,6 +260,7 @@ def normalize_vehicle(raw):
         "compid": raw.get("compid", 1),
         "udp_bind": raw.get("udp_bind", "127.0.0.1:14560"),
         "input_mode": raw.get("input_mode", "hil"),
+        "demo_mission": raw.get("demo_mission", None),
         "hil_encoding": raw.get("hil_encoding", None),
         "hil_channels": raw.get("hil_channels", None),
         "hil_failsafe_timeout_s": raw.get("hil_failsafe_timeout_s", 2.0),
@@ -260,11 +309,12 @@ def default_config():
             "sysid": 1,
             "compid": 1,
             "udp_bind": "127.0.0.1:14560",
-            "input_mode": "hil",
+            "input_mode": "direct",
+            "demo_mission": "sweep",
             "hil_encoding": None,
             "hil_channels": None,
             "hil_failsafe_timeout_s": 2.0,
-            "hil_tcp": {"bind": "0.0.0.0:4560"},
+            "hil_tcp": None,
             "initial": {"pos_ned": [0.0, 0.0, 0.0], "roll_deg": 0.0, "pitch_deg": 0.0,
                         "yaw_deg": 0.0, "airspeed_mps": 0.0, "vel_ned": None},
             "autopilot": copy.deepcopy(AUTOPILOT_DEFAULTS),
@@ -423,6 +473,13 @@ def validate(config):
         if input_mode not in ("hil", "direct"):
             errors.append(f"{label}: input_mode must be \"hil\" or \"direct\"")
 
+        demo = v.get("demo_mission")
+        if demo is not None:
+            if input_mode != "direct":
+                errors.append(f"{label}: demo_mission requires input_mode = \"direct\"")
+            elif not isinstance(demo, str) or demo not in ("sweep",):
+                errors.append(f"{label}: demo_mission must be \"sweep\" or null")
+
         hil_enc = v.get("hil_encoding")
         if hil_enc is not None and hil_enc not in ("unit", "signed", "centered"):
             errors.append(f"{label}: hil_encoding must be unit, signed, centered or null")
@@ -530,6 +587,10 @@ def validate(config):
                     ap_ok = False
             if not isinstance(ap.get("fw_loiter_right"), bool):
                 errors.append(f"{label}: autopilot.fw_loiter_right must be true or false")
+            if not isinstance(ap.get("mpc_acc_decouple"), bool):
+                errors.append(f"{label}: autopilot.mpc_acc_decouple must be true or false")
+            if ap.get("mc_airmode") not in (0, 1, 2):
+                errors.append(f"{label}: autopilot.mc_airmode must be 0, 1 or 2")
             if ap_ok:
                 if (ap["fw_cruise_airspeed_mps"] <= ap["fw_min_airspeed"]
                         or ap["fw_min_airspeed"] <= 0.0):
@@ -537,9 +598,15 @@ def validate(config):
                         f"{label}: fw_cruise_airspeed_mps must exceed fw_min_airspeed > 0")
                 if ap["fw_loiter_radius_m"] <= 0.0:
                     errors.append(f"{label}: fw_loiter_radius_m must be > 0")
-                if (ap["mr_max_horiz_speed"] <= 0.0 or ap["mr_max_vert_speed"] <= 0.0
-                        or ap["mr_max_horiz_accel"] <= 0.0 or ap["mr_k_att"] <= 0.0
-                        or ap["mr_k_rate"] <= 0.0):
+                if (ap["mpc_xy_vel_max"] <= 0.0 or ap["mpc_z_vel_max_up"] <= 0.0
+                        or ap["mpc_z_vel_max_dn"] <= 0.0 or ap["mpc_xy_cruise"] <= 0.0
+                        or ap["mpc_acc_hor"] <= 0.0 or ap["mpc_jerk_auto"] <= 0.0
+                        or ap["mpc_tiltmax_air_deg"] <= 0.0 or ap["mpc_tiltmax_air_deg"] >= 90.0
+                        or ap["mpc_tiltmax_lnd_deg"] <= 0.0 or ap["mpc_tiltmax_lnd_deg"] >= 90.0
+                        or ap["mpc_thr_hover"] <= 0.0 or ap["mpc_thr_hover"] >= 1.0
+                        or ap["mc_roll_p"] <= 0.0 or ap["mc_pitch_p"] <= 0.0
+                        or ap["mc_rollrate_p"] <= 0.0 or ap["mc_pitchrate_p"] <= 0.0
+                        or ap["nav_acc_rad"] <= 0.0):
                     errors.append(f"{label}: multirotor autopilot limits/gains must be > 0")
                 half_pi = math.pi / 2.0
                 if (ap["fw_max_bank_rad"] <= 0.0 or ap["fw_max_bank_rad"] >= half_pi

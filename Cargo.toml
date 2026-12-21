@@ -23,6 +23,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 bytemuck = { version = "1", features = ["derive"] }
 bevy_egui = "0.43"
 csv = "1"
+rhai = { version = "1", features = ["sync"] }
 
 [profile.release]
 lto = "thin"

@@ -172,23 +172,44 @@ impl Simulation {
         let link = Link::bind(&config)?;
         let backend = crate::fdm::create_backend(&config)?;
         let n = config.vehicles.len();
-        let autopilots = config
+        let autopilots: Vec<Option<DirectAutopilot>> = config
             .vehicles
             .iter()
             .map(|v| {
                 if v.input_mode == InputMode::Direct {
-                    Some(DirectAutopilot::new(
+                    let mut ap = DirectAutopilot::new(
                         v.fdm.kind(),
                         v.sysid,
                         v.compid,
                         v.autopilot.clone(),
                         config.home,
-                    ))
+                    );
+                    // A bad/missing script is a warning, not a fatal error:
+                    // the vehicle still flies under MAVLink/mission control,
+                    // it just never receives scripted overrides.
+                    if let Some(path) = &v.script_path {
+                        if let Err(e) = ap.load_script(path) {
+                            tracing::warn!("vehicle '{}': {e}", v.name);
+                        }
+                    }
+                    // A built-in demo mission (e.g. `"demo_mission": "sweep"`)
+                    // arms the vehicle and starts the mission right at launch,
+                    // so no ground station is needed to see a full flight path.
+                    if let Some(name) = &v.demo_mission {
+                        ap.start_demo_mission(name).map_err(|e| {
+                            format!("vehicle '{}': {e}", v.name)
+                        })?;
+                        tracing::info!(
+                            "vehicle '{}': demo mission '{name}' armed and started",
+                            v.name
+                        );
+                    }
+                    Ok(Some(ap))
                 } else {
-                    None
+                    Ok(None)
                 }
             })
-            .collect();
+            .collect::<Result<_, String>>()?;
         let hil = (0..n)
             .map(|i| HilVehicleState {
                 command: ActuatorCommand::zero(config.vehicles[i].fdm.kind().actuator_channels()),

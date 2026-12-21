@@ -28,7 +28,7 @@ KestrelSim/
 │  ├─ sim.rs                # 定步长多飞行器仿真循环 + CSV 日志
 │  ├─ link.rs               # UDP / HIL TCP 链路
 │  ├─ mavlink_io.rs         # MAVLink 消息编解码
-│  ├─ autopilot.rs          # 内置 direct 模式自驾仪
+│  ├─ autopilot/             # 内置 direct 模式自驾仪（mod.rs 协议处理 + demo_mission/multirotor/fixed_wing）
 │  ├─ sensor_model.rs       # 传感器误差模型
 │  ├─ main_types.rs         # 主线程/仿真线程共享快照类型
 │  ├─ math.rs               # 向量/四元数/大地测量工具
@@ -100,6 +100,7 @@ $env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
 - 左下角叠加机头摄像头（离屏渲染）画面；当前仅用于画面预览，尚未做 GPU→CPU 回读供外部视觉算法或 MAVLink 视频流消费。机头摄像头位置/朝向为近似值，可按需要调整。
 - IBL 环境光照：当前仓库未附带 `assets/environment/diffuse.ktx2` 与 `assets/environment/specular.ktx2`，缺失时自动回退为方向光 + 环境光（日志会提示资源缺失，不影响运行）；放入这两个 ktx2 文件即可启用金属漆面反射。
 - 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
+- 默认配置 `input_mode = "direct"` 且 `demo_mission = "sweep"`：启动约 1 秒内自动解锁并起飞，依次完成绕圈、扫掠、RTL/降落，无需任何外部程序；HUD 会绘制 3D 飞行路径拖尾（`T` 键开关）。如需手动/外部地面站控制，将 `demo_mission` 置空并连接 MAVLink 即可。
 - 若配置了 `log_csv`，CSV 日志按相对 crate 目录解析（默认 `logs/kestrel_sim.csv`），父目录会自动创建。
 - 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。该功能仅在 debug 构建中启用（`cargo build`）；`--release` 构建不写截图。
 
@@ -141,12 +142,14 @@ CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输
 | `sysid` / `compid` | MAVLink 系统号 / 组件号 |
 | `udp_bind` | 该飞行器绑定的 UDP MAVLink 端点，默认 `127.0.0.1:14560` |
 | `input_mode` | `hil`：由外部飞控 HIL 执行器指令驱动；`direct`：由内置自驾仪通过 MAVLink 任务/姿态/位置指令驱动 |
+| `demo_mission` | 可选，`"sweep"` 时为 direct 模式的内置演示任务：启动后自动解锁并飞「起飞 → 绕圈 → 扫地(lawnmower) 扫掠 → RTL/降落」，无需外部地面站；仅 `input_mode = "direct"` 时生效 |
 | `hil_encoding` | HIL 执行器通道解码方式：`unit`（0..1）、`signed`（油门 0..1，舵面 -1..1）、`centered`（全部 -1..1，油门居中映射） |
 | `hil_channels` | 可选，FDM 通道索引到输入 `controls[]` 索引的映射 |
 | `hil_failsafe_timeout_s` | HIL 模式下超过该时间未收到执行器指令则归零；`0` 关闭 |
 | `hil_tcp` | 可选，HIL MAVLink TCP 服务端（`{ "bind": "0.0.0.0:4560" }`）；仅 `input_mode = hil` 时有效 |
 | `initial` | 初始位置（NED）、姿态、空速或速度 |
 | `autopilot` | 内置自驾仪参数覆盖（direct 模式） |
+| `script_path` | 可选，direct 模式下每个仿真步执行的 Rhai 脚本（`.rhai`），`on_tick(sim_time, pos_n, pos_e, pos_d, airspeed_mps, armed)` 返回 `#{ speed_mps, throttle_pct }` 覆盖巡航速度/油门；脚本缺失或加载失败仅告警，不影响飞行 |
 | `sensors` | 高保真传感器误差模型（IMU / 气压计 / 磁罗盘 / GPS） |
 | `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` 等 JSBSim 模型配置 |
 

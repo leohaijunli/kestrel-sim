@@ -468,6 +468,10 @@
           { value: "hil", label: "hil — raw HIL actuators from external autopilot / FC" },
           { value: "direct", label: "direct — built-in autopilot" },
         ], { pathShow: "input_mode", help: "hil = HIL_ACTUATOR_CONTROLS from an external autopilot; direct = built-in autopilot." })}
+        ${selectField(v + ".demo_mission", "Demo mission", [
+          { value: "", label: "none — wait for external MAVLink mission / GCS" },
+          { value: "sweep", label: "sweep — takeoff → circle → lawnmower sweep → RTL/land" },
+        ], { optional: true, pathShow: "demo_mission", help: "Built-in direct-mode demo that arms and flies at launch with no ground station. Ignored unless input_mode = direct." })}
         ${selectField(v + ".hil_encoding", "HIL encoding", [
           { value: "", label: "auto (unit for quad_x, signed for fixed_wing)" },
           { value: "unit", label: "unit — motors 0..1, surfaces 0.5 neutral" },
@@ -531,33 +535,76 @@
       </div>`);
   }
 
+  // PX4 v1.18.0 multirotor parameters (MPC_* / MC_*), mirroring
+  // AUTOPILOT_DEFAULTS in config_gui.py and AutopilotConfig in src/config.rs.
+  const MR_GROUPS = [
+    ["Position gains (MPC_*)", [
+      ["mpc_xy_p", "XY position P", 0.05], ["mpc_z_p", "Z position P", 0.05],
+      ["mpc_xy_vel_p_acc", "XY velocity P (acc)", 0.1], ["mpc_z_vel_p_acc", "Z velocity P (acc)", 0.1],
+      ["mpc_xy_vel_i_acc", "XY velocity I (acc)", 0.05], ["mpc_z_vel_i_acc", "Z velocity I (acc)", 0.1],
+      ["mpc_xy_vel_d_acc", "XY velocity D (acc)", 0.05], ["mpc_z_vel_d_acc", "Z velocity D (acc)", 0.05],
+    ]],
+    ["Position limits", [
+      ["mpc_xy_vel_max", "Max XY velocity", 0.5, "m/s"], ["mpc_z_vel_max_up", "Max climb speed", 0.5, "m/s"],
+      ["mpc_z_vel_max_dn", "Max descent speed", 0.5, "m/s"],
+      ["mpc_tiltmax_air_deg", "Max tilt in air", 1, "deg"], ["mpc_tiltmax_lnd_deg", "Max tilt on ground", 1, "deg"],
+      ["mpc_thr_min", "Min collective thrust", 0.01], ["mpc_thr_max", "Max collective thrust", 0.05],
+      ["mpc_thr_xy_marg", "XY thrust margin", 0.05],
+      ["mpc_thr_hover", "Hover thrust", 0.005, "", "0.413 for stock F450 (PX4 default 0.5)."],
+    ]],
+    ["Trajectory, takeoff & landing", [
+      ["mpc_xy_cruise", "Cruise speed (AUTO)", 0.5, "m/s"], ["mpc_z_v_auto_up", "AUTO climb speed", 0.5, "m/s"],
+      ["mpc_z_v_auto_dn", "AUTO descent speed", 0.5, "m/s"],
+      ["mpc_acc_hor", "Max horizontal accel", 0.5, "m/s²"], ["mpc_acc_up_max", "Max accel up", 0.5, "m/s²"],
+      ["mpc_acc_down_max", "Max accel down", 0.5, "m/s²"], ["mpc_jerk_auto", "Max jerk (AUTO)", 0.5, "m/s³"],
+      ["mpc_xy_traj_p", "XY trajectory gain", 0.05],
+      ["mpc_xy_err_max", "Max XY trajectory error", 0.5, "m"], ["mpc_z_err_max", "Max Z trajectory error", 0.5, "m"],
+      ["mpc_tko_ramp_t", "Takeoff ramp time", 0.5, "s"], ["mpc_tko_speed", "Takeoff speed", 0.5, "m/s"],
+      ["mpc_land_alt1", "Land slowdown alt 1", 1, "m"], ["mpc_land_alt2", "Land crawl alt 2", 1, "m"],
+      ["mpc_land_speed", "Land descent speed", 0.1, "m/s"],
+      ["com_spoolup_time", "Motor spoolup time", 0.1, "s"],
+      ["nav_mc_alt_rad", "Altitude accept radius", 0.1, "m"],
+      ["nav_acc_rad", "Waypoint accept radius", 0.5, "m", "Used when a mission item radius (param2) is 0."],
+    ]],
+    ["Attitude control (MC_*)", [
+      ["mc_roll_p", "Roll attitude P", 0.5], ["mc_pitch_p", "Pitch attitude P", 0.5],
+      ["mc_yaw_p", "Yaw attitude P", 0.1], ["mc_yaw_weight", "Yaw weight", 0.05],
+      ["mc_rollrate_max_deg", "Max roll rate", 5, "deg/s"], ["mc_pitchrate_max_deg", "Max pitch rate", 5, "deg/s"],
+      ["mc_yawrate_max_deg", "Max yaw rate", 5, "deg/s"],
+      ["mc_ref_w_n", "Reference model bandwidth", 5, "rad/s"],
+      ["mc_ref_ff", "Reference FF gain", 0.05], ["mc_ref_ff_max_deg", "Reference FF limit", 5, "deg/s"],
+    ]],
+    ["Rate control (MC_*RATE_*)", [
+      ["mc_rollrate_p", "Roll rate P", 0.01], ["mc_rollrate_i", "Roll rate I", 0.01],
+      ["mc_rollrate_d", "Roll rate D", 0.001], ["mc_rollrate_k", "Roll rate K", 0.05],
+      ["mc_pitchrate_p", "Pitch rate P", 0.01], ["mc_pitchrate_i", "Pitch rate I", 0.01],
+      ["mc_pitchrate_d", "Pitch rate D", 0.001], ["mc_pitchrate_k", "Pitch rate K", 0.05],
+      ["mc_yawrate_p", "Yaw rate P", 0.01], ["mc_yawrate_i", "Yaw rate I", 0.01],
+      ["mc_yawrate_d", "Yaw rate D", 0.001], ["mc_yawrate_k", "Yaw rate K", 0.05],
+      ["mc_rr_int_lim", "Roll integrator limit", 0.05], ["mc_pr_int_lim", "Pitch integrator limit", 0.05],
+      ["mc_yr_int_lim", "Yaw integrator limit", 0.05],
+      ["mc_yaw_tq_cutoff", "Yaw torque cutoff", 0.5, "Hz"],
+    ]],
+    ["Control allocation", [
+      ["mc_airmode", "Airmode (0 off, 1 RP, 2 RPY)", 1, "", "Sequential desaturation mode."],
+      ["mc_slew_rate_s", "Actuator slew time", 0.1, "s", "0 = unlimited (CA_R*_SLEW)."],
+    ]],
+  ];
+
   function renderMr() {
     const a = vp(".autopilot");
-    return section("Multirotor autopilot", "direct-mode cascade · mr_*", "sec-mr", `
-      <div class="grid">
-        <div class="subhead-full">Position / velocity cascade</div>
-        ${numField(a + ".mr_kp_pos_h", "Horizontal position Kp", { step: 0.05, pathShow: "mr_kp_pos_h" })}
-        ${numField(a + ".mr_kp_pos_z", "Vertical position Kp", { step: 0.05, pathShow: "mr_kp_pos_z" })}
-        ${numField(a + ".mr_kp_vel_h", "Horizontal velocity Kp", { step: 0.05, pathShow: "mr_kp_vel_h" })}
-        ${numField(a + ".mr_kp_vz", "Vertical velocity Kp", { step: 0.05, pathShow: "mr_kp_vz" })}
-        ${numField(a + ".mr_ki_vz", "Vertical velocity Ki", { step: 0.01, pathShow: "mr_ki_vz" })}
-        <div class="subhead-full">Speed &amp; acceleration limits</div>
-        ${numField(a + ".mr_max_horiz_speed", "Max horizontal speed", { unit: "m/s", step: 0.5, pathShow: "mr_max_horiz_speed", help: "> 0" })}
-        ${numField(a + ".mr_max_vert_speed", "Max vertical speed", { unit: "m/s", step: 0.5, pathShow: "mr_max_vert_speed", help: "> 0" })}
-        ${numField(a + ".mr_max_horiz_accel", "Max horizontal accel", { unit: "m/s²", step: 0.5, pathShow: "mr_max_horiz_accel", help: "> 0" })}
-        ${numField(a + ".mr_max_vert_accel_up", "Max vertical accel up", { unit: "m/s²", step: 0.5, pathShow: "mr_max_vert_accel_up" })}
-        ${numField(a + ".mr_max_vert_accel_down", "Max vertical accel down", { unit: "m/s²", step: 0.5, pathShow: "mr_max_vert_accel_down" })}
-        <div class="subhead-full">Attitude / rate loop</div>
-        ${numField(a + ".mr_k_att", "Attitude gain", { step: 0.5, pathShow: "mr_k_att", help: "> 0" })}
-        ${numField(a + ".mr_k_att_yaw", "Yaw attitude gain", { step: 0.5, pathShow: "mr_k_att_yaw" })}
-        ${numField(a + ".mr_k_rate", "Rate gain", { step: 0.5, pathShow: "mr_k_rate", help: "> 0" })}
-        ${numField(a + ".mr_k_rate_yaw", "Yaw rate gain", { step: 0.5, pathShow: "mr_k_rate_yaw" })}
-        <div class="subhead-full">Motor throttle mapping</div>
-        ${numField(a + ".mr_hover_throttle", "Hover throttle", { step: 0.005, pathShow: "mr_hover_throttle", help: "Motor throttle at T/W = 1 (0.413 for stock F450)." })}
-        ${numField(a + ".mr_throttle_per_tw", "Throttle per T/W", { step: 0.001, pathShow: "mr_throttle_per_tw", help: "1 / TWR (≈ 0.263 for stock F450)." })}
-        <div class="subhead-full">Mission</div>
-        ${numField(a + ".mr_wp_accept_radius", "Waypoint accept radius", { unit: "m", step: 0.5, pathShow: "mr_wp_accept_radius", help: "Used when a mission item radius is 0." })}
-      </div>
+    let body = "";
+    for (const [group, fields] of MR_GROUPS) {
+      body += `<div class="subhead-full">${group}</div>`;
+      for (const [key, label, step, unit, help] of fields) {
+        body += numField(a + "." + key, label, { step: step || 0.05, unit: unit || "", pathShow: key, help: help || "" });
+      }
+      if (group.startsWith("Position limits")) {
+        body += checkField(a + ".mpc_acc_decouple", "Decouple horizontal/vertical accel (MPC_ACC_DECOUPLE)");
+      }
+    }
+    return section("Multirotor autopilot", "PX4 v1.18 control stack · MPC_* / MC_*", "sec-mr", `
+      <div class="grid">${body}</div>
       <div class="actions-inline">
         <button type="button" id="resetMrBtn" class="mini">Reset multirotor defaults</button>
       </div>`);
@@ -1148,7 +1195,10 @@
   function resetMr() {
     const d = state.defaultConfig.vehicles[0].autopilot;
     const ap = state.config.vehicles[state.selected].autopilot;
-    Object.keys(d).filter((k) => k.startsWith("mr_")).forEach((k) => { ap[k] = d[k]; });
+    const mrKeys = new Set();
+    for (const [, fields] of MR_GROUPS) for (const [k] of fields) mrKeys.add(k);
+    mrKeys.add("mpc_acc_decouple");
+    Object.keys(d).filter((k) => mrKeys.has(k)).forEach((k) => { ap[k] = d[k]; });
     renderAll();
     afterChange();
   }
