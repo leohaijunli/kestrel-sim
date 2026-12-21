@@ -13,7 +13,6 @@ license = "MIT OR Apache-2.0"
 bevy = { version = "0.20", features = ["png", "jpeg"] }
 # Explicitly enable the `image` crate's jpeg decoder (bevy's image feature maps here).
 image = { version = "0.25", features = ["jpeg", "png"] }
-rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "default"] }
 mavlink = { version = "0.21", features = ["dialect-ardupilotmega"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

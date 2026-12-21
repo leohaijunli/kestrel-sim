@@ -1,221 +1,282 @@
 # KestrelSim
 
-KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
+*(中文说明: [README.zh.md](README.zh.md))*
 
-## 功能概览
+KestrelSim is a lightweight, standalone flight simulator built to pair with
+**PX4** (and other MAVLink/HIL-capable autopilots such as ArduPilot) over a
+generic Hardware-In-the-Loop link. It combines **JSBSim** flight dynamics,
+**Bevy** PBR 3D rendering, a built-in HUD, flight-data monitoring, and a local
+web console - no proprietary bridge, no vendor lock-in, just the standard
+MAVLink HIL messages PX4 already speaks.
 
-- **飞行动力学**：常驻 Python 进程中的 JSBSim 桥接（`python/jsbsim_bridge.py`，每个飞行器一个 `FGFDMExec` 实例），支持四旋翼（`quad_x`，如 F450）与固定翼（`fixed_wing`）。
-- **三维场景与 HUD**：Bevy 渲染地形、飞机网格与螺旋桨动画；HUD 顶栏直接由 `VehicleSnapshot` 推导（显示 `KESTREL <mode> | ARMED/DISARMED`、`KESTREL HIL | EXTERNAL` 或 `KESTREL NO SIM`）。
-- **通用 MAVLink / HIL 接口**：每架飞行器独立的 UDP MAVLink 端点，可选 HIL MAVLink TCP 服务端；支持 `HIL_SENSOR` / `HIL_GPS` / `HIL_STATE_QUATERNION` 下行与 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 上行。
-- **数据监测**：CSV 日志记录、实时仪表盘（本地 HTTP 轮询）、自包含 HTML 报告生成。
-- **Web 控制台**：本地启动/停止仿真进程、配置可视化编辑器、环境检查与一键修复、实时数据监测、独立 3D 画面弹窗。
-- **可选传感器模型**：IMU / 气压计 / 磁罗盘 / GPS 的偏置、噪声、漂移与尺度误差建模。
+It also ships a self-contained **built-in autopilot** (a Rust port of PX4's
+own multirotor control stack) so the simulator is useful stand-alone, without
+a real autopilot attached at all - but the primary design target is pairing
+with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 
-## 目录结构
+> **Status note**: the HIL/PX4 pairing path is implemented and documented
+> below from PX4's published HITL conventions, but has not yet been run
+> end-to-end against a live PX4 instance as part of this change. If you try
+> it, please open an issue with what worked and what didn't - that's the
+> single most valuable thing this project needs right now.
+
+## Pairing with PX4 (HIL) - quick start
+
+This section is the primary use case. It assumes you already have a working
+[PX4-Autopilot](https://github.com/PX4/PX4-Autopilot) checkout and build
+toolchain (see PX4's own [Building PX4 Software](https://docs.px4.io/main/en/dev_setup/building_px4.html)
+and [HITL](https://docs.px4.io/main/en/simulation/hitl.html) guides for the
+authoritative, always-current instructions - the steps below are a starting
+point, not a replacement for them).
+
+1. **Configure the vehicle for HIL in `config/kestrel_sim.json`**:
+   ```jsonc
+   {
+     "vehicles": [{
+       "name": "kestrel_quad",
+       "sysid": 1,
+       "input_mode": "hil",
+       "hil_tcp": { "bind": "0.0.0.0:4560" },
+       "fdm": { "type": "jsbsim", "model": "F450", "control": "quad_x" }
+     }]
+   }
+   ```
+   `input_mode: "hil"` means actuator commands come from the external
+   autopilot's `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET`
+   messages, not KestrelSim's own built-in controller.
+
+2. **Start KestrelSim first** so the HIL TCP server is listening:
+   ```powershell
+   cargo build --release
+   .\target\release\kestrel-sim.exe
+   ```
+
+3. **Point PX4 at it.** PX4's SITL build connects to a HIL endpoint over TCP;
+   consult PX4's HITL documentation for the exact `simulator start` / launch
+   flags for your PX4 version, pointing at `127.0.0.1:4560` (or whatever you
+   set `hil_tcp.bind` to).
+
+4. **Verify**: once connected, KestrelSim streams `HIL_SENSOR` (every
+   simulation tick - see the telemetry-rate table below), `HIL_GPS` and
+   `HIL_STATE_QUATERNION` to PX4, and drives the JSBSim model from PX4's
+   actuator output. The HUD's top bar should switch from `KESTREL NO SIM` to
+   `KESTREL HIL | EXTERNAL` once PX4's heartbeat arrives.
+
+5. Connect your ground station (QGroundControl, etc.) to PX4's own GCS link,
+   **not** to the `hil_tcp` port above - that port is reserved for the
+   HIL sensor/actuator exchange with the autopilot itself.
+
+### Current HIL telemetry rates
+
+Rates are expressed relative to the simulation step `dt` (default `0.004s` =
+250 Hz); if you change `dt` in the config, these scale with it.
+
+| Message | Period | Rate at the default `dt` |
+| --- | --- | --- |
+| `HIL_SENSOR` | every simulation step (not throttled) | 250 Hz |
+| `HIL_GPS` | 0.2 s | 5 Hz |
+| `HIL_STATE_QUATERNION` | 0.1 s | 10 Hz |
+| `HEARTBEAT` / `SYS_STATUS` / `HOME_POSITION` | 1.0 s | 1 Hz |
+
+## Standalone quick start (no PX4 required)
+
+For exploring the simulator, tuning the built-in autopilot, or CI smoke
+testing without any external autopilot attached, the default config ships
+with `input_mode: "direct"` and `demo_mission: "sweep"`: the vehicle arms and
+flies takeoff -> loiter circle -> lawnmower sweep -> RTL/land automatically,
+a few seconds after launch, with no ground station needed:
+
+```powershell
+cargo build --release
+.\target\release\kestrel-sim.exe
+```
+
+Runtime controls: `Space` pauses/resumes the simulation, `.` single-steps one
+tick while paused, `F11` toggles borderless fullscreen, `Esc` quits, `T`
+toggles the 3D flight-path trail.
+
+## Feature overview
+
+- **Flight dynamics**: a persistent Python bridge process hosting JSBSim
+  (`python/jsbsim_bridge.py`, one `FGFDMExec` instance per vehicle); supports
+  multirotor (`quad_x`, e.g. F450) and fixed-wing (`fixed_wing`) models.
+- **3D scene & HUD**: Bevy renders terrain, the aircraft mesh and propeller
+  animation; the HUD top bar reflects live vehicle state (mode, armed, HIL
+  vs. direct).
+- **Generic MAVLink / HIL interface**: a dedicated UDP MAVLink endpoint per
+  vehicle, plus an optional HIL MAVLink TCP server; `HIL_SENSOR` / `HIL_GPS` /
+  `HIL_STATE_QUATERNION` downlink and `HIL_ACTUATOR_CONTROLS` /
+  `SET_ACTUATOR_CONTROL_TARGET` uplink.
+- **Built-in direct-mode autopilot**: a Rust port of PX4 v1.18.0's multirotor
+  position/attitude/rate control and control allocation stack (see the PX4
+  parameter table below), plus a bank-to-turn/pitch-for-altitude controller
+  for fixed-wing. Optional per-vehicle Rhai scripting hook for custom
+  speed/throttle overrides.
+- **Data monitoring**: CSV logging, a live local-HTTP dashboard, self-
+  contained HTML report generation.
+- **Web console**: start/stop the simulation locally, a visual config editor,
+  environment check & one-click setup, live data monitoring, a standalone 3D
+  preview window.
+- **Optional high-fidelity sensor model**: bias, noise, drift and scale-factor
+  errors for IMU / barometer / magnetometer / GPS.
+- **Headless mode**: `kestrel_headless` runs the simulation core with zero
+  Bevy/window/GPU dependency, for batch parameter sweeps and CI.
+
+## Directory structure
 
 ```
 KestrelSim/
-├─ Cargo.toml               # Rust 包 kestrel-sim（库 kestrel_sim）
-├─ config/kestrel_sim.json  # 默认配置
-├─ src/                     # Rust 源码
-│  ├─ main.rs               # Bevy 应用入口（窗口、相机、截图、快捷键）
-│  ├─ terrain.rs            # 地形高度场与影像加载
-│  ├─ aircraft.rs           # 飞机/螺旋桨网格与动画
-│  ├─ hud.rs                # egui HUD
-│  ├─ stl.rs                # STL 加载
-│  ├─ lib.rs                # 仿真核心库
-│  ├─ config.rs             # 配置结构与校验
-│  ├─ sim.rs                # 定步长多飞行器仿真循环 + CSV 日志
-│  ├─ link.rs               # UDP / HIL TCP 链路
-│  ├─ mavlink_io.rs         # MAVLink 消息编解码
-│  ├─ autopilot/             # 内置 direct 模式自驾仪（mod.rs 协议处理 + demo_mission/multirotor/fixed_wing）
-│  ├─ sensor_model.rs       # 传感器误差模型
-│  ├─ main_types.rs         # 主线程/仿真线程共享快照类型
-│  ├─ math.rs               # 向量/四元数/大地测量工具
-│  ├─ fdm/                  # 飞控动力学后端（JSBSim Python 桥）
-│  └─ bin/kestrel_headless.rs # 无渲染模式入口（`cargo build --bin kestrel_headless`）
-├─ python/jsbsim_bridge.py  # JSBSim 常驻桥接进程
-├─ assets/
-│  ├─ aircraft/             # 飞机 STL / 螺旋桨 DAE
-│  └─ terrain/              # 高度图、元数据与本地生成的地表影像
-├─ tools/
-│  ├─ config_gui.py         # 控制台 + 配置编辑器 Web 服务
-│  ├─ setup_env.py          # 环境检查与一键配置
-│  ├─ fetch_scene.py        # 按 home 坐标生成地形（DEM + 影像）
-│  └─ *_template.html       # 控制台 / 编辑器 / 3D 视图模板
-├─ monitor/
-│  ├─ monitor_gui.py        # 数据仪表盘与 HTML 报告生成（--live 实时模式）
-│  ├─ monitor_analysis.py   # CSV 解析与通用飞行统计
-│  └─ dashboard_template.html
-├─ logs/                    # 运行日志、截图、报告（git 忽略）
-└─ THIRD_PARTY_LICENSES.md  # 第三方许可与数据署名
+|- Cargo.toml               # Rust package kestrel-sim (library kestrel_sim)
+|- config/kestrel_sim.json  # default config
+|- src/                     # Rust source
+|  |- main.rs               # Bevy app entry point (window, camera, screenshots, shortcuts)
+|  |- terrain.rs            # terrain heightfield & imagery loading
+|  |- aircraft.rs           # aircraft/propeller mesh & animation
+|  |- hud.rs                # egui HUD
+|  |- stl.rs                # STL loading
+|  |- lib.rs                # simulation core library
+|  |- config.rs             # config structs & validation
+|  |- sim.rs                # fixed-step multi-vehicle simulation loop + CSV logging
+|  |- link.rs                # UDP / HIL TCP link
+|  |- mavlink_io.rs          # MAVLink message encode/decode
+|  |- autopilot/             # built-in direct-mode autopilot (mod.rs protocol handling
+|  |                         #   + demo_mission/multirotor/fixed_wing/px4_mc)
+|  |- sensor_model.rs       # sensor error model
+|  |- main_types.rs         # types shared between the main and simulation threads
+|  |- math.rs               # vector/quaternion/geodesy helpers
+|  |- fdm/                  # flight-dynamics backend (JSBSim Python bridge)
+|  `- bin/kestrel_headless.rs # headless entry point (`cargo build --bin kestrel_headless`)
+|- python/jsbsim_bridge.py  # persistent JSBSim bridge process
+|- assets/
+|  |- aircraft/             # aircraft STL / propeller DAE
+|  |- scripts/examples/     # example Rhai scripts for the scripting hook
+|  `- terrain/              # heightmap, metadata and locally-generated imagery
+|- tools/
+|  |- config_gui.py         # console + config editor web service
+|  |- setup_env.py          # environment check & one-click setup
+|  |- fetch_scene.py        # generate terrain (DEM + imagery) around a home coordinate
+|  |- smoke_test.py         # headless regression check (arming/liftoff/rate-stability)
+|  |- kestrel.py            # unified developer CLI entry point
+|  `- *_template.html       # console / editor / 3D view templates
+|- monitor/
+|  |- monitor_gui.py        # data dashboard & HTML report generation (--live for live mode)
+|  |- monitor_analysis.py   # CSV parsing & flight statistics
+|  `- dashboard_template.html
+|- logs/                    # run logs, screenshots, reports (gitignored)
+`- THIRD_PARTY_LICENSES.md  # third-party licenses and data attribution
 ```
 
-## 环境要求
+## Requirements
 
-- **Rust** stable 工具链（`cargo` / `rustc`）。
-- **Python 3.10+**，以及项目虚拟环境 `.venv`，其中安装 `jsbsim==1.3.3`、`numpy`、`pillow`、`rasterio`。
-- 仅在重新生成地形影像时需要网络访问（Copernicus DEM 与 Esri World Imagery）。
+- **Rust** stable toolchain (`cargo` / `rustc`).
+- **Python 3.10+**, plus a project virtualenv `.venv` with `jsbsim==1.3.3`,
+  `numpy`, `pillow`, `rasterio` installed.
+- Network access is only needed when regenerating terrain imagery
+  (Copernicus DEM and Esri World Imagery).
 
-初始化环境（二选一）：
+Set up the environment (either path):
 
 ```powershell
-# 使用环境检查与一键配置脚本
+# Using the environment check / one-click setup script
 python tools/setup_env.py --check
 python tools/setup_env.py --setup venv terrain build
 
-# 或手动
+# or manually
 python -m venv .venv
 .venv\Scripts\pip install jsbsim==1.3.3 numpy pillow rasterio
 .venv\Scripts\python tools/fetch_scene.py --config config/kestrel_sim.json
 cargo build --release
 ```
 
-`setup_env.py` 支持三个动作：
-
-| 动作 | 作用 |
-| --- | --- |
-| `venv` | 创建 `.venv` 并安装 JSBSim / numpy / pillow / rasterio |
-| `terrain` | 运行 `tools/fetch_scene.py`，依据配置中的 `home` 生成地形高度图、地表影像和元数据 |
-| `build` | 执行 `cargo build --release` 编译仿真器可执行文件 |
-
-## 构建与运行
-
+Or via the unified CLI (see "Developer tools" below):
 ```powershell
-cargo build --release
-.\target\release\kestrel-sim.exe
+python tools/kestrel.py setup
 ```
 
-默认加载 `config/kestrel_sim.json`（路径相对于 crate 目录）。可通过环境变量指定其他配置：
+## Headless mode
 
-```powershell
-$env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
-.\target\release\kestrel-sim.exe
-```
-
-运行时行为：
-
-- 窗口标题 `KestrelSim`，默认 1280×720，可自由缩放；`F11` 切换无边框全屏，`Esc` 退出。
-- 时间控制：`Space` 暂停/恢复仿真，`.`（句点）在暂停状态下单步推进一个仿真周期。
-- 左下角叠加机头摄像头（离屏渲染）画面；当前仅用于画面预览，尚未做 GPU→CPU 回读供外部视觉算法或 MAVLink 视频流消费。机头摄像头位置/朝向为近似值，可按需要调整。
-- IBL 环境光照：当前仓库未附带 `assets/environment/diffuse.ktx2` 与 `assets/environment/specular.ktx2`，缺失时自动回退为方向光 + 环境光（日志会提示资源缺失，不影响运行）；放入这两个 ktx2 文件即可启用金属漆面反射。
-- 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
-- 默认配置 `input_mode = "direct"` 且 `demo_mission = "sweep"`：启动约 1 秒内自动解锁并起飞，依次完成绕圈、扫掠、RTL/降落，无需任何外部程序；HUD 会绘制 3D 飞行路径拖尾（`T` 键开关）。如需手动/外部地面站控制，将 `demo_mission` 置空并连接 MAVLink 即可。
-- 若配置了 `log_csv`，CSV 日志按相对 crate 目录解析（默认 `logs/kestrel_sim.csv`），父目录会自动创建。
-- 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。该功能仅在 debug 构建中启用（`cargo build`）；`--release` 构建不写截图。
-
-### 无渲染模式（headless）
-
-仿真核心不依赖 Bevy，可脱离窗口与 GPU 运行，适合批量参数扫描、CI 回归或无显示环境：
+The simulation core has no Bevy dependency and can run without a window or
+GPU - useful for batch parameter sweeps, CI, or any scripted scenario
+validation:
 
 ```powershell
 cargo build --release --bin kestrel_headless
 .\target\release\kestrel_headless.exe --config config/kestrel_sim.json --duration 60
 ```
 
-参数：
-
-| 参数 | 作用 |
+| Flag | Meaning |
 | --- | --- |
-| `--config PATH` | 配置文件；缺省时依次取 `$KESTREL_SIM_CONFIG`、当前目录下的 `config/kestrel_sim.json` |
-| `--duration SECS` | 仿真时长（秒）；省略则运行到 Ctrl-C |
-| `--realtime` | 按墙钟节奏推进；省略则以 FDM 后端允许的最快速度运行 |
+| `--config PATH` | config file; defaults to `$KESTREL_SIM_CONFIG`, then `config/kestrel_sim.json` relative to the current directory, falling back to the same path relative to the crate manifest dir if that doesn't exist (both resolutions are logged at startup) |
+| `--duration SECS` | simulated duration; omit to run until Ctrl-C |
+| `--realtime` | pace simulation time to the wall clock; omit to run as fast as the FDM backend allows |
 
-CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输出路径仍由配置中的 `log_csv` 决定，可直接交给数据监测页面或 `monitor/monitor_gui.py` 分析。配置加载失败或仿真步进失败时返回非零退出码。
+## Configuration reference (`config/kestrel_sim.json`)
 
-## 配置说明（`config/kestrel_sim.json`）
-
-| 字段 | 说明 |
+| Field | Meaning |
 | --- | --- |
-| `dt` | 固定仿真步长（秒），默认 `0.004`（250 Hz） |
-| `home` | 本地 NED 原点对应的地理坐标 `lat_deg` / `lon_deg` / `alt_msl` |
-| `wind_ned_mps` | 常值风向量（NED，m/s） |
-| `log_csv` | CSV 日志路径；留空/null 关闭日志 |
-| `snapshot_udp` | 可选，JSON 状态快照 UDP 目标（如 `127.0.0.1:14600`） |
-| `vehicles[]` | 1..16 架飞行器，每架拥有独立的 MAVLink 端点与 sysid |
+| `dt` | fixed simulation step, seconds (default `0.004`, 250 Hz) |
+| `home` | geodetic coordinate of the local NED origin: `lat_deg` / `lon_deg` / `alt_msl` |
+| `wind_ned_mps` | constant wind vector (NED, m/s) |
+| `log_csv` | CSV log path; empty/null disables logging |
+| `snapshot_udp` | optional JSON state-snapshot UDP target (e.g. `127.0.0.1:14600`) |
+| `vehicles[]` | 1..16 vehicles, each with its own MAVLink endpoint and sysid |
 
-单架飞行器主要字段：
+Per-vehicle fields:
 
-| 字段 | 说明 |
+| Field | Meaning |
 | --- | --- |
-| `name` | 飞行器名称（默认 `kestrel_quad`） |
-| `sysid` / `compid` | MAVLink 系统号 / 组件号 |
-| `udp_bind` | 该飞行器绑定的 UDP MAVLink 端点，默认 `127.0.0.1:14560` |
-| `input_mode` | `hil`：由外部飞控 HIL 执行器指令驱动；`direct`：由内置自驾仪通过 MAVLink 任务/姿态/位置指令驱动 |
-| `demo_mission` | 可选，`"sweep"` 时为 direct 模式的内置演示任务：启动后自动解锁并飞「起飞 → 绕圈 → 扫地(lawnmower) 扫掠 → RTL/降落」，无需外部地面站；仅 `input_mode = "direct"` 时生效 |
-| `hil_encoding` | HIL 执行器通道解码方式：`unit`（0..1）、`signed`（油门 0..1，舵面 -1..1）、`centered`（全部 -1..1，油门居中映射） |
-| `hil_channels` | 可选，FDM 通道索引到输入 `controls[]` 索引的映射 |
-| `hil_failsafe_timeout_s` | HIL 模式下超过该时间未收到执行器指令则归零；`0` 关闭 |
-| `hil_tcp` | 可选，HIL MAVLink TCP 服务端（`{ "bind": "0.0.0.0:4560" }`）；仅 `input_mode = hil` 时有效 |
-| `initial` | 初始位置（NED）、姿态、空速或速度 |
-| `autopilot` | 内置自驾仪参数覆盖（direct 模式） |
-| `script_path` | 可选，direct 模式下每个仿真步执行的 Rhai 脚本（`.rhai`），`on_tick(sim_time, pos_n, pos_e, pos_d, airspeed_mps, armed)` 返回 `#{ speed_mps, throttle_pct }` 覆盖巡航速度/油门；脚本缺失或加载失败仅告警，不影响飞行。可直接从 `assets/scripts/examples/speed_override.rhai` 复制改写 |
-| `sensors` | 高保真传感器误差模型（IMU / 气压计 / 磁罗盘 / GPS） |
-| `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` 等 JSBSim 模型配置 |
+| `name` | vehicle name (default `kestrel_quad`) |
+| `sysid` / `compid` | MAVLink system / component id |
+| `udp_bind` | this vehicle's UDP MAVLink endpoint, default `127.0.0.1:14560` |
+| `input_mode` | `hil`: driven by an external autopilot's HIL actuator commands (pair with PX4 here); `direct`: driven by the built-in autopilot via MAVLink mission/attitude/position commands |
+| `demo_mission` | optional, `"sweep"` runs the built-in standalone demo (direct mode only) |
+| `hil_encoding` | HIL actuator channel decoding: `unit` (0..1), `signed` (throttle 0..1, surfaces -1..1), `centered` (all -1..1, throttle re-centered) |
+| `hil_channels` | optional mapping from FDM channel index to the incoming `controls[]` index |
+| `hil_failsafe_timeout_s` | zero actuators if no HIL command is received for this long; `0` disables the check |
+| `hil_tcp` | optional HIL MAVLink TCP server (`{ "bind": "0.0.0.0:4560" }`); only used when `input_mode = "hil"` |
+| `initial` | initial position (NED), attitude, airspeed or velocity |
+| `autopilot` | built-in autopilot parameter overrides (direct mode, PX4-named - see the table below) |
+| `script_path` | optional Rhai script (`.rhai`) run every simulation tick in direct mode; `on_tick(sim_time, pos_n, pos_e, pos_d, airspeed_mps, armed)` returns `#{ speed_mps, throttle_pct }` to override cruise speed/throttle. A missing/failed script only warns, flight is unaffected. Start from `assets/scripts/examples/speed_override.rhai` |
+| `sensors` | high-fidelity sensor error model (IMU / barometer / magnetometer / GPS) |
+| `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` and similar JSBSim model config |
 
-## MAVLink / HIL 接口
+## MAVLink / HIL interface
 
-- **UDP 端点**：`vehicles[].udp_bind`（默认 `127.0.0.1:14560`），用于地面站或内置自驾仪（`direct` 模式）的 MAVLink 通信。多飞行器时需为每架分配不同端口。
-- **HIL TCP 服务端**：当配置了 `hil_tcp` 且 `input_mode = "hil"` 时，外部飞控 / HIL 桥接程序作为 TCP 客户端连接到该地址（默认端口 4560）。时序传感器消息（`HIL_SENSOR`、`HIL_GPS`、`HIL_STATE_QUATERNION`）仅在该连接上下发，来自该连接的 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 驱动 FDM。地面站应连接飞控自身的 GCS 链路，而不是直连本端口。
-- **链路方向**：仿真器发送传感器与状态，飞控返回执行器指令；`hil_encoding` 与 `hil_channels` 用于适配不同飞控的通道约定。
+- **UDP endpoint**: `vehicles[].udp_bind` (default `127.0.0.1:14560`), used by
+  a ground station or the built-in autopilot (`direct` mode). Assign a
+  distinct port per vehicle for multi-vehicle setups.
+- **HIL TCP server**: when `hil_tcp` is configured and `input_mode = "hil"`,
+  the external autopilot / HIL bridge connects as a TCP client to this
+  address (default port 4560). Timed sensor messages (`HIL_SENSOR`,
+  `HIL_GPS`, `HIL_STATE_QUATERNION`) are sent only on this connection, and
+  `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` received on it
+  drive the FDM. Connect your ground station to the autopilot's own GCS
+  link, not to this port.
+- **Link direction**: the simulator sends sensors/state, the autopilot
+  returns actuator commands; `hil_encoding` and `hil_channels` adapt to
+  different autopilots' channel conventions.
 
-## Web 控制台
+## Web console
 
 ```powershell
-python tools/config_gui.py            # 默认 http://127.0.0.1:8768/，自动打开浏览器
-python tools/config_gui.py --no-open  # 不自动打开浏览器
-python tools/config_gui.py --check    # 仅校验配置并退出
+python tools/config_gui.py            # http://127.0.0.1:8768/ by default, opens a browser
+python tools/config_gui.py --no-open
+python tools/config_gui.py --check    # validate the config and exit
 python tools/config_gui.py --host 0.0.0.0 --port 0
 ```
 
-主页 `/` 包含四个卡片：
+See `README.zh.md` for the full route/API table (routes are the same in
+both languages - only the prose differs).
 
-1. **Simulation run**：使用编辑器中的配置启动/停止本地 `kestrel-sim` 进程（从 `KESTREL_SIM_BIN`、`target/release`、`target/debug` 依次查找可执行文件），显示 PID、运行状态、日志与控制台输出。
-2. **Environment**：调用 `tools/setup_env.py` 检查 Python、`.venv`、JSBSim、Rust 工具链、可执行文件、地形资源、飞机模型、配置与日志；支持一键执行 `venv + terrain + build`。
-3. **Data monitor**：内嵌 `/monitor/` 实时仪表盘，跟随 `logs/kestrel_sim.csv`；可生成并打开报告（`POST /api/report` -> `/report/`）。
-4. **3D view**：显示最新截图，点击或按钮在独立弹窗打开 `/view/`。
-
-其他路由与 API：
-
-| 路径 | 说明 |
-| --- | --- |
-| `/editor/` | 配置可视化编辑器（`config/kestrel_sim.json`，支持校验、冲突检测与原子保存） |
-| `/view/` | 独立 3D 画面弹窗（运行中每 3 秒刷新截图） |
-| `/monitor/`、`/api/monitor` | 实时数据仪表盘与其 JSON 数据接口 |
-| `/report/` | 已生成的 `logs/monitor_report.html` |
-| `/api/config`（GET/POST） | 读取 / 校验 / 保存配置 |
-| `/api/validate`（POST） | 仅校验配置 |
-| `/api/env/check`、`/api/env/setup`、`/api/env/setup/status` | 环境检查与后台配置任务 |
-| `/api/run/status`、`/api/run/start`、`/api/run/stop`、`/api/run/logs`、`/api/run/screenshot` | 本地仿真进程控制 |
-| `/api/report`（POST） | 由当前 CSV 生成 `logs/monitor_report.html` |
-
-运行目录默认为仓库根目录（日志位于 `logs/`），可通过 `KESTREL_RUN_DIR` 覆盖。控制台启动仿真时会把当前配置写入 `logs/run_config.json`，并通过 `KESTREL_SIM_CONFIG` 传给子进程；进程标准输出写入 `logs/kestrel_sim_console.log`。
-
-相关环境变量：
-
-| 变量 | 说明 |
-| --- | --- |
-| `KESTREL_SIM_CONFIG` | 指定仿真器启动时读取的配置文件 |
-| `KESTREL_SIM_BIN` | 指定控制台启动的仿真器可执行文件 |
-| `KESTREL_RUN_DIR` | 指定控制台使用的运行目录（日志位于其 `logs/` 子目录） |
-| `KESTREL_ALBEDO` | 覆盖地表影像文件名（默认 `terrain_albedo.png`） |
-| `KESTREL_LOG_DIR` | `monitor_gui.py` 默认日志目录 |
-| `FLIGHT_SIM_BRIDGE` / `FLIGHT_SIM_PYTHON` | 覆盖 JSBSim 桥脚本 / Python 解释器路径 |
-
-## 数据监测与报告
+## Data monitoring & reports
 
 ```powershell
-# 由 CSV 生成自包含 HTML 报告（默认 logs/monitor_report.html，自动打开浏览器）
 python monitor/monitor_gui.py logs/kestrel_sim.csv
 python monitor/monitor_gui.py logs/kestrel_sim.csv --out report.html --no-open
-
-# 实时仪表盘（本地 HTTP，页面自动轮询 CSV）
 python monitor/monitor_gui.py logs/kestrel_sim.csv --live --port 8765
 ```
 
-仪表盘展示：统计卡片（行数、时长、最大高度、路径长度、空中/解锁时间、最大速度、爬升/下沉极值）、N/E 地面轨迹图（区分地面/空中状态）、高度与地速时间曲线、最新样本、模式分布与日志元信息。页面也支持拖放任意兼容的 CSV 在浏览器本地解析查看，数据不会上传。
-
-CSV 列（每架飞行器每个日志周期一行）由 `src/sim.rs` 定义：
+CSV columns (one row per vehicle per log tick), defined in `src/sim.rs`:
 
 ```
 time_s,vehicle,lat_deg,lon_deg,alt_msl_m,alt_rel_m,pos_n_m,pos_e_m,pos_d_m,
@@ -223,76 +284,82 @@ vn_mps,ve_mps,vd_mps,roll_deg,pitch_deg,yaw_deg,p_rps,q_rps,r_rps,
 airspeed_mps,throttle,on_ground,armed,mode,act0,act1,act2,act3
 ```
 
-## 环境检查 CLI
+## Developer tools
+
+### Unified entry point `tools/kestrel.py`
+
+A thin forwarding layer over the existing `tools/*.py` scripts and cargo
+invocations, so you only need to remember one command family:
 
 ```powershell
-python tools/setup_env.py --check
-python tools/setup_env.py --setup venv terrain build
-python tools/setup_env.py --all
-```
-
-`--all` 按依赖顺序执行全部动作。检查项包括：Python 解释器、`.venv`、JSBSim 库、Rust 工具链、可执行文件、地形资源、飞机模型、配置校验、日志与报告。
-
-## 开发者工具
-
-### 统一开发入口 `tools/kestrel.py`
-
-`tools/` 下现有的脚本各自有一套参数风格，记起来麻烦。`tools/kestrel.py` 是一个纯粹的转发层——不重新实现任何逻辑，只是把常用操作收敛成几条统一命令：
-
-```powershell
-python tools/kestrel.py setup            # 等价于 setup_env.py --setup venv terrain build
-python tools/kestrel.py terrain          # 等价于 fetch_scene.py
-python tools/kestrel.py build            # cargo build --release
-python tools/kestrel.py run              # cargo run --release --bin kestrel-sim
+python tools/kestrel.py setup
+python tools/kestrel.py terrain
+python tools/kestrel.py build
+python tools/kestrel.py run
 python tools/kestrel.py headless --duration 60
-python tools/kestrel.py smoke            # tools/smoke_test.py
+python tools/kestrel.py smoke
 python tools/kestrel.py monitor logs/kestrel_sim.csv
 python tools/kestrel.py config-gui
 ```
 
-每个子命令后面的参数会原样转发给底层脚本/`cargo`，所以已有的脚本参数文档仍然适用；这只是减少了"记住每个脚本自己的调用方式"这件事。
+### Headless smoke test `tools/smoke_test.py`
 
-### 无头冒烟测试 `tools/smoke_test.py`
-
-用于在合入前快速发现控制律退化（例如本次修复的速率环振荡）：跑一段无头仿真，断言飞行器确实解锁、离地，并检查末尾一段时间内 `p_rps`/`q_rps`/`r_rps` 的标准差没有超过阈值——如果控制律又出现极限环振荡，这里会先于人工测试发现。
+Catches gross control-law regressions (such as the rate-control jitter fixed
+by the PX4 control-stack port) before a human has to notice them: runs a
+headless simulation, asserts the vehicle armed and left the ground, and
+checks that `p_rps`/`q_rps`/`r_rps` don't exceed a standard-deviation
+threshold over the tail of the run.
 
 ```powershell
 cargo build --release --bin kestrel_headless
 python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
-# 或：python tools/kestrel.py smoke --config config/kestrel_sim.json --duration 90
 ```
 
-默认配置（`demo_mission = "sweep"`）无需任何外部程序即可跑完整条起飞/绕圈/扫掠/RTL 航线，适合直接接入 CI。
+### PX4 parameter cross-reference
 
-### PX4 参数对照表
+The direct-mode multirotor control stack (`src/autopilot/px4_mc.rs`) is
+ported field-for-field from PX4 v1.18.0's position/attitude/rate control and
+control allocation, reusing PX4's parameter names and defaults so PX4 tuning
+experience transfers directly:
 
-Direct 模式下的多旋翼控制栈（`src/autopilot/px4_mc.rs`）逐一对照移植自 PX4 v1.18.0 的位置/姿态/速率控制与控制分配，字段命名和默认值都直接沿用 PX4，方便有 PX4 调参经验的工程师套用。`config/kestrel_sim.json` 里 `vehicles[].autopilot` 的常用字段对照：
-
-| KestrelSim 字段 | PX4 参数名 | 默认值 | 含义 |
+| KestrelSim field | PX4 parameter | Default | Meaning |
 | --- | --- | --- | --- |
-| `mpc_xy_p` | `MPC_XY_P` | 0.95 | 水平位置环比例增益 |
-| `mpc_z_p` | `MPC_Z_P` | 1.0 | 垂直位置环比例增益 |
-| `mpc_xy_vel_p_acc` | `MPC_XY_VEL_P_ACC` | 1.8 | 水平速度环比例增益（输出为加速度） |
-| `mpc_z_vel_p_acc` | `MPC_Z_VEL_P_ACC` | 4.0 | 垂直速度环比例增益 |
-| `mpc_xy_vel_max` | `MPC_XY_VEL_MAX` | 12.0 m/s | 水平速度上限 |
-| `mpc_z_vel_max_up` / `mpc_z_vel_max_dn` | `MPC_Z_VEL_MAX_UP` / `_DN` | 3.0 / 1.5 m/s | 爬升/下降速度上限 |
-| `mpc_tiltmax_air_deg` | `MPC_TILTMAX_AIR` | 45° | 空中最大倾角 |
-| `mpc_thr_min` / `mpc_thr_max` | `MPC_THR_MIN` / `_MAX` | 0.12 / 1.0 | 油门限幅 |
-| `mpc_thr_hover` | `MPC_THR_HOVER` | 0.413（F450 实测值，PX4 默认 0.5） | 悬停油门前馈 |
-| `mpc_xy_cruise` | `MPC_XY_CRUISE` | 5.0 m/s | 任务巡航速度 |
-| `mpc_jerk_auto` | `MPC_JERK_AUTO` | 4.0 m/s³ | 任务航段急动度限制 |
-| `mc_roll_p` / `mc_pitch_p` / `mc_yaw_p` | `MC_ROLL_P` / `MC_PITCH_P` / `MC_YAW_P` | 4.0 / 4.0 / 2.8 | 姿态环比例增益 |
-| `mc_yaw_weight` | `MC_YAW_WEIGHT` | 0.4 | 偏航优先级权重 |
-| `mc_rollrate_p/i/d/k` 等 | `MC_ROLLRATE_P/I/D/K` 等 | 见 `config.rs::AutopilotConfig` | 速率环 PID（俯仰/偏航同名替换轴） |
-| `mc_airmode` | `MC_AIRMODE` | 0（关闭） | 控制分配去饱和策略 |
-| `mc_slew_rate_s` | `CA_R*_SLEW` | 0.0（关闭） | 执行器输出变化率限制 |
-| `nav_acc_rad` | `NAV_ACC_RAD` | 10.0 m | 航点接受半径默认值 |
-| `com_spoolup_time` | `COM_SPOOLUP_TIME` | 1.0 s | 解锁后电机起转缓冲时间 |
+| `mpc_xy_p` | `MPC_XY_P` | 0.95 | horizontal position-loop proportional gain |
+| `mpc_z_p` | `MPC_Z_P` | 1.0 | vertical position-loop proportional gain |
+| `mpc_xy_vel_p_acc` | `MPC_XY_VEL_P_ACC` | 1.8 | horizontal velocity-loop P gain (output is acceleration) |
+| `mpc_z_vel_p_acc` | `MPC_Z_VEL_P_ACC` | 4.0 | vertical velocity-loop P gain |
+| `mpc_xy_vel_max` | `MPC_XY_VEL_MAX` | 12.0 m/s | horizontal speed limit |
+| `mpc_z_vel_max_up` / `mpc_z_vel_max_dn` | `MPC_Z_VEL_MAX_UP` / `_DN` | 3.0 / 1.5 m/s | climb/descent speed limits |
+| `mpc_tiltmax_air_deg` | `MPC_TILTMAX_AIR` | 45 deg | max tilt angle in air |
+| `mpc_thr_min` / `mpc_thr_max` | `MPC_THR_MIN` / `_MAX` | 0.12 / 1.0 | throttle limits |
+| `mpc_thr_hover` | `MPC_THR_HOVER` | 0.413 (measured for the F450; PX4 default is 0.5) | hover-throttle feed-forward |
+| `mpc_xy_cruise` | `MPC_XY_CRUISE` | 5.0 m/s | mission cruise speed |
+| `mpc_jerk_auto` | `MPC_JERK_AUTO` | 4.0 m/s^3 | jerk limit for mission legs |
+| `mc_roll_p` / `mc_pitch_p` / `mc_yaw_p` | `MC_ROLL_P` / `MC_PITCH_P` / `MC_YAW_P` | 4.0 / 4.0 / 2.8 | attitude-loop proportional gains |
+| `mc_yaw_weight` | `MC_YAW_WEIGHT` | 0.4 | yaw priority weight |
+| `mc_rollrate_p/i/d/k` etc. | `MC_ROLLRATE_P/I/D/K` etc. | see `config.rs::AutopilotConfig` | rate-loop PID (same pattern for pitch/yaw) |
+| `mc_airmode` | `MC_AIRMODE` | 0 (off) | control-allocation desaturation strategy |
+| `mc_slew_rate_s` | `CA_R*_SLEW` | 0.0 (off) | actuator output slew-rate limit |
+| `nav_acc_rad` | `NAV_ACC_RAD` | 10.0 m | default waypoint acceptance radius |
+| `com_spoolup_time` | `COM_SPOOLUP_TIME` | 1.0 s | motor spool-up delay after arming |
 
-完整字段列表及默认值见 `src/config.rs::AutopilotConfig`（字段按 PX4 参数分组注释：`MPC_*` 位置环、`MC_*` 姿态/速率环、`CA_*` 控制分配）。
+The full field list and defaults are documented inline in
+`src/config.rs::AutopilotConfig`, grouped by PX4 parameter family (`MPC_*`
+position loop, `MC_*` attitude/rate loop, `CA_*` control allocation).
 
-## 地形与数据来源
+## Terrain & data sources
 
-- 高程数据：Copernicus GLO-30 DEM（ESA/Copernicus 开放数据，可再分发）。
-- 地表影像：Esri World Imagery（© Esri 及其许可方，仅允许带署名本地使用，**不得作为数据集再分发**）。因此 `assets/terrain/terrain_albedo*.png|jpg`、 `assets/_cache/` 均已加入 `.gitignore`，克隆后需在本地运行 `tools/fetch_scene.py` 生成。
-- 详细许可见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+- Elevation: Copernicus GLO-30 DEM (ESA/Copernicus open data, redistributable).
+- Imagery: Esri World Imagery (c) Esri and its licensors, attribution-only
+  local use, **may not be redistributed as a dataset**. `assets/terrain/terrain_albedo*.png|jpg`
+  and `assets/_cache/` are gitignored; generate them locally after cloning
+  with `tools/fetch_scene.py`.
+- Full details: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option. See
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for third-party
+components and data attribution (JSBSim is LGPL-2.1 and is invoked as a
+separate process over stdin/stdout, not linked into the Rust binary).

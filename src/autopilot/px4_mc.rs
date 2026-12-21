@@ -2644,3 +2644,136 @@ impl MulticopterController {
         ActuatorCommand::from_channels(ch)
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---- pure numeric helpers ----
+
+    #[test]
+    fn invert_matrix_identity() {
+        let identity = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let inv = invert_matrix(identity).expect("identity is invertible");
+        for i in 0..4 {
+            for j in 0..4 {
+                let expected = if i == j { 1.0 } else { 0.0 };
+                assert!((inv[i][j] - expected).abs() < 1e-9, "inv[{i}][{j}] = {}", inv[i][j]);
+            }
+        }
+    }
+
+    #[test]
+    fn invert_matrix_singular_returns_none() {
+        let zero = [[0.0; 4]; 4];
+        assert!(invert_matrix(zero).is_none());
+    }
+
+    #[test]
+    fn constrain_xy_within_limit_is_unchanged() {
+        // v0 + v1 already inside the circle of radius `max`: ControlMath::constrainXY
+        // returns the sum untouched.
+        let v0 = [1.0, 0.0];
+        let v1 = [0.5, 0.0];
+        let out = ControlMath::constrain_xy(v0, v1, 5.0);
+        assert!((out[0] - 1.5).abs() < 1e-9);
+        assert!((out[1] - 0.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn constrain_xy_exceeding_limit_is_clamped_to_the_circle() {
+        let v0 = [4.0, 0.0];
+        let v1 = [4.0, 0.0];
+        let out = ControlMath::constrain_xy(v0, v1, 5.0);
+        let norm = (out[0] * out[0] + out[1] * out[1]).sqrt();
+        assert!((norm - 5.0).abs() < 1e-6, "expected norm 5.0, got {norm}");
+    }
+
+    #[test]
+    fn compute_max_speed_from_distance_degenerates_without_jerk_or_accel() {
+        // PX4's formula divides by jerk/accel; with either at zero this must fall
+        // back to the final speed rather than panicking or returning NaN/inf.
+        assert_eq!(compute_max_speed_from_distance(0.0, 3.0, 10.0, 2.0), 2.0);
+        assert_eq!(compute_max_speed_from_distance(4.0, 0.0, 10.0, 2.0), 2.0);
+    }
+
+    #[test]
+    fn compute_max_speed_from_distance_is_monotonic_in_distance() {
+        let near = compute_max_speed_from_distance(4.0, 3.0, 2.0, 0.0);
+        let far = compute_max_speed_from_distance(4.0, 3.0, 20.0, 0.0);
+        assert!(far > near, "more braking distance should allow a higher max speed");
+    }
+
+    #[test]
+    fn quat_from_two_vectors_identical_axes_is_identity() {
+        let q = quat_from_two_vectors([0.0, 0.0, -1.0], [0.0, 0.0, -1.0]);
+        // No rotation needed: w ~= 1, vector part ~= 0 (up to normalization sign).
+        assert!((q[0].abs() - 1.0).abs() < 1e-6, "q = {q:?}");
+        assert!(q[1].abs() < 1e-6 && q[2].abs() < 1e-6 && q[3].abs() < 1e-6, "q = {q:?}");
+    }
+
+    #[test]
+    fn alpha_filter_first_sample_passes_through() {
+        let mut f = AlphaFilter::default();
+        f.set_cutoff(10.0);
+        let out = f.update(5.0, 0.004);
+        // Not yet initialized: the first call seeds the state with the sample
+        // itself rather than filtering towards it from zero.
+        assert_eq!(out, 5.0);
+    }
+
+    #[test]
+    fn alpha_filter_converges_towards_a_held_input() {
+        let mut f = AlphaFilter::default();
+        f.set_cutoff(50.0);
+        let mut last = f.update(0.0, 0.004);
+        for _ in 0..200 {
+            last = f.update(1.0, 0.004);
+        }
+        assert!((last - 1.0).abs() < 0.05, "expected convergence close to 1.0, got {last}");
+    }
+
+    // ---- quad-X control allocation sanity checks ----
+
+    #[test]
+    fn quad_x_pure_thrust_mixes_evenly_across_all_four_rotors() {
+        // Zero roll/pitch/yaw torque demand, pure +thrust: the symmetric quad-X
+        // layout must split the command equally across all four motors. A
+        // regression in the effectiveness matrix or its pseudo-inverse (e.g. a
+        // sign or indexing error in one rotor's position/KM) would break this
+        // symmetry even if the controller otherwise "looks" like it flies.
+        let mut alloc = ControlAllocation::new();
+        let mut control_sp = [0.0; NUM_AXES];
+        control_sp[AXIS_THRUST_Z] = -0.5; // NED: thrust command is negative-z (up)
+        alloc.allocate(control_sp);
+        let sp = alloc.actuator_sp;
+        for i in 1..4 {
+            assert!(
+                (sp[i] - sp[0]).abs() < 1e-6,
+                "expected all 4 actuators equal for pure thrust, got {sp:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn quad_x_actuator_setpoint_stays_within_limits_after_clipping() {
+        let mut alloc = ControlAllocation::new();
+        let mut control_sp = [0.0; NUM_AXES];
+        // Deliberately over-demand roll together with near-max thrust so the
+        // allocator has to desaturate rather than just scale linearly.
+        control_sp[AXIS_ROLL] = 5.0;
+        control_sp[AXIS_THRUST_Z] = -0.95;
+        alloc.allocate(control_sp);
+        alloc.clip_actuator_setpoint();
+        for (i, &v) in alloc.actuator_sp.iter().enumerate() {
+            assert!(
+                (0.0..=1.0).contains(&v),
+                "actuator {i} out of [0,1] after clipping: {v}"
+            );
+        }
+    }
+}
