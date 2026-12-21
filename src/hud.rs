@@ -11,6 +11,7 @@
 //! systems live here as well.
 
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::mesh::PrimitiveTopology;
@@ -71,6 +72,12 @@ pub struct TrailMarker {
     pub seq: u64,
     pub band: u8,
 }
+
+/// Render layer carrying every trail entity (beads, ground projections,
+/// drop posts). Only the main orbit camera listens on this layer (see
+/// `main.rs`), so the aircraft nose camera — which stays on layer 0 — never
+/// sees the artificial flight-path track or its ground projection.
+pub const TRAIL_RENDER_LAYER: usize = 1;
 
 /// Spacing between trail markers and the retained trail length (metres).
 const TRAIL_SPACING_M: f32 = 0.5;
@@ -771,6 +778,7 @@ pub fn append_trail_point(
         Mesh3d(visuals.diamond.clone()),
         MeshMaterial3d(visuals.marker_mats[0].clone()),
         Transform::from_translation(pos).with_scale(TRAIL_BAND_SCALE[0]),
+        RenderLayers::layer(TRAIL_RENDER_LAYER),
         NotShadowCaster,
         TrailSeq(seq),
         TrailMarker { seq, band: 0 },
@@ -782,6 +790,7 @@ pub fn append_trail_point(
         MeshMaterial3d(visuals.ground_mat.clone()),
         Transform::from_translation(Vec3::new(pos.x, ground_y + 0.07, pos.z))
             .with_scale(Vec3::new(1.25, 0.07, 1.25)),
+        RenderLayers::layer(TRAIL_RENDER_LAYER),
         NotShadowCaster,
         TrailSeq(seq),
     ));
@@ -796,6 +805,7 @@ pub fn append_trail_point(
                 MeshMaterial3d(visuals.post_mat.clone()),
                 Transform::from_translation(Vec3::new(pos.x, ground_y + height * 0.5, pos.z))
                     .with_scale(Vec3::new(0.05, height, 0.05)),
+                RenderLayers::layer(TRAIL_RENDER_LAYER),
                 NotShadowCaster,
                 TrailSeq(seq),
             ));

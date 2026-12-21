@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
@@ -384,6 +385,9 @@ fn setup(
             ..default()
         }
         .build(),
+        // Also light the trail layer so the airborne beads keep their lit
+        // facets in the main view (the nose camera never sees them).
+        RenderLayers::layer(0).with(hud::TRAIL_RENDER_LAYER),
     ));
 
     // Camera. Wide enough to cover the 3 km patch and its western high ground;
@@ -410,6 +414,9 @@ fn setup(
             affects_lightmapped_meshes: false,
         },
         Camera3d::default(),
+        // Layer 0 (world) + trail layer: the trail is an overlay for this
+        // orbit view only and must not appear in the nose-camera inset.
+        RenderLayers::layer(0).with(hud::TRAIL_RENDER_LAYER),
         Tonemapping::Linear,
         // 4x MSAA: cheap, immediate win on the aerial texture's sharp edges
         // and the terrain mesh silhouette against the sky.

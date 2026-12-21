@@ -11,6 +11,7 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::RenderTarget;
 
 use crate::stl::load_stl_mesh;
@@ -101,10 +102,10 @@ pub struct NoseCameraMarker;
 /// entity's world transform every frame with no extra sync system, the same
 /// way the propeller/ring children do.
 ///
-/// The local offset/orientation below is approximate (forward and slightly
-/// up from the model origin, looking down local -Z per Bevy's camera
-/// convention) — nudge it once you can see the inset on screen, the STL's
-/// exact nose position was not re-derived here.
+/// The local offset/orientation below is approximate (a downward-facing
+/// belly mount just below the model centre, looking straight down) —
+/// nudge it once you can see the inset on screen, the STL's exact underside
+/// position was not re-derived here.
 pub fn spawn_nose_camera(commands: &mut Commands, aircraft_root: Entity, target: Handle<Image>) {
     commands.entity(aircraft_root).with_children(|b| {
         b.spawn((
@@ -117,7 +118,25 @@ pub fn spawn_nose_camera(commands: &mut Commands, aircraft_root: Entity, target:
             // Bevy 0.20 moved the render target out of `Camera` into its own
             // component (`RenderTarget::Image`).
             RenderTarget::Image(target.into()),
-            Transform::from_xyz(0.0, 0.05, -0.25).looking_to(Vec3::NEG_Z, Vec3::Y),
+            // Layer 0 only (explicit): the flight-path trail and its ground
+            // projection live on `hud::TRAIL_RENDER_LAYER` for the main
+            // orbit view and must not show up in this camera feed.
+            RenderLayers::layer(0),
+            // The aircraft root carries the model->body rotation
+            // (`sync_aircraft_transform`), so this local space is the STL
+            // model frame (x forward, y left, z up), NOT Bevy camera space.
+            // This is a downward-facing belly camera: just below the model
+            // centre looking along local -z (straight down in model space),
+            // with +x (forward) as image up. The mount is only slightly
+            // below the centre so that, parked on the ground, it stays
+            // above the terrain instead of ending up underneath it.
+            Transform::from_xyz(0.0, 0.0, -0.03).looking_to(Vec3::NEG_Z, Vec3::X),
+            // Near plane well below the parked camera height (~0.1 m above
+            // the pad) so the ground right below is not clipped away.
+            Projection::Perspective(PerspectiveProjection {
+                near: 0.01,
+                ..default()
+            }),
         ));
     });
 }
