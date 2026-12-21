@@ -33,6 +33,10 @@ use terrain::TerrainSpec;
 const CONFIG_PATH: &str = "config/kestrel_sim.json";
 
 fn main() {
+    // NOTE: `log_env_overrides()` is called from `setup_simulation`, not
+    // here: the tracing subscriber is only installed once the Bevy app
+    // starts running its startup systems, so an `info!` at this point in
+    // `main()` would be silently dropped.
     // Bevy resolves `AssetPlugin.file_path` relative to the executable directory
     // on Windows; embed the crate manifest dir at compile time for an absolute root.
     let asset_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
@@ -104,6 +108,30 @@ fn main() {
     app.run();
 }
 
+/// Print which of KestrelSim's documented environment-variable overrides are
+/// currently set, so a user debugging "why didn't my texture/config load"
+/// does not have to grep the source to find out what is read where and by
+/// which module. Variables that are unset are not printed, to keep normal
+/// runs quiet.
+fn log_env_overrides() {
+    const VARS: &[&str] = &[
+        "KESTREL_SIM_CONFIG",
+        "KESTREL_ALBEDO",
+        "KESTREL_NORMAL",
+        "KESTREL_FLAT_RED",
+        "KESTREL_TEX_PLANE",
+        "KESTREL_WHITE_PLANE",
+        "GZ_ALBEDO",
+        "FLIGHT_SIM_PYTHON",
+        "FLIGHT_SIM_BRIDGE",
+    ];
+    for &name in VARS {
+        if let Ok(value) = std::env::var(name) {
+            info!("env override: {name}={value}");
+        }
+    }
+}
+
 /// Create the flight simulation from `config/kestrel_sim.json` and store it as a
 /// resource. The JSBSim Python bridge is spawned here.
 fn setup_simulation(
@@ -111,9 +139,20 @@ fn setup_simulation(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    log_env_overrides();
     let config_path = std::env::var_os("KESTREL_SIM_CONFIG")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIG_PATH));
+    // Log the absolute path we are about to load, not just the (possibly
+    // relative, possibly env-overridden) candidate: this is the single most
+    // common "why didn't my config/texture load" question, and the windowed
+    // and headless binaries resolve a bare relative path differently (see
+    // `kestrel_headless.rs`), so making the winning path visible here saves
+    // a trip into the source to find out which rule applied.
+    let config_path_display = std::fs::canonicalize(&config_path)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| config_path.display().to_string());
+    info!("resolved config path: {config_path_display}");
     let cfg = match SimConfig::from_file(&config_path) {
         Ok(c) => c,
         Err(e) => {

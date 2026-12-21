@@ -12,9 +12,11 @@
 //!     kestrel_headless [--config PATH] [--duration SECS] [--realtime]
 //!
 //! `--config` defaults to `$KESTREL_SIM_CONFIG`, then `config/kestrel_sim.json`
-//! relative to the current working directory (unlike the windowed binary,
-//! which resolves it relative to the crate manifest dir at compile time —
-//! pass `--config` explicitly if invoking this from outside the repo).
+//! relative to the current working directory; if that does not exist it
+//! falls back to the same path relative to the crate manifest dir, matching
+//! the windowed binary's resolution rule (see `resolve_config_path` below).
+//! Either way the resolved path is logged at startup, so running this from
+//! outside the repo without `--config` fails loudly instead of silently.
 //! `--duration` omitted runs until interrupted (Ctrl-C). `--realtime` paces
 //! simulation time to the wall clock; omitted runs as fast as the FDM
 //! backend allows, which is the normal choice for batch/CI use.
@@ -85,13 +87,65 @@ fn parse_args() -> Args {
     }
 }
 
-fn main() {
-    let args = parse_args();
+/// Resolve the config path, falling back to a path relative to the crate
+/// manifest dir (dev-convenience) if the cwd-relative candidate does not
+/// exist. The windowed binary (`src/main.rs`) resolves a bare relative path
+/// at compile time against the manifest dir; this binary historically
+/// resolved it against the runtime cwd instead, so the two silently disagree
+/// on the same config string. This fallback does not change the cwd-relative
+/// behavior when it already works (CI/batch use from the repo root keeps
+/// working exactly as before) - it only closes the gap for the common case
+/// of running `kestrel_headless` from some other directory, and always logs
+/// which rule actually won so the ambiguity is visible instead of silent.
+fn resolve_config_path(candidate: PathBuf) -> PathBuf {
+    if candidate.is_absolute() || candidate.exists() {
+        eprintln!("kestrel_headless: using config {}", candidate.display());
+        return candidate;
+    }
+    let manifest_relative = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&candidate);
+    if manifest_relative.exists() {
+        eprintln!(
+            "kestrel_headless: config '{}' not found relative to the current directory; \
+             falling back to '{}' (relative to the crate manifest dir, matching the \
+             windowed binary's resolution rule)",
+            candidate.display(),
+            manifest_relative.display()
+        );
+        return manifest_relative;
+    }
+    eprintln!(
+        "kestrel_headless: config '{}' not found relative to the current directory ({}) \
+         or the crate manifest dir ({}); loading will likely fail",
+        candidate.display(),
+        std::env::current_dir()
+            .map(|d| d.display().to_string())
+            .unwrap_or_else(|_| "?".into()),
+        manifest_relative.display()
+    );
+    candidate
+}
 
-    let cfg = match SimConfig::from_file(&args.config) {
+/// Print which of KestrelSim's documented environment-variable overrides are
+/// relevant to this binary and currently set, mirroring the equivalent log
+/// line in the windowed binary (`src/main.rs::log_env_overrides`).
+fn log_env_overrides() {
+    const VARS: &[&str] = &["KESTREL_SIM_CONFIG", "FLIGHT_SIM_PYTHON", "FLIGHT_SIM_BRIDGE"];
+    for &name in VARS {
+        if let Ok(value) = std::env::var(name) {
+            eprintln!("kestrel_headless: env override: {name}={value}");
+        }
+    }
+}
+
+fn main() {
+    log_env_overrides();
+    let args = parse_args();
+    let config_path = resolve_config_path(args.config);
+
+    let cfg = match SimConfig::from_file(&config_path) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("failed to load config {}: {e}", args.config.display());
+            eprintln!("failed to load config {}: {e}", config_path.display());
             std::process::exit(1);
         }
     };

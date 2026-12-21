@@ -423,6 +423,7 @@ pub fn find_python() -> Result<PathBuf, String> {
             }
         }
     }
+    let mut tried: Vec<PathBuf> = Vec::new();
     for root in &roots {
         let venv = root.join(".venv");
         let candidates = if cfg!(windows) {
@@ -434,9 +435,25 @@ pub fn find_python() -> Result<PathBuf, String> {
             if c.is_file() {
                 return Ok(c);
             }
+            tried.push(c);
         }
     }
-    // Last resort: rely on PATH.
+    // Last resort: rely on PATH. This never fails *here* (the actual PATH
+    // lookup happens when the command spawns), so without this log a
+    // missing JSBSim install only ever surfaces later as the opaque
+    // "JSBSim bridge exited before handshake" error in `new()` above, with
+    // no indication of which interpreter was used or that a project .venv
+    // was expected in the first place.
     let fallback = if cfg!(windows) { "python" } else { "python3" };
+    tracing::warn!(
+        "no project .venv python found (tried: {}); falling back to '{fallback}' on PATH - \
+         if the JSBSim bridge fails to start, run `python tools/setup_env.py --setup venv` \
+         or set FLIGHT_SIM_PYTHON to an interpreter with `jsbsim` installed",
+        tried
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     Ok(PathBuf::from(fallback))
 }

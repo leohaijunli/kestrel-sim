@@ -149,7 +149,7 @@ CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输
 | `hil_tcp` | 可选，HIL MAVLink TCP 服务端（`{ "bind": "0.0.0.0:4560" }`）；仅 `input_mode = hil` 时有效 |
 | `initial` | 初始位置（NED）、姿态、空速或速度 |
 | `autopilot` | 内置自驾仪参数覆盖（direct 模式） |
-| `script_path` | 可选，direct 模式下每个仿真步执行的 Rhai 脚本（`.rhai`），`on_tick(sim_time, pos_n, pos_e, pos_d, airspeed_mps, armed)` 返回 `#{ speed_mps, throttle_pct }` 覆盖巡航速度/油门；脚本缺失或加载失败仅告警，不影响飞行 |
+| `script_path` | 可选，direct 模式下每个仿真步执行的 Rhai 脚本（`.rhai`），`on_tick(sim_time, pos_n, pos_e, pos_d, airspeed_mps, armed)` 返回 `#{ speed_mps, throttle_pct }` 覆盖巡航速度/油门；脚本缺失或加载失败仅告警，不影响飞行。可直接从 `assets/scripts/examples/speed_override.rhai` 复制改写 |
 | `sensors` | 高保真传感器误差模型（IMU / 气压计 / 磁罗盘 / GPS） |
 | `fdm` | `{ "type": "jsbsim", "model": "F450", "control": "quad_x" }` 等 JSBSim 模型配置 |
 
@@ -232,6 +232,64 @@ python tools/setup_env.py --all
 ```
 
 `--all` 按依赖顺序执行全部动作。检查项包括：Python 解释器、`.venv`、JSBSim 库、Rust 工具链、可执行文件、地形资源、飞机模型、配置校验、日志与报告。
+
+## 开发者工具
+
+### 统一开发入口 `tools/kestrel.py`
+
+`tools/` 下现有的脚本各自有一套参数风格，记起来麻烦。`tools/kestrel.py` 是一个纯粹的转发层——不重新实现任何逻辑，只是把常用操作收敛成几条统一命令：
+
+```powershell
+python tools/kestrel.py setup            # 等价于 setup_env.py --setup venv terrain build
+python tools/kestrel.py terrain          # 等价于 fetch_scene.py
+python tools/kestrel.py build            # cargo build --release
+python tools/kestrel.py run              # cargo run --release --bin kestrel-sim
+python tools/kestrel.py headless --duration 60
+python tools/kestrel.py smoke            # tools/smoke_test.py
+python tools/kestrel.py monitor logs/kestrel_sim.csv
+python tools/kestrel.py config-gui
+```
+
+每个子命令后面的参数会原样转发给底层脚本/`cargo`，所以已有的脚本参数文档仍然适用；这只是减少了"记住每个脚本自己的调用方式"这件事。
+
+### 无头冒烟测试 `tools/smoke_test.py`
+
+用于在合入前快速发现控制律退化（例如本次修复的速率环振荡）：跑一段无头仿真，断言飞行器确实解锁、离地，并检查末尾一段时间内 `p_rps`/`q_rps`/`r_rps` 的标准差没有超过阈值——如果控制律又出现极限环振荡，这里会先于人工测试发现。
+
+```powershell
+cargo build --release --bin kestrel_headless
+python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
+# 或：python tools/kestrel.py smoke --config config/kestrel_sim.json --duration 90
+```
+
+默认配置（`demo_mission = "sweep"`）无需任何外部程序即可跑完整条起飞/绕圈/扫掠/RTL 航线，适合直接接入 CI。
+
+### PX4 参数对照表
+
+Direct 模式下的多旋翼控制栈（`src/autopilot/px4_mc.rs`）逐一对照移植自 PX4 v1.18.0 的位置/姿态/速率控制与控制分配，字段命名和默认值都直接沿用 PX4，方便有 PX4 调参经验的工程师套用。`config/kestrel_sim.json` 里 `vehicles[].autopilot` 的常用字段对照：
+
+| KestrelSim 字段 | PX4 参数名 | 默认值 | 含义 |
+| --- | --- | --- | --- |
+| `mpc_xy_p` | `MPC_XY_P` | 0.95 | 水平位置环比例增益 |
+| `mpc_z_p` | `MPC_Z_P` | 1.0 | 垂直位置环比例增益 |
+| `mpc_xy_vel_p_acc` | `MPC_XY_VEL_P_ACC` | 1.8 | 水平速度环比例增益（输出为加速度） |
+| `mpc_z_vel_p_acc` | `MPC_Z_VEL_P_ACC` | 4.0 | 垂直速度环比例增益 |
+| `mpc_xy_vel_max` | `MPC_XY_VEL_MAX` | 12.0 m/s | 水平速度上限 |
+| `mpc_z_vel_max_up` / `mpc_z_vel_max_dn` | `MPC_Z_VEL_MAX_UP` / `_DN` | 3.0 / 1.5 m/s | 爬升/下降速度上限 |
+| `mpc_tiltmax_air_deg` | `MPC_TILTMAX_AIR` | 45° | 空中最大倾角 |
+| `mpc_thr_min` / `mpc_thr_max` | `MPC_THR_MIN` / `_MAX` | 0.12 / 1.0 | 油门限幅 |
+| `mpc_thr_hover` | `MPC_THR_HOVER` | 0.413（F450 实测值，PX4 默认 0.5） | 悬停油门前馈 |
+| `mpc_xy_cruise` | `MPC_XY_CRUISE` | 5.0 m/s | 任务巡航速度 |
+| `mpc_jerk_auto` | `MPC_JERK_AUTO` | 4.0 m/s³ | 任务航段急动度限制 |
+| `mc_roll_p` / `mc_pitch_p` / `mc_yaw_p` | `MC_ROLL_P` / `MC_PITCH_P` / `MC_YAW_P` | 4.0 / 4.0 / 2.8 | 姿态环比例增益 |
+| `mc_yaw_weight` | `MC_YAW_WEIGHT` | 0.4 | 偏航优先级权重 |
+| `mc_rollrate_p/i/d/k` 等 | `MC_ROLLRATE_P/I/D/K` 等 | 见 `config.rs::AutopilotConfig` | 速率环 PID（俯仰/偏航同名替换轴） |
+| `mc_airmode` | `MC_AIRMODE` | 0（关闭） | 控制分配去饱和策略 |
+| `mc_slew_rate_s` | `CA_R*_SLEW` | 0.0（关闭） | 执行器输出变化率限制 |
+| `nav_acc_rad` | `NAV_ACC_RAD` | 10.0 m | 航点接受半径默认值 |
+| `com_spoolup_time` | `COM_SPOOLUP_TIME` | 1.0 s | 解锁后电机起转缓冲时间 |
+
+完整字段列表及默认值见 `src/config.rs::AutopilotConfig`（字段按 PX4 参数分组注释：`MPC_*` 位置环、`MC_*` 姿态/速率环、`CA_*` 控制分配）。
 
 ## 地形与数据来源
 

@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Single entry point for KestrelSim's day-to-day developer tasks.
+
+Wraps the existing tools/*.py scripts and cargo invocations behind one
+command so a new contributor only has to remember
+`python tools/kestrel.py <subcommand>` instead of each script's own flags.
+Every subcommand just shells out to the existing tool/cargo command
+unchanged - this is a discoverability layer, not a reimplementation, so all
+existing per-script documentation (README.md, --help on each script) still
+applies.
+
+Usage:
+    python tools/kestrel.py setup                 # setup_env.py --setup venv terrain build
+    python tools/kestrel.py terrain                # fetch_scene.py
+    python tools/kestrel.py build [extra cargo args]
+    python tools/kestrel.py run [extra cargo args] # windowed kestrel-sim binary
+    python tools/kestrel.py headless [extra args]  # kestrel_headless
+    python tools/kestrel.py smoke [extra args]      # tools/smoke_test.py
+    python tools/kestrel.py monitor <csv> [extra args]
+    python tools/kestrel.py config-gui [extra args]
+
+Any arguments after the subcommand are forwarded unchanged to the
+underlying tool.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run(cmd: list[str]) -> int:
+    print(f"+ {' '.join(cmd)}", file=sys.stderr)
+    return subprocess.call(cmd, cwd=ROOT)
+
+
+def cmd_setup(argv: list[str]) -> int:
+    return run([sys.executable, "tools/setup_env.py", "--setup", "venv", "terrain", "build", *argv])
+
+
+def cmd_terrain(argv: list[str]) -> int:
+    return run([sys.executable, "tools/fetch_scene.py", "--config", "config/kestrel_sim.json", *argv])
+
+
+def cmd_build(argv: list[str]) -> int:
+    return run(["cargo", "build", "--release", *argv])
+
+
+def cmd_run(argv: list[str]) -> int:
+    return run(["cargo", "run", "--release", "--bin", "kestrel-sim", *argv])
+
+
+def cmd_headless(argv: list[str]) -> int:
+    return run(["cargo", "run", "--release", "--bin", "kestrel_headless", "--", *argv])
+
+
+def cmd_smoke(argv: list[str]) -> int:
+    return run([sys.executable, "tools/smoke_test.py", *argv])
+
+
+def cmd_monitor(argv: list[str]) -> int:
+    return run([sys.executable, "monitor/monitor_gui.py", *argv])
+
+
+def cmd_config_gui(argv: list[str]) -> int:
+    return run([sys.executable, "tools/config_gui.py", *argv])
+
+
+SUBCOMMANDS = {
+    "setup": cmd_setup,
+    "terrain": cmd_terrain,
+    "build": cmd_build,
+    "run": cmd_run,
+    "headless": cmd_headless,
+    "smoke": cmd_smoke,
+    "monitor": cmd_monitor,
+    "config-gui": cmd_config_gui,
+}
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0 if argv else 1
+    name, rest = argv[0], argv[1:]
+    handler = SUBCOMMANDS.get(name)
+    if handler is None:
+        print(
+            f"unknown subcommand '{name}' (choices: {', '.join(sorted(SUBCOMMANDS))})",
+            file=sys.stderr,
+        )
+        return 2
+    return handler(rest)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
