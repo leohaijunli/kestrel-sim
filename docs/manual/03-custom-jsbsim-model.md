@@ -1,5 +1,7 @@
 # 03 · 自定义 JSBSim 模型
 
+*(English version: [en/03-custom-jsbsim-model.md](en/03-custom-jsbsim-model.md))*
+
 每架飞行器由两部分组成：**动力学模型**（JSBSim，在配置里指定）和**可视网格**（STL，从 `assets/aircraft/` 加载）。两者相互独立——网格纯粹是外观，但合理的配置应让两者描述同一架飞行器。
 
 ## 动力学模型（`vehicles[].fdm`）

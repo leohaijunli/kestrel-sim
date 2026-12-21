@@ -1,5 +1,7 @@
 # 01 · 快速入门：环境、构建与首次运行
 
+*(English version: [en/01-getting-started.md](en/01-getting-started.md))*
+
 ## 环境要求
 
 - Rust 工具链（stable）；

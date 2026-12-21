@@ -1,5 +1,7 @@
 # 07 · 无头运行、冒烟测试、统一入口与数据监测
 
+*(English version: [en/07-headless-tools-monitoring.md](en/07-headless-tools-monitoring.md))*
+
 ## 无头运行器 `kestrel_headless`
 
 ```powershell

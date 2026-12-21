@@ -128,7 +128,8 @@ CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输
 ## 使用手册
 
 配置参考、自定义 JSBSim 模型、Web 控制台（GUI）、direct 模式/演示任务/PX4 参数、
-HIL 与 PX4 配对、无头工具与数据监测的完整说明都在 [`docs/manual/`](docs/manual/README.md) 手册中：
+HIL 与 PX4 配对、无头工具与数据监测的完整说明都在手册中：
+**[中文](docs/manual/README.md)** | **[English](docs/manual/en/README.md)**。
 
 - [01 · 快速入门](docs/manual/01-getting-started.md)：环境、构建、首次运行、无头冒烟、常见问题
 - [02 · 配置文件参考](docs/manual/02-configuration.md)：加载规则、全部字段、环境变量、校验规则

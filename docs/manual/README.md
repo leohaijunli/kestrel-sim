@@ -1,5 +1,7 @@
 # KestrelSim 使用手册
 
+*(English version: [en/README.md](en/README.md))*
+
 本手册按主题拆分到多个文件，由本入口文件统一管理。主题速览和项目介绍见仓库根目录的 `README.md`（英文）与 `README.zh.md`（中文）；一切以代码为准，手册与代码不一致时以代码为准并欢迎提 issue 修正。
 
 ## 快速上手（30 秒）

@@ -1,5 +1,7 @@
 # 05 · Direct 模式：内置自驾仪、演示任务与脚本覆盖
 
+*(English version: [en/05-direct-mode.md](en/05-direct-mode.md))*
+
 `input_mode = "direct"` 时，仿真进程内置的自驾仪（`src/autopilot/`）通过 MAVLink 接收地面站指令并输出执行器命令，无需外部飞控固件。多旋翼控制栈是 PX4 v1.18.0 的 Rust 移植（`src/autopilot/px4_mc.rs`）。
 
 ## 支持的飞行模式与指令

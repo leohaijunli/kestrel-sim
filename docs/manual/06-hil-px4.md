@@ -1,5 +1,7 @@
 # 06 · HIL 模式与 PX4 配对
 
+*(English version: [en/06-hil-px4.md](en/06-hil-px4.md))*
+
 `input_mode = "hil"` 时，仿真进程不再用内置自驾仪闭环，而是通过 MAVLink HIL 协议把传感器/状态喂给外部飞控（PX4/ArduPilot 等），并执行飞控返回的执行器指令。
 
 ## 链路与端口

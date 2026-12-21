@@ -14,11 +14,14 @@ own multirotor control stack) so the simulator is useful stand-alone, without
 a real autopilot attached at all - but the primary design target is pairing
 with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 
-> **Status note**: the HIL/PX4 pairing path is implemented and documented
-> below from PX4's published HITL conventions, but has not yet been run
-> end-to-end against a live PX4 instance as part of this change. If you try
-> it, please open an issue with what worked and what didn't - that's the
-> single most valuable thing this project needs right now.
+> **Status note**: the HIL/PX4 pairing path has been verified end-to-end
+> against a live PX4 v1.18 SITL instance (2026-12-21): PX4 connected as a
+> HIL client, armed, took off to 15 m, flew a 20 m-radius offboard circle
+> for 3 laps (~61 s), returned home and landed (`Landing detected` /
+> `Disarmed by landing`). The full record is in
+> [`docs/test-report-2026-12-21.md`](docs/test-report-2026-12-21.md).
+> HITL (physical flight-controller hardware) has not been tested yet;
+> reports of what worked or didn't are still very welcome.
 
 ## Pairing with PX4 (HIL) - quick start
 
@@ -54,7 +57,9 @@ point, not a replacement for them).
 3. **Point PX4 at it.** PX4's SITL build connects to a HIL endpoint over TCP;
    consult PX4's HITL documentation for the exact `simulator start` / launch
    flags for your PX4 version, pointing at `127.0.0.1:4560` (or whatever you
-   set `hil_tcp.bind` to).
+   set `hil_tcp.bind` to). The exact command line used in the verified
+   2026-12-21 flight is in
+   [`docs/manual/en/06-hil-px4.md`](docs/manual/en/06-hil-px4.md).
 
 4. **Verify**: once connected, KestrelSim streams `HIL_SENSOR` (every
    simulation tick - see the telemetry-rate table below), `HIL_GPS` and
@@ -214,15 +219,16 @@ cargo build --release --bin kestrel_headless
 
 Configuration reference, custom JSBSim models, the Web console (GUI),
 direct-mode/Demo/PX4 parameters, HIL pairing, headless tooling and
-monitoring are documented in the manual under [`docs/manual/`](docs/manual/README.md):
+monitoring are documented in the manual:
+**[English](docs/manual/en/README.md)** | **[中文](docs/manual/README.md)**.
 
-- [01 · Getting started](docs/manual/01-getting-started.md) - environment, build, first flight, troubleshooting
-- [02 · Configuration](docs/manual/02-configuration.md) - config loading rules, all fields, environment variables, validation
-- [03 · Custom JSBSim models](docs/manual/03-custom-jsbsim-model.md) - dynamics model paths and the fcs/* interface, visual STL mesh
-- [04 · Web console](docs/manual/04-web-console.md) - GUI launch options, main-page cards, config editor workflow, routes/APIs
-- [05 · Direct mode](docs/manual/05-direct-mode.md) - built-in autopilot modes, sweep demo, PX4 parameter cross-reference, Rhai script overrides
-- [06 · HIL / PX4 pairing](docs/manual/06-hil-px4.md) - HIL link and encodings, PX4 SITL quick pairing, verified flight case
-- [07 · Headless, tools & monitoring](docs/manual/07-headless-tools-monitoring.md) - headless runner, smoke test, unified CLI, data monitor and reports
+- [01 · Getting started](docs/manual/en/01-getting-started.md) - environment, build, first flight, troubleshooting
+- [02 · Configuration](docs/manual/en/02-configuration.md) - config loading rules, all fields, environment variables, validation
+- [03 · Custom JSBSim models](docs/manual/en/03-custom-jsbsim-model.md) - dynamics model paths and the fcs/* interface, visual STL mesh
+- [04 · Web console](docs/manual/en/04-web-console.md) - GUI launch options, main-page cards, config editor workflow, routes/APIs
+- [05 · Direct mode](docs/manual/en/05-direct-mode.md) - built-in autopilot modes, sweep demo, PX4 parameter cross-reference, Rhai script overrides
+- [06 · HIL / PX4 pairing](docs/manual/en/06-hil-px4.md) - HIL link and encodings, PX4 SITL quick pairing, verified flight case
+- [07 · Headless, tools & monitoring](docs/manual/en/07-headless-tools-monitoring.md) - headless runner, smoke test, unified CLI, data monitor and reports
 
 Test records (patch verification results, PX4-stack regression numbers,
 PX4 SITL HIL flight) are kept in

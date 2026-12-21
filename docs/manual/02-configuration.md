@@ -1,5 +1,7 @@
 # 02 · 配置文件参考
 
+*(English version: [en/02-configuration.md](en/02-configuration.md))*
+
 配置文件默认在 `config/kestrel_sim.json`。所有字段都有内置默认值，缺省字段自动补齐（旧字段名会被忽略），但推荐把完整文件作为基线修改。
 
 ## 加载规则（哪个文件被读到，一眼可查）

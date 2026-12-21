@@ -1,5 +1,7 @@
 # 04 · Web 控制台（GUI）使用指南
 
+*(English version: [en/04-web-console.md](en/04-web-console.md))*
+
 GUI 是一个零依赖的 Python HTTP 服务（`tools/config_gui.py`，仅用标准库）加两个内嵌前端模板（`tools/control_template.html`、`tools/config_gui_template.html`）。同一套页面同时负责配置编辑、启停仿真和实时监控。
 
 ## 启动
