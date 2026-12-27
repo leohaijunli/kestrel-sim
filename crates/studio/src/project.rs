@@ -136,6 +136,19 @@ mod tests {
         (d, Project::open(p).unwrap())
     }
     #[test]
+    fn camera_and_weather_survive_archiving() {
+        let (_dir,mut project)=sample();
+        project.edits.insert("/camera/mode".into(),"follow".into());
+        project.edits.insert("/weather/rain_mm_h".into(),"12".into());
+        project.save().unwrap();
+        let archived=Project::open(crate::runs::prepare(&project).unwrap()).unwrap();
+        let (_,cfg)=archived.draft().unwrap();
+        assert_eq!(cfg.camera.mode,"follow");
+        assert_eq!(cfg.weather.rain_mm_h,12.);
+        project.edits.insert("/camera/fov_deg".into(),"0".into());
+        assert!(project.save().is_err());
+    }
+    #[test]
     fn round_trip() {
         let (_d, mut p) = sample();
         p.edits

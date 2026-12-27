@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -27,6 +28,7 @@ def main():
     parser.add_argument("--seconds", type=float, help="simulated duration")
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--speed", type=float, default=4)
+    parser.add_argument("--resume", action="store_true", help="resume an interrupted --frames replay")
     parser.add_argument("--frames", type=Path, help="keep PNG files in this new folder")
     parser.add_argument(
         "--stall-timeout",
@@ -69,7 +71,34 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.output.parent) as work:
         folder = args.frames or Path(work) / "frames"
-        folder.mkdir(parents=True, exist_ok=False)
+        if args.resume and not (args.frames and args.replay):
+            parser.error("--resume requires --frames and --replay")
+        folder.mkdir(parents=True, exist_ok=args.resume)
+        first = 0
+        if args.frames and args.replay:
+            manifest = folder / "capture.json"
+            def digest(path):
+                with path.open("rb") as source:
+                    h = hashlib.sha256()
+                    for block in iter(lambda: source.read(1024 * 1024), b""):
+                        h.update(block)
+                    return h.hexdigest()
+            settings = dict(config=digest(args.config), csv=digest(args.replay),
+                            binary=digest(args.binary), start=args.start, step=step,
+                            count=count, shot=args.shot, distance=args.distance, clean=args.clean,
+                            options={k:v for k,v in os.environ.items() if k in (
+                                "KESTREL_CAMERA_JSON", "KESTREL_DIRECTOR_JSON", "KESTREL_MSAA",
+                                "KESTREL_CLEAN", "KESTREL_RESOLUTION", "KESTREL_SHADOWS",
+                                "KESTREL_SHOT", "KESTREL_CAMERA_DISTANCE", "KESTREL_GRID")})
+            if args.resume:
+                if not manifest.exists() or json.loads(manifest.read_text()) != settings:
+                    parser.error("Capture settings changed. Choose a new frame directory.")
+                while first < count and (folder / f"{first:06}.png").is_file():
+                    first += 1
+                if any((folder / f"{i:06}.png").exists() for i in range(first+1, count)):
+                    parser.error("Frame sequence has gaps")
+            else:
+                manifest.write_text(json.dumps(settings))
         # Never truncate the original flight log when exporting.
         for v in cfg["vehicles"]:
             if v.get("cad_stl"):
@@ -83,6 +112,7 @@ def main():
             KESTREL_SIM_CONFIG=str(config.resolve()),
             KESTREL_START_SEC=str(args.start),
             KESTREL_FRAME_COUNT=str(count),
+            KESTREL_FIRST_FRAME=str(first),
             KESTREL_FRAME_STEP=str(step),
         )
         env.pop("KESTREL_REPLAY_CSV", None)
@@ -95,11 +125,11 @@ def main():
         if args.clean:
             env["KESTREL_CLEAN"] = "1"
         # A missing texture or invalid config must not leave a batch job hanging.
-        process = subprocess.Popen([args.binary.resolve()], env=env)
-        seen = 0
+        process = subprocess.Popen([args.binary.resolve()], env=env) if first < count else None
+        seen = first
         last = time.monotonic()
         try:
-            while process.poll() is None:
+            while process and process.poll() is None:
                 if (folder / f"{seen:06}.png").exists():
                     while seen < count and (folder / f"{seen:06}.png").exists():
                         seen += 1
@@ -109,10 +139,10 @@ def main():
                         f"No progress after {seen} frames. Check scene assets, ports and GPU."
                     )
                 time.sleep(0.5)
-            if process.returncode:
+            if process and process.returncode:
                 raise SystemExit(f"Simulator exited with code {process.returncode}")
         finally:
-            if process.poll() is None:
+            if process and process.poll() is None:
                 process.terminate()
                 try:
                     process.wait(timeout=8)
@@ -131,6 +161,7 @@ def main():
                 str(args.fps),
                 "-i",
                 folder / "%06d.png",
+                "-frames:v", str(count),
                 "-c:v",
                 "libx264",
                 "-crf",

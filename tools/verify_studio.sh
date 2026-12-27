@@ -9,6 +9,10 @@ c=json.loads(Path("config/box60.json").read_text())
 c["camera"]=dict(mode="follow",north_m=100,east_m=-7,height_m=62.5)
 Path("logs/check.json").write_text(json.dumps(c))
 PY
+target/debug/kestrel_headless --config logs/check.json --duration 95
+mkdir -p logs/logs/check/Box60
+cp logs/box60.csv logs/logs/check/Box60/flight.csv
+cp logs/check.json logs/logs/check/Box60/config.json
 for page in 11 9 3 10; do
     KESTREL_STUDIO_PAGE=$page target/debug/kestrel-studio logs/check.json &
     pid=$!
@@ -19,8 +23,9 @@ for page in 11 9 3 10; do
     kill "$pid" || true
     wait "$pid" || true
 done
-target/debug/kestrel_headless --config logs/check.json --duration 95
 head -2 logs/box60.csv
+export KESTREL_MSAA=1
+export KESTREL_SHADOWS=0
 python tools/fetch_scene.py --imagery-only --zoom 16 --albedo-px 2048
 python tools/native_video.py logs/angles.mp4 --binary target/debug/kestrel-sim --config logs/check.json --replay logs/box60.csv --shot auto --start 48 --fps 1 --speed 8 --seconds 41 --frames logs/angles
 cp logs/angles/*.png screenshots/

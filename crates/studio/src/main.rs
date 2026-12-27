@@ -2,6 +2,7 @@ mod diagram;
 mod project;
 mod runs;
 mod cad;
+mod properties;
 fn root()->PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..") }
 fn python()->std::ffi::OsString { std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(||if cfg!(windows){"python".into()}else{"python3".into()}) }
 const LENSES:[&str;10]=["远距跟拍","前侧迎拍","侧向跟拍","高位斜俯","垂直俯视","环绕拍摄","自动切镜","自定义跟拍","固定机位 · 锁定飞机","固定机位 · 固定朝向"];
@@ -38,6 +39,7 @@ const PAGES: [&str; 12] = [
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
 enum Msg {
+    Search(String),Changed(bool),Catalog,Filter(String),Select(String),Number(String),Apply(bool),
     Run(String),Archive(bool),Clean(bool),Start(String),Duration(String),Play(bool),
     Fps(&'static str),Speed(&'static str),Unit(&'static str),Drop(PathBuf),Preset(usize),
     Page(usize),
@@ -58,6 +60,7 @@ enum Msg {
     Compact(bool),
 }
 struct Studio {
+    search:String,changed:bool,props:Vec<properties::Property>,filter:String,selected:Option<String>,number:String,
     run:Option<String>, archive:bool, clean:bool, start:String,duration:String,
     fps:&'static str,speed:&'static str,unit:&'static str,
     model:std::cell::RefCell<Option<(PathBuf,Option<image::Handle>)>>,
@@ -136,6 +139,7 @@ fn main() -> iced::Result {
             (
                 Studio {
                     project,
+                    search:String::new(),changed:false,props:vec![],filter:String::new(),selected:None,number:String::new(),
                     page:std::env::var("KESTREL_STUDIO_PAGE").ok().and_then(|s|s.parse().ok()).filter(|i:&usize|*i<PAGES.len()).unwrap_or(3),
                     run:None,archive:true,clean:false,start:"0".into(),duration:String::new(),fps:"24",speed:"1",unit:"mm",model:Default::default(),
                     tab: 0,
@@ -218,6 +222,7 @@ impl Studio {
                 }
             }
             Msg::Preset(i)=>{
+                self.props.clear();self.selected=None;
                 let values=[[20.,1013.,45.,0.,0.,8.,35.,0.],[16.,1008.,75.,1.,0.2,90.,12.,0.],
                     [11.,1005.,96.,0.,0.1,85.,0.6,0.],[14.,998.,95.,2.,0.4,98.,3.,18.]][i];
                 for (key,v) in ["temperature_c","pressure_hpa","humidity_pct","gust_mps","turbulence_mps","cloud_pct","visibility_km","rain_mm_h"].iter().zip(values){
@@ -231,12 +236,42 @@ impl Studio {
                 self.closing = false
             }
             Msg::Tab(i) => self.tab = i,
-            Msg::Vehicle(i) => self.vehicle = i - 1,
+            Msg::Vehicle(i)=>{self.vehicle=i-1;self.props.clear();self.selected=None;}
+            Msg::Search(q)=>self.search=q,
+            Msg::Changed(v)=>self.changed=v,
+            Msg::Catalog=>{
+                self.selected=None;
+                self.props.clear();
+                match properties::load(&self.project,self.vehicle){
+                    Ok(rows)=>{self.props=rows;self.status.clear();}
+                    Err(e)=>self.status=e,
+                }
+            }
+            Msg::Filter(q)=>{self.filter=q;self.selected=None;}
+            Msg::Select(k)=>{
+                let path=format!("/vehicles/{}/fdm/init_properties",self.vehicle);
+                self.number=serde_json::from_str::<serde_json::Value>(&self.project.value(&path)).ok()
+                    .and_then(|v|v[&k].as_f64()).map(|v|v.to_string()).unwrap_or_default();
+                self.selected=Some(k);
+            }
+            Msg::Number(n)=>self.number=n,
+            Msg::Apply(set)=>{
+                if let Some(key)=&self.selected {
+                    if self.props.iter().any(|p|p.name==*key && p.access.contains('W')){
+                        self.status=properties::apply(&mut self.project,self.vehicle,key,set.then_some(self.number.as_str())).err().unwrap_or_default();
+                        if !set {self.number.clear();}
+                    }
+                }
+            }
             Msg::Edit(k, v) => {
+                if k.contains("/fdm/")||k.starts_with("/weather/")||k.starts_with("/home/"){
+                    self.props.clear();self.selected=None;
+                }
                 self.project.edits.insert(k, v);
                 self.status.clear();
             }
             Msg::Undo => {
+                self.props.clear();self.selected=None;
                 self.project.edits.clear();
                 self.closing = false;
                 self.status.clear()
@@ -607,7 +642,25 @@ impl Studio {
                         ("HIL 编码", "hil_encoding"),
                         ("通道索引  JSON", "hil_channels"),
                     ],
-                    2 => &[("属性表  JSON", "fdm/init_properties")],
+                    2 => {
+                        body=body.push(button("读取模型属性").on_press(Msg::Catalog));
+                        if !self.props.is_empty(){
+                            let query=self.filter.to_lowercase();
+                            let names:Vec<_>=self.props.iter().filter(|p|p.name.to_lowercase().contains(&query)).map(|p|p.name.clone()).collect();
+                            body=body.push(text(format!("匹配 {} / {} 项",names.len(),self.props.len())).color(BLUE))
+                                .push(text_input("搜索属性路径",&self.filter).on_input(Msg::Filter).padding(8))
+                                .push(pick_list(names,self.selected.clone(),Msg::Select).placeholder("选择属性").width(Fill));
+                            if let Some(prop)=self.props.iter().find(|p|Some(&p.name)==self.selected.as_ref()){
+                                body=body.push(text(format!("权限  {}     模型基准值  {}",prop.access,prop.value.map(|v|v.to_string()).unwrap_or_else(||"—".into()))));
+                                if prop.access.contains('W'){
+                                    body=body.push(row![text_input("初始化数值",&self.number).on_input(Msg::Number).padding(7),
+                                        button("写入草稿").on_press(Msg::Apply(true)),button("移除覆盖").on_press(Msg::Apply(false))]
+                                        .align_y(iced::Center).spacing(10));
+                                }
+                            }
+                        }
+                        &[("属性表  JSON", "fdm/init_properties")]
+                    },
                     _ => {
                         body = body.push(text(
                             "检查配置格式与参数范围。模型文件由 JSBSim 启动时加载。",
@@ -655,8 +708,15 @@ impl Studio {
                     );
                 }
                 let base = format!("{prefix}autopilot");
+                let defaults=serde_json::to_value(kestrel_config::config::AutopilotConfig::default()).unwrap();
+                body=body.push(row![text_input("搜索飞控参数",&self.search).on_input(Msg::Search).padding(8),
+                    checkbox("只看非默认值",self.changed).on_toggle(Msg::Changed)].spacing(12).align_y(iced::Center));
                 let mut last = "";
                 for key in p.data.pointer(&base).unwrap().as_object().unwrap().keys() {
+                    let path=format!("{base}/{key}");
+                    let value=defaults[key].to_string();
+                    let changed=p.value(&path)!=value && (defaults[key].as_f64().is_none() || p.value(&path).parse::<f64>().ok()!=defaults[key].as_f64());
+                    if !key.contains(&self.search.to_lowercase()) || (self.changed&&!changed){continue;}
                     let group = key.split('_').next().unwrap();
                     if (!fixed && group == "fw") || (fixed && matches!(group, "mc" | "mpc")) {
                         continue;
@@ -672,7 +732,9 @@ impl Studio {
                         body = body.push(text(title).color(BLUE));
                         last = group;
                     }
-                    body = body.push(self.field(&key.to_uppercase(), &format!("{base}/{key}")));
+                    body=body.push(row![self.field(&key.to_uppercase(),&path),
+                        button(text(format!("默认 {value}")).size(12)).on_press_maybe(changed.then_some(Msg::Edit(path,value)))]
+                        .spacing(8).align_y(iced::Center));
                 }
                 &[]
             }

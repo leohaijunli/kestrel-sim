@@ -45,3 +45,14 @@ pub fn import(source:&Path,project:&Path,unit:&str)->Result<String,String>{
     fs::File::create_new(dest).and_then(|mut f|f.write_all(&out)).map_err(|e|e.to_string())?;
     Ok(name)
 }
+
+#[test]
+fn ascii_mm_to_binary_metres(){
+    let tmp=tempfile::tempdir().unwrap();
+    let original=tmp.path().join("part.stl");
+    fs::write(&original,"solid test\nvertex 0 0 0\nvertex 1000 0 0\nvertex 0 1000 0\nendsolid").unwrap();
+    let model=import(&original,&tmp.path().join("scene.json"),"mm").unwrap();
+    let data=fs::read(tmp.path().join(model)).unwrap();
+    assert_eq!(data.len(),134);
+    assert_eq!(f32::from_le_bytes(data[108..112].try_into().unwrap()),1.);
+}

@@ -81,7 +81,7 @@ def _setup_protocol_stream():
     return proto_out
 
 
-proto_out = _setup_protocol_stream()
+proto_out = _setup_protocol_stream() if __name__ == "__main__" else None
 
 
 def send_json(obj):

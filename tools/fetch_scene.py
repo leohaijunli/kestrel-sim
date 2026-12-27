@@ -213,6 +213,7 @@ def main() -> None:
     zoom = int(args.zoom)
     out: Path = args.out
     cache: Path = out.parent / "_cache"
+    cache.mkdir(parents=True, exist_ok=True)
 
     out.mkdir(parents=True, exist_ok=True)
     print(f"site {lat:.6f}, {lon:.6f}  patch {patch_m:.0f} m  "

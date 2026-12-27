@@ -39,17 +39,19 @@ impl Capture {
                 && start as f64 + stride * (count as f64) < u32::MAX as f64
         );
         std::fs::create_dir_all(&directory).expect("create frames folder");
+        let index=std::env::var("KESTREL_FIRST_FRAME").ok().map(|s|s.parse::<u32>().expect("first frame")).unwrap_or(0);
+        assert!(index<count);
         commands.insert_resource(Self {
             directory,
             start,
             stride,
             dt,
             count,
-            index: 0,
+            index,
             warmup: 10,
             busy: false,
         });
-        Some(start)
+        Some(tick(start,stride,index))
     }
 }
 pub fn request(
@@ -88,7 +90,9 @@ fn saved(
         .try_into_dynamic()
         .expect("screen image")
         .into_rgb8();
-    rgb.save(path).expect("write native frame");
+    let part=path.with_extension("part.png");
+    rgb.save(&part).expect("write native frame");
+    std::fs::rename(part,path).expect("publish complete frame");
     let previous = tick(job.start, job.stride, job.index);
     job.index += 1;
     eprintln!(

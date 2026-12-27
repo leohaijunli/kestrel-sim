@@ -99,3 +99,35 @@ pub fn advance(replay:Option<ResMut<Replay>>,sim:Option<Res<SimResource>>,
         *s=interpolate(track,r.cursor);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(t:f64,yaw:f64)->VehicleSnapshot {
+        VehicleSnapshot{t_sec:t,pos_ned:[t,0.,-60.],vel_ned:[1.,0.,0.],
+            quat:quat_from_euler(0.,0.,yaw.to_radians()),throttle:0.5,
+            motors:[0.5;4],has_autopilot:true,armed:t<2.,on_ground:false,mode:"AUTO"}
+    }
+    #[test]
+    fn crosses_heading_wrap_without_reversing(){
+        let track=[sample(1.,179.),sample(2.,-179.)];
+        let mid=interpolate(&track,1.5);
+        assert!((mid.pos_ned[0]-1.5).abs()<1e-8);
+        assert!(kestrel_sim::math::quat_to_euler(mid.quat).2.abs()>3.13);
+        assert!(mid.armed && !interpolate(&track,2.).armed);
+        assert_eq!(interpolate(&track,0.).pos_ned,track[0].pos_ned);
+    }
+    #[test]
+    fn shots_repeat_and_fixed_camera_stays_put(){
+        let cfg=kestrel_sim::config::CameraConfig::default();
+        for (i,mode) in kestrel_sim::config::SHOTS[..6].iter().enumerate(){
+            let s=sample(i as f64*8.,42.);
+            let pose=|name|crate::shots::pose(&cfg,name,&s,Vec3::ZERO,5.);
+            assert_eq!(pose("auto"),pose(mode));
+        }
+        let a=crate::shots::pose(&cfg,"fixed",&sample(0.,0.),Vec3::ZERO,5.);
+        let b=crate::shots::pose(&cfg,"fixed",&sample(1.,0.),Vec3::X,5.);
+        assert_eq!(a.translation,b.translation);
+        assert_ne!(a.rotation,b.rotation);
+    }
+}
