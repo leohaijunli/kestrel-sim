@@ -16,6 +16,7 @@ pub struct Capture {
     index: u32,
     warmup: u32,
     busy: bool,
+    blank_retries:u8,
 }
 fn tick(start: u32, stride: f64, index: u32) -> u32 {
     start + (stride * f64::from(index)).round() as u32
@@ -50,6 +51,7 @@ impl Capture {
             index,
             warmup: 10,
             busy: false,
+            blank_retries:0,
         });
         Some(tick(start,stride,index))
     }
@@ -90,6 +92,19 @@ fn saved(
         .try_into_dynamic()
         .expect("screen image")
         .into_rgb8();
+    // Pipeline compilation and the first texture upload may still be pending
+    // after the terrain entity exists. Retry at the same tick, never skip it.
+    let mut samples=rgb.pixels().step_by(97);
+    if let Some(first)=samples.next(){
+        if samples.all(|pixel|pixel==first) {
+            assert!(job.blank_retries<12,"renderer returned repeated blank images");
+            job.blank_retries+=1;
+            job.warmup=3;
+            job.busy=false;
+            return;
+        }
+    }
+    job.blank_retries=0;
     let part=path.with_extension("part.png");
     rgb.save(&part).expect("write native frame");
     std::fs::rename(part,path).expect("publish complete frame");

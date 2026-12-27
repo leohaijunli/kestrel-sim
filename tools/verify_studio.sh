@@ -31,3 +31,12 @@ python tools/native_video.py logs/angles.mp4 --binary target/debug/kestrel-sim -
 cp logs/angles/*.png screenshots/
 python tools/native_video.py logs/tracking.mp4 --binary target/debug/kestrel-sim --config logs/check.json --replay logs/box60.csv --shot fixed --start 87 --fps 1 --speed 1 --seconds 1 --frames logs/tracking
 cp logs/tracking/000000.png screenshots/Tracking.png
+
+python - <<'PY'
+from PIL import Image, ImageStat
+from pathlib import Path
+for path in Path("screenshots").glob("*.png"):
+    with Image.open(path) as im:
+        if max(ImageStat.Stat(im.convert("RGB")).stddev)<3:
+            raise SystemExit(f"Empty render: {path}")
+PY
