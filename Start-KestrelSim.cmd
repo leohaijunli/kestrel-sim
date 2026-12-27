@@ -50,11 +50,6 @@ if not exist "%BIN%\kestrel-sim.exe" goto :failed
 if not exist logs mkdir logs
 echo [5/5] Opening KestrelSim...
 echo Config: "%CONFIG%"
-if "%AUTO%"=="0" goto :studio
-findstr /L /C:"KESTREL_STUDIO_AUTOSTART" "crates\studio\src\main.rs" >nul && goto :studio
-echo Older Studio detected. Separate 3D window: use Esc to close before restarting.
-start "KestrelSim 3D" "%BIN%\kestrel-sim.exe" || goto :failed
-:studio
 "%BIN%\kestrel-studio.exe" "%CONFIG%" || goto :failed
 popd
 exit /b 0

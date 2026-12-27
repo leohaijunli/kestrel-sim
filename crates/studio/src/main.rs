@@ -131,7 +131,13 @@ fn main() -> iced::Result {
                     closing: false,
                     compact: false,
                 },
-                Task::none(),
+                if std::env::var_os("KESTREL_STUDIO_AUTOSTART").as_deref()
+                    == Some(std::ffi::OsStr::new("1"))
+                {
+                    Task::done(Msg::Launch)
+                } else {
+                    Task::none()
+                },
             )
         })
 }
