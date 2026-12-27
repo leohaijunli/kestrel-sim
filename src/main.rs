@@ -20,6 +20,7 @@ use kestrel_sim::main_types::{SimResource, VehicleSnapshot};
 use kestrel_sim::sim::Simulation;
 
 mod aircraft;
+mod export;
 mod field;
 mod hud;
 mod scenery;
@@ -103,7 +104,7 @@ fn main() {
             (
                 orbit_camera.after(sync_aircraft_from_sim),
                 window_shortcuts,
-                sim_time_control_keys,
+                sim_time_control_keys.run_if(not(resource_exists::<export::Capture>)),
             ),
         )
         .add_systems(
@@ -119,8 +120,15 @@ fn main() {
     // one-shot camera/terrain log line. These exist to verify the rendered
     // scene during development and have no place in a release build.
     #[cfg(debug_assertions)]
-    app.add_systems(Update, (auto_screenshot, log_camera_once));
+    app.add_systems(
+        Update,
+        (
+            auto_screenshot.run_if(not(resource_exists::<export::Capture>)),
+            log_camera_once,
+        ),
+    );
 
+    app.add_systems(Last, export::request);
     app.run();
 }
 
@@ -246,9 +254,21 @@ fn setup_simulation(
             // ticks are dropped (no catch-up spiral).
             let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<SimCommand>();
             // Optional reproducible simulation tick for screenshot comparisons.
-            let stop_tick = std::env::var("KESTREL_STOP_TICK")
-                .ok()
-                .and_then(|s| s.parse::<u32>().ok());
+            let offline = std::env::var_os("KESTREL_FRAMES").is_some();
+            if offline {
+                assert!(
+                    sim.config()
+                        .vehicles
+                        .iter()
+                        .all(|v| v.input_mode == kestrel_sim::config::InputMode::Direct),
+                    "Native capture needs Direct mode"
+                );
+            }
+            let stop_tick = export::Capture::setup(dt, &mut commands).or_else(|| {
+                std::env::var("KESTREL_STOP_TICK")
+                    .ok()
+                    .and_then(|s| s.parse::<u32>().ok())
+            });
             std::thread::spawn(move || {
                 let tick = Duration::from_secs_f64(dt);
                 let mut next = Instant::now();
@@ -303,6 +323,9 @@ fn setup_simulation(
                             snap.armed = sim.autopilot(i).map(|a| a.armed).unwrap_or(false);
                             snap.mode = sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL");
                         }
+                    }
+                    if offline {
+                        continue;
                     }
                     next += tick;
                     let now = Instant::now();
@@ -875,13 +898,23 @@ fn orbit_camera(
 /// spin the corresponding propeller blade (stopped when the command is zero).
 fn animate_props_from_sim(
     time: Res<Time>,
+    capture: Option<Res<export::Capture>>,
+    mut last: Local<f64>,
     res: Option<Res<SimResource>>,
     q: Query<(&mut aircraft::PropBlade, &mut Transform)>,
 ) {
+    let dt = if capture.is_some() {
+        let t = res.as_ref().unwrap().snapshots.lock().unwrap()[0].t_sec;
+        let delta = t - *last;
+        *last = t;
+        delta as f32
+    } else {
+        time.delta_secs()
+    };
     let motors = res
         .and_then(|r| r.snapshots.lock().unwrap().first().map(|s| s.motors))
         .unwrap_or([0.0; 4]);
-    aircraft::animate_props_with(time, motors, q);
+    aircraft::animate_props_with(dt, motors, q);
 }
 
 /// One-shot diagnostic: report the camera pose and the terrain entity so a

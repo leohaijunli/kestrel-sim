@@ -214,11 +214,10 @@ pub struct PropBlade {
 /// simulation snapshot (index matches [`PropBlade::motor`]). A motor command of
 /// zero means stopped: the blade keeps its current angle instead of idling.
 pub fn animate_props_with(
-    time: Res<Time>,
+    dt: f32,
     motors: [f32; 4],
     mut q: Query<(&mut PropBlade, &mut Transform)>,
 ) {
-    let dt = time.delta_secs();
     for (mut blade, mut tf) in &mut q {
         let cmd = motors
             .get(blade.motor)

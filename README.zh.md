@@ -204,3 +204,15 @@ python tools/box_replay.py Box60.mp4
 ```
 
 回放工具专用于 box60 和默认地图，输出 1280 × 720、24 fps、四倍速无声 MP4。轨迹、高度、地速和姿态来自 logs/box60.csv，着陆解除武装后约 4 秒结束。离线 OpenGL 渲染器使用同一 STL、地形、影像和部分植被，采用独立跟拍镜头、旋翼效果、光照和轨迹面板。未复用 Bevy 的完整材质、农舍、植被及姿态球。对外使用视频前请核实影像授权和所需署名。
+
+### Bevy 原生逐帧导出
+
+需要图形会话、加载完整地图的资源、FFmpeg 和 Python 3。先在项目根目录编译，再运行脚本。默认生成 60 米全程的 4 倍速视频，24 fps、1212 帧，保留 Bevy 的镜头、材质、植被、阴影和仪表。按本机显卡速度决定导出时间。软件光栅化可能需要数小时。
+
+```sh
+cargo build --locked --release -p kestrel-sim --bin kestrel-sim
+python tools/native_video.py native.mp4
+python tools/native_video.py turn.mp4 --start 87 --seconds 5.333333 --fps 12 --speed 2 --frames turn-frames
+```
+
+Windows 使用 --binary target/release/kestrel-sim.exe。--start 和 --seconds 单位均为仿真秒。默认使用 config/box60.json。不要同时运行占用相同 UDP 端口的实例。导出只支持 Direct 模式，会重新仿真并在指定仿真步读取主窗口。请不要改变窗口尺寸或操作镜头，避免成片中途切换视角。每帧按起点和帧编号计算目标步数，取最接近的整数步。未指定 --frames 时 PNG 写入临时目录，编码结束后删除。注意为长视频保留足够的临时磁盘空间。请勿覆盖已有文件。原生视频发布前需按影像许可添加相应署名。
