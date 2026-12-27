@@ -45,3 +45,19 @@ Linux / Xvfb. Preview JPEGs from native 1280 px PNG captures. Box60 terrain imag
 ## 固定跟踪 · 87 s
 
 ![固定跟踪 · 87 s](Tracking.jpg)
+
+## 四路同步预览 · 48 s
+
+![四路同步预览 · 48 s](Director.jpg)
+
+## 导演工作台
+
+![导演工作台](Studio-12.jpg)
+
+## 净画面 · 切镜前
+
+![净画面 · 切镜前](Cut0.jpg)
+
+## 净画面 · 切镜后
+
+![净画面 · 切镜后](Cut1.jpg)
