@@ -28,13 +28,7 @@ const LANES: usize = 5;
 const SWEEP_SPEED: f64 = 5.0;
 const WP_ACCEPT_M: f64 = 3.0;
 
-fn add(
-    items: &mut Vec<MissionItem>,
-    command: MavCmd,
-    target: Vec3,
-    param1: f32,
-    param2: f32,
-) {
+fn add(items: &mut Vec<MissionItem>, command: MavCmd, target: Vec3, param1: f32, param2: f32) {
     items.push(MissionItem {
         command,
         frame: MavFrame::MAV_FRAME_LOCAL_NED,
@@ -125,18 +119,55 @@ pub(super) fn sweep_mission() -> Vec<MissionItem> {
     items
 }
 
+/// Saanich visual demonstration. Stay on the field side of the tree line.
+fn orchard_mission() -> Vec<MissionItem> {
+    let mut items = Vec::new();
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_DO_CHANGE_SPEED,
+        [0.; 3],
+        5.,
+        -1.,
+    );
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_NAV_TAKEOFF,
+        [0., 0., -12.],
+        0.,
+        0.,
+    );
+    for (n, e) in [(171., 17.), (174., -155.), (148., -155.), (148., 17.)] {
+        add(
+            &mut items,
+            MavCmd::MAV_CMD_NAV_WAYPOINT,
+            [n, e, -12.],
+            0.,
+            3.,
+        );
+    }
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH,
+        [0., 0., -12.],
+        0.,
+        0.,
+    );
+    items
+}
+
 impl DirectAutopilot {
     /// Load and immediately start a built-in demo mission.
     ///
-    /// `name` selects the mission (`"sweep"` is the only current option). Arms
+    /// `name` selects the mission. Arms
     /// the vehicle, switches to AUTO at the first mission item and publishes a
     /// `MISSION_CURRENT(0)` so the state stays consistent for ground stations.
     pub fn start_demo_mission(&mut self, name: &str) -> Result<(), String> {
         let items = match name {
             "sweep" => sweep_mission(),
+            "orchard" => orchard_mission(),
             other => {
                 return Err(format!(
-                    "unknown demo mission '{other}' (supported: \"sweep\")"
+                    "unknown demo mission '{other}' (supported: sweep, orchard)"
                 ));
             }
         };

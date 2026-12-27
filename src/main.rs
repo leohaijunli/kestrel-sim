@@ -24,6 +24,7 @@ mod hud;
 mod scenery;
 mod stl;
 mod terrain;
+mod tiles;
 
 use aircraft::AircraftMarker;
 use hud::{TrailEnabled, TrailTracker};
@@ -81,7 +82,7 @@ fn main() {
         .init_resource::<Presentation>()
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
-        .add_systems(Startup, (setup, setup_simulation))
+        .add_systems(Startup, (setup, setup_simulation, tiles::load))
         // Simulation-sync systems: copy the latest sim-thread snapshot into
         // the render world every frame.
         .add_systems(
@@ -720,6 +721,33 @@ fn orbit_camera(
         cam.pitch = 0.36;
         cam.yaw = -0.75;
         cam.distance = 5.;
+    }
+    // Fixed location scouts for the bundled Saanich orchard.
+    for (key, focus, yaw, pitch, distance) in [
+        (KeyCode::Digit4, Vec3::new(17., 10., -198.), 0.42, 0.04, 45.),
+        (
+            KeyCode::Digit5,
+            Vec3::new(-128., 10., -204.),
+            -0.75,
+            0.22,
+            58.,
+        ),
+        (
+            KeyCode::Digit6,
+            Vec3::new(-370., 12., -270.),
+            0.9,
+            0.48,
+            138.,
+        ),
+    ] {
+        if keys.just_pressed(key) {
+            cam.cinematic = false;
+            cam.follow_aircraft = false;
+            cam.focus = focus;
+            cam.yaw = yaw;
+            cam.pitch = pitch;
+            cam.distance = distance;
+        }
     }
     // Mode switching.
     if keys.just_pressed(KeyCode::Digit1) {

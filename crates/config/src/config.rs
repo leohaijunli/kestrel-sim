@@ -292,10 +292,9 @@ pub struct VehicleConfig {
     /// Only meaningful when `input_mode = "direct"`; ignored in HIL mode.
     #[serde(default)]
     pub script_path: Option<String>,
-    /// Optional built-in demo mission for Direct-mode vehicles. Currently the
-    /// only supported value is `"sweep"`: shortly after startup the vehicle
-    /// arms itself and flies takeoff -> loiter circle -> lawnmower sweep ->
-    /// RTL/land without needing an external ground station. Ignored unless
+    /// Optional built-in demo mission for Direct-mode vehicles.
+    /// "sweep" surveys the field, "orchard" follows its northern edge.
+    /// Both arm automatically and return home. Ignored unless
     /// `input_mode = "direct"`.
     #[serde(default)]
     pub demo_mission: Option<String>,

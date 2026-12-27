@@ -55,7 +55,7 @@ fn draw_attitude(
     pitch: f32,
     heading_deg: f32,
 ) {
-    let bezel = 10.0_f32.min(r * 0.12);
+    let bezel = r * 0.18;
     // Dark bezel behind the sphere.
     painter.circle_filled(
         center,
@@ -67,7 +67,7 @@ fn draw_attitude(
     painter.circle_filled(center, r, C_SKY);
 
     // Pitch mapping: positive pitch (nose up) pushes the horizon down.
-    let px_per_deg = r / 50.0;
+    let px_per_deg = r / 32.0;
     let pitch_deg = (pitch.to_degrees() as f32).clamp(-89.0, 89.0);
     let v_h = pitch_deg * px_per_deg; // horizon offset (screen down +)
 
@@ -99,43 +99,28 @@ fn draw_attitude(
         }
     }
 
-    // Pitch ladder: ±10° … ±50°.
-    let tick_font = FontId::monospace((r * 0.095).max(9.0));
-    for k in [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5] {
-        let deg = k as f32 * 10.0;
-        let v = (pitch_deg - deg) * px_per_deg;
-        if v.abs() >= r - 2.0 {
+    // Five-degree intervals and symmetric ten-degree labels.
+    for k in -18i32..=18 {
+        let v = (pitch_deg - (k * 5) as f32) * px_per_deg;
+        if k == 0 || v.abs() > r * 0.74 {
             continue;
         }
-        let chord = (r * r - v * v).max(0.0).sqrt() - 3.0;
-        let half_w = (r * 0.25).min(chord);
-        let gap = r * 0.07;
-        if half_w <= gap + 2.0 {
-            continue;
-        }
-        let stroke = Stroke::new(
-            (r * 0.016).max(1.2),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 225),
-        );
-        for (u1, u2) in [(-half_w, -gap), (gap, half_w)] {
-            painter.line_segment(
-                [
-                    roll_point(center, u1, v, roll),
-                    roll_point(center, u2, v, roll),
-                ],
-                stroke,
-            );
-        }
-        let label_u = (half_w + r * 0.10).min(chord - 6.0);
-        if label_u > half_w + 1.0 && deg.abs() <= 30.0 {
-            let p = roll_point(center, label_u, v, roll);
-            painter.text(
-                p,
-                Align2::LEFT_CENTER,
-                format!("{}", deg.abs() as i32),
-                tick_font.clone(),
-                Color32::from_rgba_unmultiplied(255, 255, 255, 205),
-            );
+        let major = k % 2 == 0;
+        for side in [-1., 1.] {
+            let point = |x: f32, y: f32| roll_point(center, side * r * x, v + y, roll);
+            let edge = if major { 0.28 } else { 0.14 };
+            let line = Stroke::new(if major { 1.6 } else { 1. }, Color32::WHITE);
+            painter.line_segment([point(0.065, 0.), point(edge, 0.)], line);
+            if major {
+                painter.line_segment([point(edge, 0.), point(edge, 4. * k.signum() as f32)], line);
+                painter.text(
+                    point(0.405, 0.),
+                    Align2::CENTER_CENTER,
+                    (k.abs() * 5).to_string(),
+                    FontId::monospace((r * 0.125).max(9.)),
+                    Color32::WHITE,
+                );
+            }
         }
     }
 
@@ -159,11 +144,11 @@ fn draw_attitude(
             ),
         );
     }
-    let roll_deg = (roll.to_degrees() as f32).clamp(-60.0, 60.0);
+    let roll_deg = roll.to_degrees();
     let a = roll_deg.to_radians();
     let (sa, ca) = a.sin_cos();
-    let base_r = r + bezel * 0.92;
-    let tip_r = r + bezel * 0.25;
+    let base_r = r - bezel * 0.86;
+    let tip_r = r - 1.0;
     let half_base = bezel * 0.38;
     let tip = Pos2::new(center.x + sa * tip_r, center.y - ca * tip_r);
     let b1 = Pos2::new(
@@ -378,35 +363,12 @@ fn draw_hud_inner(
     // aircraft (which the camera keeps at screen centre). Its bounding box
     // leaves room between the side panels (top) and the bottom strip.
     let r = 97.0 * s;
-    let bezel = 10.0_f32.min(r * 0.12);
+    let bezel = r * 0.18;
     let center = Pos2::new(
         rect.right() - 24.0 * s - (r + bezel),
         bot_bar.top() - 16.0 * s - (r + bezel),
     );
     draw_attitude(painter, center, r, roll, pitch, hdg);
-
-    // Numeric pitch / roll readout directly above the attitude sphere.
-    let readout_y = center.y - r - bezel - 12.0 * s;
-    panel(
-        painter,
-        Rect::from_center_size(Pos2::new(center.x, readout_y), Vec2::new(222. * s, 21. * s)),
-        5. * s,
-    );
-    let readout_font = FontId::monospace(13.0 * s);
-    painter.text(
-        Pos2::new(center.x - 6.0 * s, readout_y),
-        Align2::RIGHT_CENTER,
-        format!("PITCH {:+.1} deg", pitch.to_degrees()),
-        readout_font.clone(),
-        C_TEXT,
-    );
-    painter.text(
-        Pos2::new(center.x + 6.0 * s, readout_y),
-        Align2::LEFT_CENTER,
-        format!("ROLL {:+.1} deg", roll.to_degrees()),
-        readout_font,
-        C_TEXT,
-    );
 
     // Group the measurements used to assess a climb in a single glance.
     let metrics = Rect::from_min_size(

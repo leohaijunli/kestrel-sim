@@ -68,3 +68,9 @@ reproduce the assets.
 Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 Source: Natural Resources Canada, [HRDEM Vancouver Island Sunshine Coast 2018, 1 m DTM](https://datacube.services.geo.ca/api/collections/hrdem-lidar/items/BC-Vancouver_Island_Sunshine_Coast_2018-1m).
 The 3 km terrain_surface.png is cropped, reprojected and encoded by KestrelSim with Copernicus GLO-30 filling missing elevations.
+
+## Orchard / local 3D Tiles
+
+The positions and estimated heights in assets/tiles/tileset.json derive from the 2018 NRCan HRDEM DSM and DTM linked above. Contains information licensed under the Open Government Licence – Canada. The estimates are not a surveyed tree inventory.
+
+The four GLBs use original procedural branches and portions of the diffuse and opacity maps from Poly Haven [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and [Tree Small 02](https://polyhaven.com/a/tree_small_02) under [CC0](https://polyhaven.com/license). Tree species and crown shape are illustrative.

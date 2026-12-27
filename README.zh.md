@@ -159,4 +159,22 @@ python tools/fetch_scene.py --imagery-only --zoom 18 --albedo-px 7570
 
 显存有限时可改为 4096。影像来自 Esri 及其许可方，发布视频前请核对使用许可与署名要求。切换场地时先按新配置生成地形，原场地激光雷达数据不会套用到不同坐标。其他场地可用 rasterio 和 tools/lidar_surface.py 导入有坐标系、以米为单位的裸地 GeoTIFF，详见 --help。
 
-按 2 近距跟随，3 拉远，C 环绕，H 隐藏或显示仪表，T 切换航迹。地形仅用于画面，起降区保留平整处理，远山为程序生成，影像中的树木、房屋没有独立几何体。
+按 2 近距跟随，3 拉远，C 环绕，H 隐藏或显示仪表，T 切换航迹。地形仅用于画面，起降区保留平整处理，远山为程序生成，默认场地另叠加局部树木模型，房屋仍为影像。
+
+### 林缘低空演示
+
+先运行上面的高清影像命令。在 Studio 选「林缘低空巡航 · 12 m」，或在项目根目录使用以下命令运行独立示例（Linux）。
+
+```sh
+KESTREL_SIM_CONFIG=config/orchard.json cargo run --locked -p kestrel-sim --bin kestrel-sim
+```
+
+该 Direct 模式示例自动解锁，在起点上方 12 米高度向北飞至农田边缘，再转向西侧，最后返航。高度相对起点，不随地形自动调整。仅用于仿真演示。数字键 4、5、6 查看场地固定机位，2 切回跟飞，H 隐藏仪表。姿态球的金色三角读取横滚角，白色俯仰梯间隔 5°，长线标注 10° 倍数，短折线朝向地平线。
+
+默认加载 assets/tiles/tileset.json。支持本地 3D Tiles 1.1 显式 ADD 层级、相对路径 GLB 第一场景和逐级变换。以起点为原点，东、北、上为正，单位米。一次性加载，适合小场景。未实现 ECEF、在线流式加载、隐式分块和 REPLACE 层级。KESTREL_NO_TILES=1 可关闭，切换到其他场地坐标后自动跳过默认植被。
+
+复建植被时，先在独立的地形目录副本中用 tools/lidar_surface.py 将同一场地 DSM 投影成 terrain_surface.png，再用安装了 scipy、numpy、Pillow 的 Python 运行如下命令。保留原目录中的裸地 DTM。脚本使用高度差峰值粗估树木位置、树高，平屋顶过滤可能漏判或误判。树种和冠幅为示意，模型不参与碰撞。
+
+```sh
+python tools/canopy_tiles.py /path/to/dsm/terrain_surface.png --radius 600
+```
