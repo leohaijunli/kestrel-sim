@@ -245,6 +245,7 @@ pub fn spawn_terrain_if_ready(
     normal: &Handle<Image>,
     spawned: &mut bool,
     spec: &TerrainSpec,
+    wet:f32,
 ) -> bool {
     if *spawned {
         return true;
@@ -328,9 +329,9 @@ pub fn spawn_terrain_if_ready(
         // top of the heightfield mesh's own resolution.
         StandardMaterial {
             base_color_texture: Some(albedo.clone()),
-            base_color: Color::srgb(0.90, 0.94, 0.98),
+            base_color: Color::srgb(0.92-0.19*wet,0.96-0.17*wet,0.95-0.13*wet),
             normal_map_texture: (himg.width() < 1000).then(|| normal.clone()),
-            perceptual_roughness: 0.92,
+            perceptual_roughness: 0.92-0.42*wet,
             metallic: 0.0,
             ..default()
         }

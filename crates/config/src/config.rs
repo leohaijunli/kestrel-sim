@@ -914,11 +914,13 @@ impl CameraConfig {
 pub struct Weather {
     pub temperature_c:f32, pub pressure_hpa:f32, pub humidity_pct:f32,
     pub gust_mps:f32, pub turbulence_mps:f32, pub seed:u32,
+    pub sun_azimuth_deg:f32, pub sun_elevation_deg:f32,
     pub cloud_pct:f32, pub visibility_km:f32, pub rain_mm_h:f32,
 }
 impl Default for Weather {
     fn default()->Self {
         Self { temperature_c:15., pressure_hpa:1013.25, humidity_pct:0.,
+            sun_azimuth_deg:235., sun_elevation_deg:32.,
             gust_mps:0., turbulence_mps:0., seed:42, cloud_pct:10.,
             visibility_km:30., rain_mm_h:0. }
     }
@@ -926,6 +928,7 @@ impl Default for Weather {
 impl Weather {
     pub fn validate(&self)->Result<(),String> {
         for (name,v,a,b) in [
+            ("太阳方位",self.sun_azimuth_deg,0.,360.), ("太阳高度",self.sun_elevation_deg,1.,90.),
             ("温度", self.temperature_c,-60.,55.), ("气压",self.pressure_hpa,850.,1100.),
             ("湿度",self.humidity_pct,0.,100.), ("阵风",self.gust_mps,0.,50.),
             ("湍流",self.turbulence_mps,0.,20.), ("云量",self.cloud_pct,0.,100.),

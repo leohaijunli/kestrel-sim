@@ -20,15 +20,24 @@ fn noise(x: f32, y: f32) -> f32 {
     let row = |k| hash(i, k) * (1. - a) + hash(i + 1, k) * a;
     row(j) * (1. - b) + row(j + 1) * b
 }
-fn sky(d: Vec3) -> Vec3 {
+pub fn sun_direction(w:&kestrel_sim::config::Weather)->Vec3 {
+    let (east,north)=w.sun_azimuth_deg.to_radians().sin_cos();
+    let (up,flat)=w.sun_elevation_deg.to_radians().sin_cos();
+    Vec3::new(east*flat,up,-north*flat)
+}
+
+fn sky(d: Vec3, sun:Vec3, coverage:f32) -> Vec3 {
     let h = d.y;
     if h < -0.04 {
         return Vec3::new(0.34, 0.39, 0.31);
     }
-    let warm = (d.dot(Vec3::new(-0.68, 0.32, -0.66)).max(0.)).powi(6);
+    let cosine=d.dot(sun).max(0.);
+    let warm=cosine.powi(12)*(1.-coverage);
     let mut rgb =
         Vec3::new(1.0, 0.96, 0.91).lerp(Vec3::new(0.21, 0.48, 0.77), 1. - (-h.max(0.) * 4.7).exp());
-    rgb += Vec3::new(0.26, 0.17, 0.08) * warm;
+    let dusk=(1.-sun.y*2.4).max(0.);
+    rgb += Vec3::new(0.31,0.17,0.06)*warm*(1.+dusk);
+    rgb=rgb.lerp(Vec3::new(0.61,0.68,0.76),coverage*coverage*0.87);
     if h > 0.045 {
         let p = d.xz() * (1.32 / h);
         let mut cloud = 0.;
@@ -36,10 +45,12 @@ fn sky(d: Vec3) -> Vec3 {
             cloud += weight * noise(p.x * scale, p.y * scale * 1.8);
         }
         rgb = rgb.lerp(
-            Vec3::splat(1.),
-            ((cloud - 0.57) * 1.85).clamp(0., 0.85) * ((h - 0.045) * 9.).min(1.),
+            Vec3::splat((0.91+0.21*cloud-0.37*coverage).clamp(0.45,1.)),
+            ((cloud - (0.79-coverage*0.65)) * 3.2).clamp(0.,0.94)*((h-0.045)*9.).min(1.),
         );
     }
+    let disc=((cosine-0.99995)*32000.).clamp(0.,1.);
+    rgb=rgb.lerp(Vec3::new(1.,0.994,0.87),disc*(1.-coverage).powi(2));
     // Layered distant silhouettes outside the local terrain patch.
     if h < 0.15 {
         for n in 0..4 {
@@ -63,7 +74,7 @@ fn sky(d: Vec3) -> Vec3 {
     }
     rgb
 }
-pub fn daylight(size: u32) -> Image {
+pub fn daylight(size: u32,sun:Vec3,coverage:f32) -> Image {
     let mut pixels = Vec::with_capacity((size * size * 24) as usize);
     for face in 0..6 {
         for y in 0..size {
@@ -78,7 +89,7 @@ pub fn daylight(size: u32) -> Image {
                     4 => [u, -v, 1.],
                     _ => [-u, -v, -1.],
                 };
-                let c = sky(Vec3::from_array(dir).normalize()) * 255.;
+                let c = sky(Vec3::from_array(dir).normalize(),sun,coverage) * 255.;
                 pixels.extend([c.x as u8, c.y as u8, c.z as u8, 255]);
             }
         }
@@ -99,4 +110,15 @@ pub fn daylight(size: u32) -> Image {
         ..default()
     });
     img
+}
+
+#[test]
+fn north_sun_illuminates_from_negative_world_z(){
+    let mut w=kestrel_sim::config::Weather::default();
+    w.sun_azimuth_deg=0.;
+    w.sun_elevation_deg=30.;
+    let d=sun_direction(&w);
+    assert!((d.y-0.5).abs()<1e-5 && d.z< -0.86);
+    w.sun_azimuth_deg=90.;
+    assert!(sun_direction(&w).x>0.86);
 }

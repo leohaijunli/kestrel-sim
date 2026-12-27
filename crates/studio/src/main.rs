@@ -537,7 +537,7 @@ impl Studio {
                         .push(row![
                             text("窗口分辨率").width(175),
                             pick_list(
-                                ["1280x720", "1600x900", "1920x1080", "2560x1440"],
+                                ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"],
                                 Some(self.resolution.as_str()),
                                 |s| Msg::Resolution(s.into())
                             )
@@ -615,7 +615,8 @@ impl Studio {
                 &[("海平面气温  °C","/weather/temperature_c"),("海平面气压  hPa","/weather/pressure_hpa"),
                   ("相对湿度  %","/weather/humidity_pct"),("北向阵风  m/s","/weather/gust_mps"),
                   ("湍流强度  m/s","/weather/turbulence_mps"),("随机种子","/weather/seed"),
-                  ("云量  %","/weather/cloud_pct"),("能见度  km","/weather/visibility_km"),("降雨  mm/h","/weather/rain_mm_h")]
+                  ("云量  %","/weather/cloud_pct"),("能见度  km","/weather/visibility_km"),("降雨  mm/h","/weather/rain_mm_h"),
+                  ("太阳方位  °","/weather/sun_azimuth_deg"),("太阳高度  °","/weather/sun_elevation_deg")]
             }
             10=>{
                 let entries=runs::list(p);

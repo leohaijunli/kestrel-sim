@@ -19,9 +19,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let coarse = textureSampleLevel(turf,turf_sampler,fract(vec2(xy.x+xy.y,xy.y-xy.x)/25.0),0.0).g;
     let grain = (fine-0.119)*7.8*(1.0-smoothstep(0.035,0.24,footprint))
               + (coarse-0.119)*5.6*(1.0-smoothstep(0.15,0.95,footprint));
-    let tracks = 0.065*sin(xy.x*2.65+sin(xy.y*0.034)*0.27);
+    // Keep crop rows out of the distance field and break up repeated turf.
+    let meadow = textureSampleLevel(turf,turf_sampler,fract(vec2(xy.x*0.8-xy.y*0.6,xy.x*0.6+xy.y*0.8)/84.0),0.0).g;
+    let broad = clamp((meadow-0.119)*1.25,-0.14,0.14);
+    let tracks = 0.035*sin(xy.x*2.65+sin(xy.y*0.034)*0.27)*(1.0-smoothstep(0.12,0.65,footprint));
     let strength = mask*(1.0-smoothstep(0.42,1.2,footprint));
-    p.material.base_color = vec4(base*mix(vec3(1.0),vec3(0.94,1.0,0.78)*clamp(1.0+grain+tracks,0.38,1.85),strength),1.0);
+    p.material.base_color = vec4(base*mix(vec3(1.0),vec3(0.98,1.02,0.86)*clamp(1.0+0.78*grain+tracks+broad,0.55,1.58),strength),1.0);
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));
     return out;

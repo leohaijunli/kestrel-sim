@@ -63,6 +63,7 @@ fn main() {
                         resolution: match std::env::var("KESTREL_RESOLUTION").as_deref() {
                             Ok("1600x900") => (1600, 900),
                             Ok("1920x1080") => (1920, 1080),
+                            Ok("3840x2160") => (3840,2160),
                             Ok("2560x1440") => (2560, 1440),
                             _ => (1280, 720),
                         }
@@ -461,6 +462,7 @@ struct SimControl {
 
 fn setup(settings:Res<shots::Settings>,weather:Res<Atmosphere>,mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<AssetServer>) {
     let clouds=weather.0.cloud_pct/100.;
+    let sun=scenery::sun_direction(&weather.0);
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
     let normal = terrain::load_normal_map(&assets);
@@ -483,37 +485,31 @@ fn setup(settings:Res<shots::Settings>,weather:Res<Atmosphere>,mut images: ResMu
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(0.84, 0.91, 1.),
-            illuminance: 1250.,
+            illuminance: 630.+730.*clouds,
             ..default()
         },
         Transform::from_xyz(1., 0.7, 2.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    // Sun light. A low sun (≈25 deg elevation) throws long shadows across the
-    // relief, which is the only reliable cue for terrain shape from above.
+    // The sky disc and shadow caster use the same world direction.
     // Illuminance is calibrated against the aerial texture's albedo so the
     // lit ground stays near its source brightness instead of clipping.
     commands.spawn((
         DirectionalLight {
-            color: Color::srgb(1.0, 0.94, 0.83),
-            illuminance: 6200.0*(1.-0.88*clouds),
+            color: Color::srgb(1.0,0.77+0.2*(sun.y*2.).min(1.),0.52+0.39*(sun.y*2.).min(1.)),
+            illuminance: 5700.0*(1.-0.94*clouds),
             shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
-        Transform::from_rotation(Quat::from_euler(
-            EulerRot::XYZ,
-            -1.10, // elevation ≈ 25 deg above the horizon -> long shadows
-            0.9,   // azimuth: shadows fall toward the camera-ish side
-            0.0,
-        )),
+        Transform::from_translation(sun).looking_at(Vec3::ZERO,if sun.y>0.999 {Vec3::Z}else{Vec3::Y}),
         CascadeShadowConfigBuilder {
             num_cascades: 4,
-            maximum_distance: 2500.0,
+            maximum_distance: 850.0,
             first_cascade_far_bound: 12.0,
             ..default()
         }
         .build(),
     ));
-    let sky = images.add(scenery::daylight(896));
+    let sky = images.add(scenery::daylight(896,sun,clouds));
     director::screens(&mut commands,&mut images,sky.clone(),clouds,weather.0.visibility_km);
     commands.spawn((
         bevy::light::Skybox {
@@ -656,6 +652,7 @@ fn toggle_inset(
     }
 }
 fn spawn_terrain_when_ready(
+    weather:Res<Atmosphere>,
     assets: Res<AssetServer>,
     mut ground: ResMut<Assets<field::Ground>>,
     mut commands: Commands,
@@ -683,6 +680,7 @@ fn spawn_terrain_when_ready(
         &nmap,
         &mut handles.spawned,
         &spec,
+        (weather.0.rain_mm_h/22.).clamp(0.,1.),
     );
 }
 
