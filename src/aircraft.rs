@@ -1,9 +1,9 @@
 //! Per-vehicle visual meshes use metres in the FLU frame.
 use kestrel_sim::config::VisualModel;
-use bevy::light::NotShadowCaster;
-use bevy::prelude::*;
+
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::RenderTarget;
+use bevy::prelude::*;
 
 use crate::stl::load_stl_mesh;
 
@@ -30,7 +30,13 @@ pub fn spawn_aircraft(
     let (file, hub_x, hub_y, hub_z, diameter) = match visual {
         VisualModel::Iris => (AIRCRAFT_STL, 0.124, 0.195, 0.05, 0.19),
         // Hub positions from tools/prepare_tarot.py, with blade clearance.
-        VisualModel::Tarot650 => ("assets/aircraft/tarot650.stl", 0.22564, 0.23391, 0.142, 0.33),
+        VisualModel::Tarot650 => (
+            "assets/aircraft/tarot650.stl",
+            0.22564,
+            0.23391,
+            0.142,
+            0.33,
+        ),
     };
     let mesh = load_stl_mesh(&manifest.join(file)).map_err(|e| {
         warn!("{e}; falling back to a placeholder box");
@@ -40,9 +46,9 @@ pub fn spawn_aircraft(
         Err(()) => meshes.add(Cuboid::new(0.4, 0.15, 0.4)),
     };
     let mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.25, 0.25, 0.30),
-        metallic: 0.15,
-        perceptual_roughness: 0.6,
+        base_color: Color::srgb(0.27, 0.29, 0.32),
+        metallic: 0.25,
+        perceptual_roughness: 0.36,
         ..default()
     });
 
@@ -53,22 +59,79 @@ pub fn spawn_aircraft(
             Visibility::default(),
         ))
         .with_children(|b| {
-            b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat)));
+            b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat.clone())));
+            let alloy = materials.add(StandardMaterial {
+                base_color: Color::srgb(0.68, 0.71, 0.74),
+                metallic: 0.78,
+                perceptual_roughness: 0.31,
+                ..default()
+            });
+            let orange = materials.add(StandardMaterial {
+                base_color: Color::srgb(1., 0.41, 0.045),
+                perceptual_roughness: 0.44,
+                ..default()
+            });
+            let mount = meshes.add(Cylinder::new(0.027, 0.023));
+            let cap = meshes.add(Cylinder::new(0.017, 0.014));
+            let upright = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            if visual == VisualModel::Tarot650 {
+                for (mesh, material, z) in [
+                    (
+                        meshes.add(Cuboid::new(0.125, 0.068, 0.036)),
+                        mat.clone(),
+                        0.14,
+                    ),
+                    (meshes.add(Cylinder::new(0.004, 0.087)), alloy.clone(), 0.2),
+                    (
+                        meshes.add(Cylinder::new(0.028, 0.012)),
+                        alloy.clone(),
+                        0.246,
+                    ),
+                ] {
+                    b.spawn((
+                        Mesh3d(mesh),
+                        MeshMaterial3d(material),
+                        Transform::from_xyz(0., 0., z).with_rotation(if z > 0.15 {
+                            upright
+                        } else {
+                            Quat::IDENTITY
+                        }),
+                    ));
+                }
+            }
             let blade_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.05, 0.06, 0.08),
+                base_color: Color::srgba(0.03, 0.04, 0.05, 0.40),
                 alpha_mode: AlphaMode::Blend,
                 ..default()
             });
-            let blade_mesh = meshes.add(Cuboid::new(diameter, 0.028, 0.008));
+            let blade_mesh = meshes.add(Sphere::new(1.).mesh().uv(32, 8));
             for (motor, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
                 .into_iter()
                 .enumerate()
             {
                 let hub = Vec3::new(sx * hub_x, sy * hub_y, hub_z);
+                for (mesh, material, dz) in [
+                    (
+                        mount.clone(),
+                        if sx < 0. { orange.clone() } else { mat.clone() },
+                        -0.033,
+                    ),
+                    (cap.clone(), alloy.clone(), -0.013),
+                ] {
+                    b.spawn((
+                        Mesh3d(mesh),
+                        MeshMaterial3d(material),
+                        Transform::from_translation(hub + Vec3::Z * dz).with_rotation(upright),
+                    ));
+                }
                 b.spawn((
                     Mesh3d(blade_mesh.clone()),
                     MeshMaterial3d(blade_mat.clone()),
-                    Transform::from_translation(hub).with_rotation(Quat::IDENTITY),
+                    Transform::from_translation(hub).with_scale(Vec3::new(
+                        diameter * 0.5,
+                        0.012,
+                        0.003,
+                    )),
                     PropBlade {
                         base_rot: Quat::IDENTITY,
                         phase: 0.0,
@@ -78,7 +141,7 @@ pub fn spawn_aircraft(
             }
         })
         .id();
-    spawn_ring(commands, meshes, materials, index);
+
     parent
 }
 
@@ -157,83 +220,21 @@ pub fn animate_props_with(
 ) {
     let dt = time.delta_secs();
     for (mut blade, mut tf) in &mut q {
-        let cmd = motors.get(blade.motor).copied().unwrap_or(0.0).clamp(0.0, 1.0);
+        let cmd = motors
+            .get(blade.motor)
+            .copied()
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0);
         if cmd > 0.005 {
             // Visually readable spin rate (rad/s) proportional to motor command.
             let omega = 4.0 + 32.0 * cmd;
             blade.phase = (blade.phase + dt * omega) % std::f32::consts::TAU;
         }
+        // Widen the swept silhouette as motor speed rises.
+        tf.scale.y = 0.012 + (tf.scale.x - 0.012) * (cmd * 2.1).min(1.);
         // Spin about the model Z axis (STL up), in local model space.
         let spin = Quat::from_rotation_z(blade.phase);
         tf.rotation = blade.base_rot.mul_quat(spin);
-    }
-}
-
-/// Marks the dashed pulsing ring around an aircraft; `index` says which one.
-#[derive(Component)]
-pub struct RingMarker {
-    pub index: usize,
-}
-
-/// Number of dashes in the ring.
-const RING_DASHES: usize = 24;
-/// Radius of the dashed ring around the aircraft, metres.
-const RING_RADIUS: f32 = 1.5;
-
-/// Build the dashed ring root entity (a child of the aircraft parent so it
-/// follows the drone; the parent keeps the ring horizontal relative to the
-/// ground since we overwrite its transform every frame).
-pub fn spawn_ring(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    index: usize,
-) -> Entity {
-    let dash_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.6, 0.0, 0.9),
-        emissive: LinearRgba::rgb(0.8, 0.35, 0.0),
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    let dash_mesh = meshes.add(Cuboid::new(0.16, 0.022, 0.022));
-
-    let mut root = commands.spawn((
-        RingMarker { index },
-        Transform::from_xyz(0.0, 0.6, 0.0),
-        Visibility::default(),
-    ));
-    root.with_children(|b| {
-        for i in 0..RING_DASHES {
-            let angle = i as f32 / RING_DASHES as f32 * std::f32::consts::TAU;
-            let (s, c) = angle.sin_cos();
-            b.spawn((
-                Mesh3d(dash_mesh.clone()),
-                MeshMaterial3d(dash_mat.clone()),
-                Transform::from_translation(Vec3::new(c * RING_RADIUS, 0.0, s * RING_RADIUS))
-                    .with_rotation(Quat::from_rotation_y(angle)),
-                NotShadowCaster,
-            ));
-        }
-    });
-    root.id()
-}
-
-/// Keep the dashed ring glued to its aircraft and animate it (rotate + pulse).
-pub fn animate_ring(
-    time: Res<Time>,
-    mut rings: Query<(&RingMarker, &mut Transform), Without<AircraftMarker>>,
-    aircraft: Query<(&AircraftMarker, &Transform)>,
-) {
-    let t = time.elapsed_secs();
-    let spin = 1.2 * t; // dashes travel around the drone
-    let pulse = 1.0 + 0.25 * (t * 4.0).sin();
-    for (ring, mut rt) in &mut rings {
-        if let Some((_, atf)) = aircraft.iter().find(|(a, _)| a.index == ring.index) {
-            rt.translation = atf.translation + Vec3::new(0.0, 0.6, 0.0);
-        }
-        rt.rotation = Quat::from_rotation_y(spin);
-        rt.scale = Vec3::splat(pulse);
     }
 }
 
@@ -242,11 +243,7 @@ pub fn animate_ring(
 /// The vehicle state is NED (x north, y east, z down, metres) relative to the
 /// home ground point; the bevy world is x east, y up, z south with y=0 at the
 /// terrain pad. So: x_world = +ned.east, y_world = -ned.down, z_world = -ned.north.
-pub fn sync_aircraft_transform(
-    pos_ned: [f64; 3],
-    quat: [f64; 4],
-    tf: &mut Transform,
-) {
+pub fn sync_aircraft_transform(pos_ned: [f64; 3], quat: [f64; 4], tf: &mut Transform) {
     let (n, e, d) = (pos_ned[0], pos_ned[1], pos_ned[2]);
     tf.translation = Vec3::new(e as f32, -d as f32, -n as f32);
 
@@ -255,12 +252,19 @@ pub fn sync_aircraft_transform(
     // unit quaternion (w=1/2, x=1/2, y=1/2, z=-1/2) in bevy (x,y,z,w) order.
     let q_ned_to_bevy = Quat::from_xyzw(0.5, 0.5, -0.5, 0.5);
     // body -> NED from the simulation (already in bevy's (x,y,z,w) memory order).
-    let q_body_to_ned = Quat::from_xyzw(quat[1] as f32, quat[2] as f32, quat[3] as f32, quat[0] as f32);
+    let q_body_to_ned = Quat::from_xyzw(
+        quat[1] as f32,
+        quat[2] as f32,
+        quat[3] as f32,
+        quat[0] as f32,
+    );
     // The iris.stl is authored in Gazebo coordinates (x forward, y left,
     // z up; measured bbox 0.30 x 0.48 x 0.11 m, motor hubs at x ±0.124,
     // y ±0.195 matching the quadrotor motor layout). Map model -> body FRD
     // (x forward, y right, z down) with a 180 deg rotation about the forward
     // axis: right-handed FLU -> FRD.
     let q_model_to_body = Quat::from_rotation_x(std::f32::consts::PI);
-    tf.rotation = q_ned_to_bevy.mul_quat(q_body_to_ned).mul_quat(q_model_to_body);
+    tf.rotation = q_ned_to_bevy
+        .mul_quat(q_body_to_ned)
+        .mul_quat(q_model_to_body);
 }

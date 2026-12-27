@@ -24,15 +24,25 @@
   "albedo": {
     "file": "terrain_albedo.png",
     "px": [
-      512,
-      512
+      7570,
+      7570
     ],
-    "metres_per_pixel": 5.859375,
+    "metres_per_pixel": 0.3963011889035667,
     "source_zoom": 18,
     "source_metres_per_pixel": 0.395,
     "source": "Esri World Imagery (ArcGIS Online tile service)",
     "licence": "(c) Esri and its licensors - use permitted, redistribution NOT permitted",
     "gitignored": true
   },
-  "generator": "tools/fetch_scene.py"
+  "generator": "tools/fetch_scene.py",
+  "surface": {
+    "file": "terrain_surface.png",
+    "px": [
+      3001,
+      3001
+    ],
+    "source": "Natural Resources Canada HRDEM LiDAR BC Vancouver Island Sunshine Coast 2018 DTM with Copernicus GLO-30 fallback",
+    "licence": "Open Government Licence - Canada 2.0",
+    "coverage": 0.9215
+  }
 }

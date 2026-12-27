@@ -2,8 +2,8 @@
 //! Esri World Imagery aerial mosaic. See THIRD_PARTY_LICENSES.md - the albedo
 //! is generated locally by `tools/fetch_scene.py` and is not committed.
 
-use bevy::prelude::*;
 use bevy::asset::RenderAssetUsages;
+use bevy::prelude::*;
 use bevy::render::mesh::{Indices, PrimitiveTopology};
 use bevy::render::render_resource::TextureFormat;
 
@@ -41,7 +41,9 @@ impl TerrainSpec {
                 Ok(v) => {
                     let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32);
                     let pad = f("pad_height_m").or_else(|| {
-                        v.get("site").and_then(|s| s.get("pad_height_m")).and_then(|x| x.as_f64())
+                        v.get("site")
+                            .and_then(|s| s.get("pad_height_m"))
+                            .and_then(|x| x.as_f64())
                             .map(|x| x as f32)
                     });
                     Self {
@@ -69,7 +71,17 @@ impl TerrainSpec {
 
 /// Load the terrain heightmap via the asset server (asynchronously loaded).
 pub fn load_heightmap(assets: &AssetServer) -> Handle<Image> {
-    assets.load("terrain/terrain_height.png")
+    let meta =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/terrain/terrain_meta.json");
+    let lidar = std::fs::read(meta)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|v| v["surface"]["file"] == "terrain_surface.png");
+    if lidar && std::env::var_os("KESTREL_BASE_DEM").is_none() {
+        assets.load("terrain/terrain_surface.png")
+    } else {
+        assets.load("terrain/terrain_height.png")
+    }
 }
 
 /// Load the satellite albedo via the asset server.
@@ -85,8 +97,7 @@ pub fn load_albedo(assets: &AssetServer) -> Handle<Image> {
 /// albedo by `tools/fetch_scene.py`; adds surface micro-detail (rock/foliage
 /// relief) that the base-colour-only material was missing.
 pub fn load_normal_map(assets: &AssetServer) -> Handle<Image> {
-    let name = std::env::var("KESTREL_NORMAL")
-        .unwrap_or_else(|_| "terrain_normal.png".into());
+    let name = std::env::var("KESTREL_NORMAL").unwrap_or_else(|_| "terrain_normal.png".into());
     assets.load(format!("terrain/{name}"))
 }
 
@@ -149,28 +160,49 @@ fn sample_height_m(img: &Image, idx_px: usize) -> f32 {
 }
 
 pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
-    let (w, h) = (img.width(), img.height());
-    let cell = spec.patch_m / (w as f32 - 1.0);
+    // Non-uniform grid keeps full LiDAR resolution around home while
+    // limiting the triangle budget at the perimeter. Shared rows avoid cracks.
+    let axis = |n: u32| -> Vec<u32> {
+        (0..n)
+            .filter(|&i| {
+                let d = i.abs_diff(n / 2);
+                n < 1000
+                    || i == 0
+                    || i == n - 1
+                    || d <= 190
+                    || (d <= 480 && d % 2 == 0)
+                    || (d <= 920 && d % 4 == 0)
+                    || d % 8 == 0
+            })
+            .collect()
+    };
+    let xs = axis(img.width());
+    let zs = axis(img.height());
+    let (w, h) = (xs.len() as u32, zs.len() as u32);
+    let cell = spec.patch_m / (img.width() as f32 - 1.0);
     let pad_r2 = spec.pad_radius * spec.pad_radius;
 
     let mut positions = Vec::with_capacity((w * h) as usize);
     let mut uvs = Vec::with_capacity((w * h) as usize);
     let mut indices = Vec::with_capacity((w * h) as usize * 6);
 
-    for z in 0..h {
-        for x in 0..w {
-            let mut elev = sample_height_m(img, (z * w + x) as usize);
-            let wx = (x as f32 - (w as f32 - 1.0) * 0.5) * cell;
-            let wz = (z as f32 - (h as f32 - 1.0) * 0.5) * cell;
+    for &z in &zs {
+        for &x in &xs {
+            let mut elev = sample_height_m(img, (z * img.width() + x) as usize);
+            let wx = (x as f32 - (img.width() as f32 - 1.0) * 0.5) * cell;
+            let wz = (z as f32 - (img.height() as f32 - 1.0) * 0.5) * cell;
             // Flatten the landing pad with a smooth blend at the rim.
             let d2 = wx * wx + wz * wz;
             if d2 < pad_r2 * 2.25 {
-                let t = ((d2.sqrt() - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9))
-                    .clamp(0.0, 1.0);
+                let t =
+                    ((d2.sqrt() - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0.0, 1.0);
                 elev = spec.pad_height * (1.0 - t) + elev * t;
             }
             positions.push([wx, elev - spec.pad_height, wz]);
-            uvs.push([x as f32 / (w as f32 - 1.0), z as f32 / (h as f32 - 1.0)]);
+            uvs.push([
+                x as f32 / (img.width() as f32 - 1.0),
+                z as f32 / (img.height() as f32 - 1.0),
+            ]);
         }
     }
     for z in 0..(h - 1) {
@@ -186,41 +218,15 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
         }
     }
 
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     mesh.insert_indices(Indices::U32(indices));
     mesh.compute_normals();
     mesh
-}
-
-/// Terrain height in the bevy world frame (y=0 at the landing pad) directly
-/// below a world x/z position, matching the mesh built by [`heightfield_mesh`]
-/// (bilinear heightmap sample plus the same pad flattening).
-pub fn ground_height_at(img: &Image, spec: &TerrainSpec, wx: f32, wz: f32) -> f32 {
-    let (w, h) = (img.width(), img.height());
-    if w < 2 || h < 2 {
-        return 0.0;
-    }
-    let cell = spec.patch_m / (w as f32 - 1.0);
-    let fx = (wx / cell + (w as f32 - 1.0) * 0.5).clamp(0.0, (w - 1) as f32);
-    let fz = (wz / cell + (h as f32 - 1.0) * 0.5).clamp(0.0, (h - 1) as f32);
-    let x0 = fx.floor() as u32;
-    let z0 = fz.floor() as u32;
-    let x1 = (x0 + 1).min(w - 1);
-    let z1 = (z0 + 1).min(h - 1);
-    let tx = fx - x0 as f32;
-    let tz = fz - z0 as f32;
-    let s = |x: u32, z: u32| sample_height_m(img, (z * w + x) as usize);
-    let top = s(x0, z0) * (1.0 - tx) + s(x1, z0) * tx;
-    let bot = s(x0, z1) * (1.0 - tx) + s(x1, z1) * tx;
-    let mut elev = top * (1.0 - tz) + bot * tz;
-    let d2 = wx * wx + wz * wz;
-    if d2 < spec.pad_radius * spec.pad_radius * 2.25 {
-        let t = ((d2.sqrt() - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0.0, 1.0);
-        elev = spec.pad_height * (1.0 - t) + elev * t;
-    }
-    elev - spec.pad_height
 }
 
 /// Spawn the terrain once BOTH the heightmap and the albedo have loaded.
@@ -263,18 +269,29 @@ pub fn spawn_terrain_if_ready(
     {
         let a = images.get(albedo).unwrap();
         let n = a.data.as_ref().map(|d| d.len()).unwrap_or(0);
-        let first_pixel: Vec<u32> = a.data.as_ref()
+        let first_pixel: Vec<u32> = a
+            .data
+            .as_ref()
             .map(|d| (0..4).map(|i| *d.get(i).unwrap_or(&0) as u32).collect())
             .unwrap_or_default();
-        let mid_pixel: Vec<u32> = a.data.as_ref()
+        let mid_pixel: Vec<u32> = a
+            .data
+            .as_ref()
             .map(|d| {
                 let off = (a.width() as usize / 2 * a.height() as usize / 2) * 4;
-                (0..4).map(|i| *d.get(off + i).unwrap_or(&0) as u32).collect()
+                (0..4)
+                    .map(|i| *d.get(off + i).unwrap_or(&0) as u32)
+                    .collect()
             })
             .unwrap_or_default();
         info!(
             "albedo decoded: {}x{} format={:?} data_bytes={} px0={:?} pxCentre={:?}",
-            a.width(), a.height(), a.texture_descriptor.format, n, first_pixel, mid_pixel
+            a.width(),
+            a.height(),
+            a.texture_descriptor.format,
+            n,
+            first_pixel,
+            mid_pixel
         );
     }
     let mesh = heightfield_mesh(himg, spec);
@@ -309,7 +326,8 @@ pub fn spawn_terrain_if_ready(
         // top of the heightfield mesh's own resolution.
         StandardMaterial {
             base_color_texture: Some(albedo.clone()),
-            normal_map_texture: Some(normal.clone()),
+            base_color: Color::srgb(0.90, 0.94, 0.98),
+            normal_map_texture: (himg.width() < 1000).then(|| normal.clone()),
             perceptual_roughness: 0.92,
             metallic: 0.0,
             ..default()
@@ -317,8 +335,14 @@ pub fn spawn_terrain_if_ready(
     };
     if cfg!(debug_assertions) && std::env::var("KESTREL_TEX_PLANE").is_ok() {
         let white = std::env::var("KESTREL_WHITE_PLANE").is_ok();
-        info!("diagnostic: spawning {} plane at y=60", if white { "white" } else { "albedo" });
-        let mut quad = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+        info!(
+            "diagnostic: spawning {} plane at y=60",
+            if white { "white" } else { "albedo" }
+        );
+        let mut quad = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        );
         let s = 300.0f32;
         quad.insert_attribute(
             Mesh::ATTRIBUTE_POSITION,
@@ -345,7 +369,11 @@ pub fn spawn_terrain_if_ready(
                 ..default()
             }
         };
-        commands.spawn((Mesh3d(meshes.add(quad)), MeshMaterial3d(materials.add(mat)), Transform::IDENTITY));
+        commands.spawn((
+            Mesh3d(meshes.add(quad)),
+            MeshMaterial3d(materials.add(mat)),
+            Transform::IDENTITY,
+        ));
     }
     commands.spawn((
         Mesh3d(meshes.add(mesh)),

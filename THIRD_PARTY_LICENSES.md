@@ -62,3 +62,9 @@ reproduce the assets.
 * The [CrazyS directory license](https://github.com/zahirmahammad/rotorSv1/blob/3fc1a27d31cb45e77ba65802255087b882a794ab/CrazyS/LICENSE) is Apache 2.0, reproduced in [LICENSE-APACHE](LICENSE-APACHE). The source mesh has no separate model-specific license statement.
 * KestrelSim modified the mesh in `assets/aircraft/tarot650.stl`. It was centered, rescaled to a 650 mm diagonal, converted to metres and simplified. To reproduce, download the source STL above and run `python tools/prepare_tarot.py /path/to/tarot650.stl` with NumPy and fast-simplification 0.2.0.
 * The upstream filename identifies the Tarot 650 family only. The exact Iron Man variant is unverified. The mesh represents the exterior only.
+
+## Saanich elevation patch
+
+Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+Source: Natural Resources Canada, [HRDEM Vancouver Island Sunshine Coast 2018, 1 m DTM](https://datacube.services.geo.ca/api/collections/hrdem-lidar/items/BC-Vancouver_Island_Sunshine_Coast_2018-1m).
+The 3 km terrain_surface.png is cropped, reprojected and encoded by KestrelSim with Copernicus GLO-30 filling missing elevations.

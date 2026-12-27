@@ -148,3 +148,15 @@ HIL 与 PX4 配对、无头工具与数据监测的完整说明都在手册中�
 - 高程数据：Copernicus GLO-30 DEM（ESA/Copernicus 开放数据，可再分发）。
 - 地表影像：Esri World Imagery（© Esri 及其许可方，仅允许带署名本地使用，**不得作为数据集再分发**）。因此 `assets/terrain/terrain_albedo*.png|jpg`、 `assets/_cache/` 均已加入 `.gitignore`，克隆后需在本地运行 `tools/fetch_scene.py` 生成。
 - 详细许可见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+### 高清演示场景
+
+默认场地已附带 3 × 3 公里激光雷达裸地高程。按上文安装 Python 依赖后，在项目根目录运行以下命令，仅更新本地影像并保留高程。
+
+```sh
+python tools/fetch_scene.py --imagery-only --zoom 18 --albedo-px 7570
+```
+
+显存有限时可改为 4096。影像来自 Esri 及其许可方，发布视频前请核对使用许可与署名要求。切换场地时先按新配置生成地形，原场地激光雷达数据不会套用到不同坐标。其他场地可用 rasterio 和 tools/lidar_surface.py 导入有坐标系、以米为单位的裸地 GeoTIFF，详见 --help。
+
+按 2 近距跟随，3 拉远，C 环绕，H 隐藏或显示仪表，T 切换航迹。地形仅用于画面，起降区保留平整处理，远山为程序生成，影像中的树木、房屋没有独立几何体。

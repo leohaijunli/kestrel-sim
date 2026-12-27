@@ -31,3 +31,7 @@ cargo test --locked -p kestrel-config -p kestrel-studio
 cargo check --locked -p kestrel-sim --all-targets
 python tools/config_gui.py --check config/kestrel_sim.json
 ```
+
+### Terrain and camera
+
+For the bundled Saanich site run `python tools/fetch_scene.py --imagery-only --zoom 18 --albedo-px 7570` before launching. Set KESTREL_BASE_DEM=1 to compare against Copernicus. HRDEM covers 92.15% of samples. The terrain affects visuals only. Use 2/3 for chase/wide views, C for orbit, H for a clean frame and T for the trail.

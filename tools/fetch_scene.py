@@ -186,7 +186,17 @@ def main() -> None:
     ap.add_argument("--zoom", type=int, default=DEFAULT_ZOOM)
     ap.add_argument("--out", type=Path,
                     default=Path(__file__).resolve().parent.parent / "assets" / "terrain")
+    ap.add_argument("--imagery-only", action="store_true",
+                    help="Reuse the existing site's coordinates and terrain")
     args = ap.parse_args()
+    meta_path = args.out / "terrain_meta.json"
+    old = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    if args.imagery_only:
+        if not old or args.config or args.lat is not None or args.lon is not None:
+            ap.error("--imagery-only requires existing metadata and no site overrides")
+        args.lat = old["site"]["lat_deg"]
+        args.lon = old["site"]["lon_deg"]
+        args.patch_m = old["patch_m"]
 
     lat, lon = args.lat, args.lon
     if args.config is not None:
@@ -209,18 +219,22 @@ def main() -> None:
           f"height {height_px}px  albedo {albedo_px}px  zoom {zoom}")
 
     # ---- 1. DEM heightmap --------------------------------------------------
-    print("elevation: locating Copernicus GLO-30 tile ...")
-    dem_path = find_dem_tile(lat, lon, cache)
-    dem = read_dem_patch(dem_path, lat, lon, patch_m, height_px)
-    dmin, dmax = float(dem.min()), float(dem.max())
-    norm = np.clip((dem + 500.0) / 1000.0, 0.0, 1.0)
-    Image.fromarray((norm * 65535).astype(np.uint16)).save(out / "terrain_height.png")
-    print(f"  terrain_height.png {height_px}x{height_px}  min {dmin:.1f} max {dmax:.1f} m")
+    if args.imagery_only:
+        pad_height = old["pad_height_m"]
+        dmin, dmax = old["height"]["range_m"]
+    else:
+        print("elevation: locating Copernicus GLO-30 tile ...")
+        dem_path = find_dem_tile(lat, lon, cache)
+        dem = read_dem_patch(dem_path, lat, lon, patch_m, height_px)
+        dmin, dmax = float(dem.min()), float(dem.max())
+        norm = np.clip((dem + 500.0) / 1000.0, 0.0, 1.0)
+        Image.fromarray((norm * 65535).astype(np.uint16)).save(out / "terrain_height.png")
+        print(f"  terrain_height.png {height_px}x{height_px}  min {dmin:.1f} max {dmax:.1f} m")
 
-    # Pad elevation = median of the central ~80 m (the flattened landing pad).
-    half = height_px // 2
-    pad_height = float(np.median(dem[half - 8:half + 8, half - 8:half + 8]))
-    print(f"  pad (home ground) elevation ~{pad_height:.1f} m MSL")
+        # Pad elevation = median of the central ~80 m (the flattened landing pad).
+        half = height_px // 2
+        pad_height = float(np.median(dem[half - 8:half + 8, half - 8:half + 8]))
+        print(f"  pad (home ground) elevation ~{pad_height:.1f} m MSL")
 
     # ---- 2. Esri albedo ----------------------------------------------------
     print("albedo: fetching Esri World Imagery tiles ...")
@@ -260,7 +274,12 @@ def main() -> None:
         },
         "generator": "tools/fetch_scene.py",
     }
-    (out / "terrain_meta.json").write_text(json.dumps(meta, indent=2))
+    if args.imagery_only:
+        meta = {**old, "albedo": meta["albedo"]}
+    elif ("surface" in old and old["patch_m"] == patch_m
+          and old["site"]["lat_deg"] == lat and old["site"]["lon_deg"] == lon):
+        meta["surface"] = old["surface"]
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(f"terrain_meta.json written; pad height {pad_height:.1f} m")
 
 

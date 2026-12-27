@@ -5,27 +5,27 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bevy::camera::visibility::RenderLayers;
-use bevy::prelude::*;
-use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
-use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
-use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::light::CascadeShadowConfigBuilder;
 use bevy::light::EnvironmentMapLight;
 use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 
 use kestrel_sim::config::SimConfig;
 use kestrel_sim::main_types::{SimResource, VehicleSnapshot};
 use kestrel_sim::sim::Simulation;
 
-mod terrain;
 mod aircraft;
-mod stl;
 mod hud;
+mod scenery;
+mod stl;
+mod terrain;
 
-use aircraft::{AircraftMarker, RingMarker};
+use aircraft::AircraftMarker;
 use hud::{TrailEnabled, TrailTracker};
 use terrain::TerrainSpec;
 
@@ -57,7 +57,8 @@ fn main() {
                             Ok("1920x1080") => (1920, 1080),
                             Ok("2560x1440") => (2560, 1440),
                             _ => (1280, 720),
-                        }.into(),
+                        }
+                        .into(),
                         // Adaptive: the user can freely resize / maximize the
                         // window (F11 toggles borderless fullscreen) and the
                         // HUD reflows to the current client size.
@@ -73,9 +74,14 @@ fn main() {
                 }),
         )
         .add_plugins(EguiPlugin::default())
-        .insert_resource(TrailEnabled(true))
+        .insert_resource(bevy_egui::EguiGlobalSettings {
+            auto_create_primary_context: false,
+            ..default()
+        })
+        .init_resource::<Presentation>()
+        .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
-        .add_systems(Startup, (setup, setup_simulation, hud::setup_hud))
+        .add_systems(Startup, (setup, setup_simulation))
         // Simulation-sync systems: copy the latest sim-thread snapshot into
         // the render world every frame.
         .add_systems(
@@ -83,7 +89,7 @@ fn main() {
             (
                 spawn_terrain_when_ready,
                 sync_aircraft_from_sim,
-                aircraft::animate_ring,
+                toggle_inset,
                 animate_props_from_sim,
             ),
         )
@@ -91,17 +97,18 @@ fn main() {
         // Space/`.` pause-step time control).
         .add_systems(
             Update,
-            (orbit_camera, window_shortcuts, sim_time_control_keys),
+            (
+                orbit_camera.after(sync_aircraft_from_sim),
+                window_shortcuts,
+                sim_time_control_keys,
+            ),
         )
-        // Trail (flight-path) systems have an implicit ordering dependency:
-        // a key press must be seen before aging existing points, and existing
-        // points must be aged before a new one is appended. `.chain()` makes
-        // that explicit instead of relying on registration order, which Bevy's
-        // parallel scheduler does not otherwise guarantee once more systems
-        // are added to this set.
         .add_systems(
             Update,
-            (hud::toggle_trail, hud::age_trail, hud::append_trail_point).chain(),
+            (
+                hud::toggle_trail,
+                hud::record_track.after(sync_aircraft_from_sim),
+            ),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw_hud);
 
@@ -161,8 +168,12 @@ fn setup_simulation(
         .unwrap_or_else(|_| config_path.display().to_string());
     info!("resolved config path: {config_path_display}");
     let loaded = SimConfig::from_file(&config_path);
-    let visual = loaded.as_ref().ok().and_then(|c| c.vehicles.first())
-        .map(|v| v.visual_model).unwrap_or_default();
+    let visual = loaded
+        .as_ref()
+        .ok()
+        .and_then(|c| c.vehicles.first())
+        .map(|v| v.visual_model)
+        .unwrap_or_default();
     let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0, visual);
     setup_inset(&mut commands, &mut images, aircraft0);
     let cfg = match loaded {
@@ -199,7 +210,13 @@ fn setup_simulation(
             // rest now that the vehicle count is known (configs may declare
             // 1..=16 vehicles, see `config.rs::SimConfig::validate`).
             for i in 1..n {
-                aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, i, sim.config().vehicles[i].visual_model);
+                aircraft::spawn_aircraft(
+                    &mut commands,
+                    &mut meshes,
+                    &mut materials,
+                    i,
+                    sim.config().vehicles[i].visual_model,
+                );
             }
             let snapshots = Arc::new(Mutex::new(
                 (0..n)
@@ -312,7 +329,7 @@ fn motors_from_sim(sim: &Simulation, i: usize) -> [f32; 4] {
 /// Copy the latest simulation snapshots into the aircraft entities' transforms.
 fn sync_aircraft_from_sim(
     res: Option<Res<SimResource>>,
-    mut query: Query<(&AircraftMarker, &mut Transform), Without<RingMarker>>,
+    mut query: Query<(&AircraftMarker, &mut Transform)>,
 ) {
     let Some(res) = res else {
         return;
@@ -329,11 +346,7 @@ fn sync_aircraft_from_sim(
 /// Capture a screenshot a couple of times so we can verify the rendered scene.
 /// Each shot is triggered exactly once when `elapsed >= at` (no narrow time
 /// window, so slow software rendering / low frame rates still fire it).
-fn auto_screenshot(
-    time: Res<Time>,
-    mut commands: Commands,
-    mut fired: Local<[bool; 2]>,
-) {
+fn auto_screenshot(time: Res<Time>, mut commands: Commands, mut fired: Local<[bool; 2]>) {
     let t = time.elapsed_secs();
     // Screenshots go to <project>/logs (absolute, since the working dir varies).
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("logs");
@@ -357,6 +370,7 @@ struct OrbitCamera {
     focus: Vec3,
     /// When true the focus follows the aircraft (index 0).
     follow_aircraft: bool,
+    cinematic: bool,
 }
 
 #[derive(Resource)]
@@ -386,23 +400,18 @@ struct SimControl {
     paused: bool,
 }
 
-fn setup(
-    mut commands: Commands,
-    assets: Res<AssetServer>,
-) {
+fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<AssetServer>) {
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
     let normal = terrain::load_normal_map(&assets);
     // Terrain scale/pad come from terrain_meta.json (auto-downloaded per home);
     // the trail needs the same scale to project the ground track correctly.
     let spec = terrain::TerrainSpec::from_meta();
-    info!("terrain spec: patch={} m pad={} m radius={} m",
-          spec.patch_m, spec.pad_height, spec.pad_radius);
+    info!(
+        "terrain spec: patch={} m pad={} m radius={} m",
+        spec.patch_m, spec.pad_height, spec.pad_radius
+    );
     commands.insert_resource(spec);
-    // The trail projects its ground track onto the real terrain height.
-    commands.insert_resource(hud::TrailGround {
-        height: height.clone(),
-    });
     commands.insert_resource(TerrainHandles {
         height,
         albedo,
@@ -410,13 +419,23 @@ fn setup(
         spawned: false,
     });
 
+    // Soft, cool fill for the silhouette facing the chase camera.
+    commands.spawn((
+        DirectionalLight {
+            color: Color::srgb(0.84, 0.91, 1.),
+            illuminance: 1250.,
+            ..default()
+        },
+        Transform::from_xyz(1., 0.7, 2.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
     // Sun light. A low sun (≈25 deg elevation) throws long shadows across the
     // relief, which is the only reliable cue for terrain shape from above.
     // Illuminance is calibrated against the aerial texture's albedo so the
     // lit ground stays near its source brightness instead of clipping.
     commands.spawn((
         DirectionalLight {
-            illuminance: 5000.0,
+            color: Color::srgb(1.0, 0.94, 0.83),
+            illuminance: 5200.0,
             shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
@@ -429,42 +448,30 @@ fn setup(
         CascadeShadowConfigBuilder {
             num_cascades: 4,
             maximum_distance: 2500.0,
-            first_cascade_far_bound: 300.0,
+            first_cascade_far_bound: 12.0,
             ..default()
         }
         .build(),
-        // Also light the trail layer so the airborne beads keep their lit
-        // facets in the main view (the nose camera never sees them).
-        RenderLayers::layer(0).with(hud::TRAIL_RENDER_LAYER),
     ));
-
-    // Camera. Wide enough to cover the 3 km patch and its western high ground;
-    // the orbit system owns the transform each frame.
-    //
-    // bevy 0.20 defaults the camera to AgX tonemapping, which crushes mid-tones
-    // and desaturates (measured: texture luma median 114 -> 27 on screen).
-    // Linear tonemapping keeps the aerial photography's own colours.
-    // IBL reflections for the airframe's metallic paint. `EnvironmentMapLight`
-    // needs a pre-filtered diffuse/specular cubemap pair (.ktx2); this repo
-    // does not ship one. Bake a pair from any HDRI with Bevy's own
-    // `cargo run --example generate_environment_map_light` tool (or an
-    // external baker such as Filament's `cmgen`) and drop the two files at
-    // the paths below. Until then `AssetServer::load` resolves to a
-    // not-yet-loaded handle and the renderer falls back to the single
-    // directional light + ambient light above - no crash, just no IBL.
-    let env_diffuse: Handle<Image> = assets.load("environment/diffuse.ktx2");
-    let env_specular: Handle<Image> = assets.load("environment/specular.ktx2");
-
+    let sky = images.add(scenery::daylight(896));
     commands.spawn((
+        bevy::light::Skybox {
+            image: Some(sky.clone()),
+            brightness: 990.,
+            ..default()
+        },
         AmbientLight {
             color: Color::srgb(0.78, 0.85, 1.0),
-            brightness: 60.0,
+            brightness: 200.0,
             affects_lightmapped_meshes: false,
         },
         Camera3d::default(),
-        // Layer 0 (world) + trail layer: the trail is an overlay for this
-        // orbit view only and must not appear in the nose-camera inset.
-        RenderLayers::layer(0).with(hud::TRAIL_RENDER_LAYER),
+        bevy_egui::PrimaryEguiContext,
+        IsDefaultUiCamera,
+        Projection::Perspective(PerspectiveProjection {
+            fov: 0.59,
+            ..default()
+        }),
         Tonemapping::Linear,
         // 4x MSAA: cheap, immediate win on the aerial texture's sharp edges
         // and the terrain mesh silhouette against the sky.
@@ -476,29 +483,29 @@ fn setup(
         // Distance fog so the 3 km terrain patch fades into the sky colour
         // instead of cutting off hard at its edge.
         DistanceFog {
-            color: Color::srgb(0.75, 0.84, 0.92),
+            color: Color::srgb(0.62, 0.72, 0.78),
             falloff: FogFalloff::Linear {
-                start: 1500.0,
-                end: 3000.0,
+                start: 70.0,
+                end: 1650.0,
             },
             ..default()
         },
         EnvironmentMapLight {
-            diffuse_map: env_diffuse,
-            specular_map: env_specular,
-            intensity: 1000.0,
+            diffuse_map: sky.clone(),
+            specular_map: sky,
+            intensity: 540.0,
             ..default()
         },
         OrbitCamera {
-            yaw: 0.6,
-            pitch: 0.34,
-            distance: 3.5,
+            yaw: 0.28,
+            pitch: 0.075,
+            distance: 2.1,
             focus: Vec3::ZERO,
             follow_aircraft: true,
+            cinematic: false,
         },
         Transform::from_xyz(0.0, 4.5, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-
 }
 fn setup_inset(commands: &mut Commands, images: &mut Assets<Image>, aircraft0: Entity) {
     // Nose camera: a second `Camera3d` parented to vehicle 0, rendering into
@@ -525,9 +532,10 @@ fn setup_inset(commands: &mut Commands, images: &mut Assets<Image>, aircraft0: E
         bevy::render::render_resource::TextureFormat::Bgra8UnormSrgb,
         bevy::asset::RenderAssetUsages::default(),
     );
-    nose_cam_image.texture_descriptor.usage = bevy::render::render_resource::TextureUsages::TEXTURE_BINDING
-        | bevy::render::render_resource::TextureUsages::COPY_DST
-        | bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT;
+    nose_cam_image.texture_descriptor.usage =
+        bevy::render::render_resource::TextureUsages::TEXTURE_BINDING
+            | bevy::render::render_resource::TextureUsages::COPY_DST
+            | bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT;
     let nose_cam_target = images.add(nose_cam_image);
 
     aircraft::spawn_nose_camera(commands, aircraft0, nose_cam_target.clone());
@@ -535,6 +543,8 @@ fn setup_inset(commands: &mut Commands, images: &mut Assets<Image>, aircraft0: E
     // On-screen inset so the nose camera's output is visually verifiable
     // without needing the readback step above.
     commands.spawn((
+        Inset,
+        Visibility::Hidden,
         ImageNode::new(nose_cam_target),
         Node {
             position_type: PositionType::Absolute,
@@ -550,6 +560,39 @@ fn setup_inset(commands: &mut Commands, images: &mut Assets<Image>, aircraft0: E
     ));
 }
 
+#[derive(Component)]
+struct Inset;
+#[derive(Resource, Default)]
+struct Presentation {
+    clean: bool,
+    inset: bool,
+}
+fn toggle_inset(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut state: ResMut<Presentation>,
+    mut nodes: Query<&mut Visibility, With<Inset>>,
+    mut cameras: Query<&mut Camera, With<aircraft::NoseCameraMarker>>,
+) {
+    if keys.just_pressed(KeyCode::KeyV) {
+        state.inset = !state.inset;
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        state.clean = !state.clean;
+    }
+    if state.is_changed() {
+        let active = state.inset && !state.clean;
+        for mut v in &mut nodes {
+            *v = if active {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            };
+        }
+        for mut cam in &mut cameras {
+            cam.is_active = active;
+        }
+    }
+}
 fn spawn_terrain_when_ready(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -565,8 +608,15 @@ fn spawn_terrain_when_ready(
     let a = handles.albedo.clone();
     let nmap = handles.normal.clone();
     terrain::spawn_terrain_if_ready(
-        &mut commands, &mut meshes, &mut materials, &images,
-        &h, &a, &nmap, &mut handles.spawned, &spec,
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &images,
+        &h,
+        &a,
+        &nmap,
+        &mut handles.spawned,
+        &spec,
     );
 }
 
@@ -584,9 +634,7 @@ fn window_shortcuts(
     if keys.just_pressed(KeyCode::F11) {
         if let Ok(mut window) = windows.single_mut() {
             window.mode = match window.mode {
-                WindowMode::Windowed => {
-                    WindowMode::BorderlessFullscreen(MonitorSelection::Current)
-                }
+                WindowMode::Windowed => WindowMode::BorderlessFullscreen(MonitorSelection::Current),
                 _ => WindowMode::Windowed,
             };
             info!("window mode -> {:?}", window.mode);
@@ -642,6 +690,37 @@ fn orbit_camera(
     };
     let dt = time.delta_secs();
 
+    if keys.just_pressed(KeyCode::KeyC) {
+        cam.cinematic = !cam.cinematic;
+        cam.follow_aircraft = true;
+    }
+    if [
+        KeyCode::Digit0,
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+    ]
+    .iter()
+    .any(|k| keys.just_pressed(*k))
+    {
+        cam.cinematic = false;
+    }
+    if cam.cinematic {
+        cam.yaw += 0.115 * dt.min(0.1);
+    }
+    // Low, close chase and high establishing shot.
+    if keys.just_pressed(KeyCode::Digit2) {
+        cam.follow_aircraft = true;
+        cam.pitch = 0.075;
+        cam.yaw = 0.28;
+        cam.distance = 2.1;
+    }
+    if keys.just_pressed(KeyCode::Digit3) {
+        cam.follow_aircraft = true;
+        cam.pitch = 0.36;
+        cam.yaw = -0.75;
+        cam.distance = 5.;
+    }
     // Mode switching.
     if keys.just_pressed(KeyCode::Digit1) {
         cam.follow_aircraft = true;
@@ -667,14 +746,14 @@ fn orbit_camera(
     // Scroll zoom.
     let scroll = mouse_scroll.delta.y;
     if scroll.abs() > 1e-6 {
-        cam.distance = (cam.distance * (1.0 - scroll * 0.08)).clamp(2.0, 6000.0);
+        cam.distance = (cam.distance * (1.0 - scroll * 0.08)).clamp(1.3, 6000.0);
     }
     // Keyboard zoom / tilt / pan.
     if keys.pressed(KeyCode::KeyZ) {
-        cam.distance = (cam.distance * (1.0 + 1.5 * dt)).clamp(2.0, 6000.0);
+        cam.distance = (cam.distance * (1.0 + 1.5 * dt)).clamp(1.3, 6000.0);
     }
     if keys.pressed(KeyCode::KeyX) {
-        cam.distance = (cam.distance * (1.0 - 1.5 * dt)).clamp(2.0, 6000.0);
+        cam.distance = (cam.distance * (1.0 - 1.5 * dt)).clamp(1.3, 6000.0);
     }
     if keys.pressed(KeyCode::KeyQ) {
         cam.pitch = (cam.pitch + 0.5 * dt).clamp(-0.05, 1.4);
@@ -691,7 +770,7 @@ fn orbit_camera(
 
     // Follow the aircraft (index 0): keep the focus on it.
     if cam.follow_aircraft {
-        if let Some((_, atf)) = aircraft.iter().next() {
+        if let Some((_, atf)) = aircraft.iter().find(|(m, _)| m.index == 0) {
             cam.focus = atf.translation;
         }
     }
