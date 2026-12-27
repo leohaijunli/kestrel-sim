@@ -159,7 +159,7 @@ python tools/fetch_scene.py --imagery-only --zoom 18 --albedo-px 7570
 
 显存有限时可改为 4096。影像来自 Esri 及其许可方，发布视频前请核对使用许可与署名要求。切换场地时先按新配置生成地形，原场地激光雷达数据不会套用到不同坐标。其他场地可用 rasterio 和 tools/lidar_surface.py 导入有坐标系、以米为单位的裸地 GeoTIFF，详见 --help。
 
-按 2 近距跟随，3 拉远，C 环绕，H 隐藏或显示仪表，T 切换航迹。地形仅用于画面，起降区保留平整处理，远山为程序生成，默认场地另叠加局部树木模型，房屋仍为影像。
+按 2 近距跟随，3 拉远，C 环绕，H 隐藏或显示仪表，T 切换航迹。地形仅用于画面，起降区保留平整处理，远山为程序生成，默认场地叠加树木、草丛、灌木和局部农场建筑模型，其他建筑仍为影像。
 
 ### 林缘低空演示
 
@@ -178,3 +178,29 @@ KESTREL_SIM_CONFIG=config/orchard.json cargo run --locked -p kestrel-sim --bin k
 ```sh
 python tools/canopy_tiles.py /path/to/dsm/terrain_surface.png --radius 600
 ```
+
+### 100 米俯视和低空画面对比
+
+在 Studio 选「林缘俯瞰 · 100 m」沿相同水平航点飞行。独立配置 config/orchard100.json 还将起飞速度参数设为 3 m/s，日志写入 logs/orchard100.csv。高度相对起点，非实时离地高度。按 7 切到北向上的垂直俯视，8 看西北农场，9 向北斜俯视，2 恢复跟飞。俯视相机位于机体参考点下方 0.36 米，垂直视场约 63°。
+
+```sh
+KESTREL_SIM_CONFIG=config/orchard100.json cargo run --locked -p kestrel-sim --bin kestrel-sim
+KESTREL_SIM_CONFIG=config/orchard.json KESTREL_STOP_TICK=11856 cargo run --locked -p kestrel-sim --bin kestrel-sim
+```
+
+第二条命令在 0.004 秒步长下运行至 47.424 秒时暂停，空格恢复。姿态球采用右倾为正、左倾为负的约定。顶部固定刻度读角度大小，两端 L- 和 R+ 指方向。俯仰梯正值实线表示抬头，负值虚线表示低头。高度和姿态读数始终指飞机，包括固定地面观察机位。
+
+草地着色使用航拍底色与双尺度草纹，随屏幕采样范围淡出。局部草丛、灌木和建筑按默认场地布设，模型为目视参考，不参与碰撞。设置 KESTREL_NO_DETAIL=1 可恢复原地表材质，关闭新增地物以比较性能。使用其他地图时可通过这一选项避免对非草地应用颜色推断。
+
+### 60 米盘旋和矩形航线视频
+
+在 Studio 选择「盘旋、矩形航线、降落 · 60 m」或打开 config/box60.json。内置 Direct 模式在起飞点垂直爬升到相对高度 60 米，沿东侧半径 30 米的圆顺时针飞一圈，再飞北 120 米、西 80 米、南 120 米、东 80 米四段，闭合后返航降落。圆周由 24 个航点拟合，转弯和高度以仿真记录为准。巡航指令 5 m/s。
+
+在 Linux 上准备默认高清场地和 Python 的 moderngl、Pillow、numpy，以及 EGL、DejaVu 字体、带 libx264 的 FFmpeg，执行以下命令重新生成演示视频。
+
+```sh
+cargo run --locked -p kestrel-sim --bin kestrel_headless -- --config config/box60.json --duration 300
+python tools/box_replay.py Box60.mp4
+```
+
+回放工具专用于 box60 和默认地图，输出 1280 × 720、24 fps、四倍速无声 MP4。轨迹、高度、地速和姿态来自 logs/box60.csv，着陆解除武装后约 4 秒结束。离线 OpenGL 渲染器使用同一 STL、地形、影像和部分植被，采用独立跟拍镜头、旋翼效果、光照和轨迹面板。未复用 Bevy 的完整材质、农舍、植被及姿态球。对外使用视频前请核实影像授权和所需署名。

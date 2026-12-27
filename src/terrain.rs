@@ -234,6 +234,8 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
 /// the 300x300 heightmap by a second; spawning early would bake a flat green
 /// fallback into the material. Returns true once the entity exists.
 pub fn spawn_terrain_if_ready(
+    assets: &AssetServer,
+    ground: &mut Assets<crate::field::Ground>,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -375,11 +377,43 @@ pub fn spawn_terrain_if_ready(
             Transform::IDENTITY,
         ));
     }
-    commands.spawn((
-        Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(materials.add(mat)),
-        Transform::IDENTITY,
-    ));
+    if himg.width() == 3001
+        && himg.height() == 3001
+        && spec.patch_m == 3000.
+        && std::env::var_os("KESTREL_NO_DETAIL").is_none()
+        && std::env::var_os("KESTREL_NO_TILES").is_none()
+    {
+        let meta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/terrain/terrain_meta.json");
+        let site = std::fs::read(meta)
+            .ok()
+            .and_then(|m| serde_json::from_slice::<serde_json::Value>(&m).ok());
+        if site
+            .is_some_and(|m| m["site"]["lat_deg"] == 48.55614 && m["site"]["lon_deg"] == -123.38194)
+        {
+            crate::field::populate(commands, meshes, materials, assets, |x, z| {
+                let i = (z.round() + 1500.) as usize * 3001 + (x.round() + 1500.) as usize;
+                let blend =
+                    ((x.hypot(z) - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0., 1.);
+                (sample_height_m(himg, i) - spec.pad_height) * blend
+            });
+        }
+    }
+    let surface = Mesh3d(meshes.add(mesh));
+    if flat_red || std::env::var_os("KESTREL_NO_DETAIL").is_some() {
+        commands.spawn((surface, MeshMaterial3d(materials.add(mat))));
+    } else {
+        let extension = crate::field::Grass {
+            texture: assets.load("field/grass.jpg"),
+        };
+        commands.spawn((
+            surface,
+            MeshMaterial3d(ground.add(crate::field::Ground {
+                base: mat,
+                extension,
+            })),
+        ));
+    }
     *spawned = true;
     true
 }

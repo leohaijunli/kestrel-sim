@@ -110,13 +110,20 @@ fn draw_attitude(
             let point = |x: f32, y: f32| roll_point(center, side * r * x, v + y, roll);
             let edge = if major { 0.28 } else { 0.14 };
             let line = Stroke::new(if major { 1.6 } else { 1. }, Color32::WHITE);
-            painter.line_segment([point(0.065, 0.), point(edge, 0.)], line);
+            if k < 0 {
+                let half = (edge + 0.065) * 0.5;
+                for (a, b) in [(0.065, half - 0.015), (half + 0.015, edge)] {
+                    painter.line_segment([point(a, 0.), point(b, 0.)], line);
+                }
+            } else {
+                painter.line_segment([point(0.065, 0.), point(edge, 0.)], line);
+            }
             if major {
                 painter.line_segment([point(edge, 0.), point(edge, 4. * k.signum() as f32)], line);
                 painter.text(
-                    point(0.405, 0.),
+                    point(0.47, 0.),
                     Align2::CENTER_CENTER,
-                    (k.abs() * 5).to_string(),
+                    format!("{:+}", k * 5),
                     FontId::monospace((r * 0.125).max(9.)),
                     Color32::WHITE,
                 );
@@ -128,9 +135,42 @@ fn draw_attitude(
     let roll_ticks: [f32; 11] = [
         -60.0, -45.0, -30.0, -20.0, -10.0, 0.0, 10.0, 20.0, 30.0, 45.0, 60.0,
     ];
+    let scale_r = r + bezel + 9.;
+    let arc = (0..=64)
+        .map(|i| {
+            let a = (-79.0 + 158.0 * i as f32 / 64.).to_radians();
+            center + Vec2::new(a.sin(), -a.cos()) * scale_r
+        })
+        .collect();
+    painter.add(egui::Shape::line(
+        arc,
+        Stroke::new(19., Color32::from_rgba_unmultiplied(10, 19, 29, 220)),
+    ));
+    // Signed NED attitude: positive roll lowers the right wing.
+    for (angle, label) in [(-73_f32, "L-"), (73., "R+")] {
+        let (s, c) = angle.to_radians().sin_cos();
+        painter.text(
+            center + Vec2::new(s, -c) * scale_r,
+            Align2::CENTER_CENTER,
+            label,
+            FontId::monospace((r * 0.136).clamp(10., 15.)),
+            C_GOLD,
+        );
+    }
     for a_deg in roll_ticks {
         let a = a_deg.to_radians();
         let (sa, ca) = a.sin_cos();
+        painter.text(
+            center + Vec2::new(sa, -ca) * scale_r,
+            Align2::CENTER_CENTER,
+            if a_deg == 0. {
+                "0°".to_string()
+            } else {
+                format!("{:.0}", a_deg.abs())
+            },
+            FontId::monospace((r * 0.136).clamp(10., 15.)),
+            C_WHITE,
+        );
         let long = a_deg.abs() == 0.0 || a_deg.abs() == 30.0 || a_deg.abs() == 60.0;
         let inner = r + bezel * 0.20;
         let outer = r + bezel * if long { 0.95 } else { 0.65 };
@@ -177,7 +217,7 @@ fn draw_attitude(
 
     // Fixed aircraft symbol: two wings + centre dot (with dark outline).
     let wing_in = r * 0.13;
-    let wing_out = r * 0.48;
+    let wing_out = r * 0.31;
     let wing_y = center.y + r * 0.02;
     let outline = Stroke::new(
         (r * 0.065).max(5.0),

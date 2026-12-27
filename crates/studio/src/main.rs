@@ -220,7 +220,7 @@ impl Studio {
             "control" => vec!["quad_x", "fixed_wing"],
             "input_mode" => vec!["direct", "hil"],
             "hil_encoding" => vec!["", "unit", "signed", "centered"],
-            "demo_mission" => vec!["", "sweep", "orchard"],
+            "demo_mission" => vec!["", "sweep", "orchard", "orchard100", "box60"],
             _ => vec![],
         };
         let input: Element<Msg> = if !options.is_empty() {
@@ -233,6 +233,8 @@ impl Studio {
                 "hil" => "外部飞控  ·  HIL",
                 "sweep" => "起飞、盘旋、扫线、返航",
                 "orchard" => "林缘低空巡航 · 12 m",
+                "orchard100" => "林缘俯瞰 · 100 m",
+                "box60" => "盘旋、矩形航线、降落 · 60 m",
                 "" if key.ends_with("hil_encoding") => "自动匹配构型",
                 "" => "无内置任务",
                 "unit" => "Unit   [0, 1]",

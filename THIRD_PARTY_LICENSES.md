@@ -74,3 +74,7 @@ The 3 km terrain_surface.png is cropped, reprojected and encoded by KestrelSim w
 The positions and estimated heights in assets/tiles/tileset.json derive from the 2018 NRCan HRDEM DSM and DTM linked above. Contains information licensed under the Open Government Licence – Canada. The estimates are not a surveyed tree inventory.
 
 The four GLBs use original procedural branches and portions of the diffuse and opacity maps from Poly Haven [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and [Tree Small 02](https://polyhaven.com/a/tree_small_02) under [CC0](https://polyhaven.com/license). Tree species and crown shape are illustrative.
+
+## Field detail
+
+assets/field/grass.jpg is the 1K diffuse map from [Grass Ground](https://polyhaven.com/a/grass_ground), Poly Haven, [CC0](https://polyhaven.com/license). Farm structures are approximate visual models with original geometry, using the above NRCan elevation data for site reference.

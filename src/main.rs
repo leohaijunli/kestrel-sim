@@ -20,6 +20,7 @@ use kestrel_sim::main_types::{SimResource, VehicleSnapshot};
 use kestrel_sim::sim::Simulation;
 
 mod aircraft;
+mod field;
 mod hud;
 mod scenery;
 mod stl;
@@ -74,6 +75,7 @@ fn main() {
                     ..default()
                 }),
         )
+        .add_plugins(MaterialPlugin::<field::Ground>::default())
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
@@ -243,11 +245,15 @@ fn setup_simulation(
             // clock so HIL timestamps never fall behind real time. Missed
             // ticks are dropped (no catch-up spiral).
             let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<SimCommand>();
+            // Optional reproducible simulation tick for screenshot comparisons.
+            let stop_tick = std::env::var("KESTREL_STOP_TICK")
+                .ok()
+                .and_then(|s| s.parse::<u32>().ok());
             std::thread::spawn(move || {
                 let tick = Duration::from_secs_f64(dt);
                 let mut next = Instant::now();
-                let mut paused = false;
-                let mut pending_steps: u32 = 0;
+                let mut paused = stop_tick.is_some();
+                let mut pending_steps = stop_tick.unwrap_or(0);
                 loop {
                     // Drain every queued command so the latest pause/resume
                     // intent wins; Step() accumulates on top of an
@@ -310,7 +316,7 @@ fn setup_simulation(
             commands.insert_resource(SimResource { snapshots });
             commands.insert_resource(SimControl {
                 tx: cmd_tx,
-                paused: false,
+                paused: stop_tick.is_some(),
             });
         }
         Err(e) => {
@@ -372,6 +378,7 @@ struct OrbitCamera {
     /// When true the focus follows the aircraft (index 0).
     follow_aircraft: bool,
     cinematic: bool,
+    survey: Option<Vec3>,
 }
 
 #[derive(Resource)]
@@ -504,6 +511,7 @@ fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<
             focus: Vec3::ZERO,
             follow_aircraft: true,
             cinematic: false,
+            survey: None,
         },
         Transform::from_xyz(0.0, 4.5, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
@@ -595,6 +603,8 @@ fn toggle_inset(
     }
 }
 fn spawn_terrain_when_ready(
+    assets: Res<AssetServer>,
+    mut ground: ResMut<Assets<field::Ground>>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -609,6 +619,8 @@ fn spawn_terrain_when_ready(
     let a = handles.albedo.clone();
     let nmap = handles.normal.clone();
     terrain::spawn_terrain_if_ready(
+        &assets,
+        &mut ground,
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -683,14 +695,61 @@ fn orbit_camera(
     keys: Res<ButtonInput<KeyCode>>,
     mouse_motion: Res<AccumulatedMouseMotion>,
     mouse_scroll: Res<AccumulatedMouseScroll>,
-    mut query: Query<(&mut OrbitCamera, &mut Transform), With<Camera3d>>,
+    mut query: Query<(&mut OrbitCamera, &mut Transform, &mut Projection), With<Camera3d>>,
     aircraft: Query<(&AircraftMarker, &Transform), Without<Camera3d>>,
 ) {
-    let Ok((mut cam, mut tf)) = query.single_mut() else {
+    let Ok((mut cam, mut tf, mut projection)) = query.single_mut() else {
         return;
     };
     let dt = time.delta_secs();
 
+    // Stabilized payload views. Keep north at the top for the nadir shot.
+    if [
+        KeyCode::Digit0,
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::KeyC,
+    ]
+    .iter()
+    .any(|k| keys.just_pressed(*k))
+    {
+        cam.survey = None;
+    }
+    for (key, direction) in [
+        (KeyCode::Digit7, Vec3::NEG_Y),
+        (KeyCode::Digit8, Vec3::new(-1., -0.75, -0.48)),
+        (KeyCode::Digit9, Vec3::new(0., -0.85, -1.)),
+    ] {
+        if keys.just_pressed(key) {
+            cam.cinematic = false;
+            cam.follow_aircraft = true;
+            cam.survey = Some(direction);
+        }
+    }
+    if let Projection::Perspective(p) = projection.as_mut() {
+        let fov = if cam.survey.is_some() { 1.10 } else { 0.59 };
+        if p.fov != fov {
+            p.fov = fov;
+        }
+    }
+    if let Some(dir) = cam.survey {
+        if let Some((_, body)) = aircraft.iter().find(|(m, _)| m.index == 0) {
+            tf.translation = body.translation - Vec3::Y * 0.36;
+            tf.look_to(
+                dir,
+                if dir == Vec3::NEG_Y {
+                    Vec3::NEG_Z
+                } else {
+                    Vec3::Y
+                },
+            );
+        }
+        return;
+    }
     if keys.just_pressed(KeyCode::KeyC) {
         cam.cinematic = !cam.cinematic;
         cam.follow_aircraft = true;

@@ -293,8 +293,10 @@ pub struct VehicleConfig {
     #[serde(default)]
     pub script_path: Option<String>,
     /// Optional built-in demo mission for Direct-mode vehicles.
-    /// "sweep" surveys the field, "orchard" follows its northern edge.
-    /// Both arm automatically and return home. Ignored unless
+    /// "sweep" surveys the field. "orchard" and "orchard100" follow the
+    /// northern edge at 12 m and 100 m above home respectively.
+    /// "box60" circles then flies a rectangular circuit at 60 m.
+    /// All arm automatically and return home. Ignored unless
     /// `input_mode = "direct"`.
     #[serde(default)]
     pub demo_mission: Option<String>,

@@ -120,7 +120,7 @@ pub(super) fn sweep_mission() -> Vec<MissionItem> {
 }
 
 /// Saanich visual demonstration. Stay on the field side of the tree line.
-fn orchard_mission() -> Vec<MissionItem> {
+fn orchard_mission(altitude: f64) -> Vec<MissionItem> {
     let mut items = Vec::new();
     add(
         &mut items,
@@ -132,7 +132,7 @@ fn orchard_mission() -> Vec<MissionItem> {
     add(
         &mut items,
         MavCmd::MAV_CMD_NAV_TAKEOFF,
-        [0., 0., -12.],
+        [0., 0., -altitude],
         0.,
         0.,
     );
@@ -140,7 +140,7 @@ fn orchard_mission() -> Vec<MissionItem> {
         add(
             &mut items,
             MavCmd::MAV_CMD_NAV_WAYPOINT,
-            [n, e, -12.],
+            [n, e, -altitude],
             0.,
             3.,
         );
@@ -148,7 +148,54 @@ fn orchard_mission() -> Vec<MissionItem> {
     add(
         &mut items,
         MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH,
-        [0., 0., -12.],
+        [0., 0., -altitude],
+        0.,
+        0.,
+    );
+    items
+}
+
+/// Clockwise circle east of the pad, then a rectangular circuit to the west.
+/// The multirotor loiter command holds a point, so use sampled arc waypoints.
+fn box60_mission() -> Vec<MissionItem> {
+    let mut items = Vec::new();
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_DO_CHANGE_SPEED,
+        [0.; 3],
+        5.,
+        -1.,
+    );
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_NAV_TAKEOFF,
+        [0., 0., -60.],
+        0.,
+        0.,
+    );
+    for i in 1..=24 {
+        let a = std::f64::consts::TAU * i as f64 / 24.;
+        add(
+            &mut items,
+            MavCmd::MAV_CMD_NAV_WAYPOINT,
+            [30. * a.sin(), 30. * (1. - a.cos()), -60.],
+            0.,
+            2.,
+        );
+    }
+    for (n, e) in [(120., 0.), (120., -80.), (0., -80.), (0., 0.)] {
+        add(
+            &mut items,
+            MavCmd::MAV_CMD_NAV_WAYPOINT,
+            [n, e, -60.],
+            0.,
+            2.,
+        );
+    }
+    add(
+        &mut items,
+        MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH,
+        [0., 0., -60.],
         0.,
         0.,
     );
@@ -163,11 +210,13 @@ impl DirectAutopilot {
     /// `MISSION_CURRENT(0)` so the state stays consistent for ground stations.
     pub fn start_demo_mission(&mut self, name: &str) -> Result<(), String> {
         let items = match name {
+            "box60" => box60_mission(),
             "sweep" => sweep_mission(),
-            "orchard" => orchard_mission(),
+            "orchard" => orchard_mission(12.),
+            "orchard100" => orchard_mission(100.),
             other => {
                 return Err(format!(
-                    "unknown demo mission '{other}' (supported: sweep, orchard)"
+                    "unknown demo mission '{other}' (supported: sweep, orchard, orchard100, box60)"
                 ));
             }
         };
@@ -188,4 +237,44 @@ impl DirectAutopilot {
         );
         Ok(())
     }
+}
+
+#[test]
+fn orchard_altitudes_preserve_horizontal_track() {
+    let low = orchard_mission(12.);
+    let high = orchard_mission(100.);
+    assert_eq!(low.len(), high.len());
+    assert_eq!(low.len(), 7);
+    for (a, b) in low.iter().zip(&high).skip(1) {
+        assert_eq!(a.command, b.command);
+        assert_eq!(a.target_ned[..2], b.target_ned[..2]);
+        assert_eq!(a.target_ned[2], -12.);
+        assert_eq!(b.target_ned[2], -100.);
+    }
+}
+
+#[test]
+fn box60_closes_circle_and_rectangle_before_return() {
+    let m = box60_mission();
+    assert_eq!(m[1].command, MavCmd::MAV_CMD_NAV_TAKEOFF);
+    for item in &m[2..26] {
+        let [n, e, d] = item.target_ned;
+        assert!((n.hypot(e - 30.) - 30.).abs() < 1e-6);
+        assert_eq!(d, -60.);
+    }
+    assert!(m[25].target_ned[0].abs() < 1e-6);
+    assert_eq!(m[25].target_ned[1], 0.);
+    assert_eq!(
+        m[26..30]
+            .iter()
+            .map(|item| item.target_ned)
+            .collect::<Vec<_>>(),
+        [
+            [120., 0., -60.],
+            [120., -80., -60.],
+            [0., -80., -60.],
+            [0., 0., -60.]
+        ]
+    );
+    assert_eq!(m[30].command, MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH);
 }
