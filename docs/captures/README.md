@@ -9,3 +9,31 @@ Linux / Xvfb. Preview JPEGs from native 1280 px PNG captures. Box60 terrain imag
 ## 前侧迎拍 · 56 s
 
 ![前侧迎拍 · 56 s](000001.jpg)
+
+## 飞行记录与回放
+
+![飞行记录与回放](Studio-10.jpg)
+
+## CAD入口
+
+![CAD入口](Studio-3.jpg)
+
+## 天气与风场
+
+![天气与风场](Studio-9.jpg)
+
+## 侧拍
+
+![侧拍](000002.jpg)
+
+## 高位斜俯
+
+![高位斜俯](000003.jpg)
+
+## 垂直俯视
+
+![垂直俯视](000004.jpg)
+
+## 环绕
+
+![环绕](000005.jpg)
