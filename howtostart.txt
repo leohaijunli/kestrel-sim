@@ -1,0 +1,67 @@
+已经给你做好了 Windows 一键编译启动脚本，支持同时启动配置 GUI 和 3D 仿真器。
+
+## 1. 下载项目
+
+**[下载 Windows 完整源码及一键启动脚本（9.4 MB）](/workspace/KestrelSim-Windows.zip)**
+
+如果你已经克隆了 GitHub 仓库，也可以[单独下载启动脚本](/workspace/kestrel-sim/Start-KestrelSim.cmd)，放在 `Cargo.toml` 同级目录。
+
+## 2. 首次安装编译环境
+
+Windows 10/11 64 位，需要安装以下三个工具。
+
+| 工具 | 下载地址 | 安装要求 |
+|---|---|---|
+| Rust | [rustup](https://rustup.rs/) | 默认 stable MSVC |
+| Visual Studio Build Tools | [微软官方下载](https://visualstudio.microsoft.com/visual-cpp-build-tools/) | 勾选「使用 C++ 的桌面开发」及 Windows SDK |
+| Python | [Python 官网](https://www.python.org/downloads/windows/) | 推荐 3.12 x64，勾选 Add Python to PATH |
+
+安装完成后建议重启电脑。
+
+## 3. 一键启动
+
+解压到例如 `D:\KestrelSim`，进入项目目录：
+
+```text
+D:\KestrelSim\kestrel-sim\
+├── Start-KestrelSim.cmd    ← 双击启动
+├── Studio-Only.cmd         ← 仅启动配置 GUI
+├── Cargo.toml
+├── assets\
+├── config\
+├── crates\
+├── src\
+└── tools\
+```
+
+双击 **`Start-KestrelSim.cmd`**，脚本会自动完成：
+
+- 检查 Rust 编译环境
+- 创建 Python 虚拟环境
+- 安装 JSBSim、NumPy、Pillow、Rasterio
+- 下载高清地图影像
+- Release 模式编译 GUI 和仿真器
+- 启动 Studio 和 3D 仿真窗口
+
+默认运行之前的 **60 米起飞 → 盘旋 → Box 航线 → 自动降落** 任务。
+
+首次编译和下载地图可能需要较长时间，后续启动会复用缓存。
+
+## 4. 切换飞行任务
+
+也可以将下列 JSON 文件直接拖到启动脚本上。
+
+| 配置文件 | 飞行任务 |
+|---|---|
+| `config\box60.json` | 60 米盘旋及矩形航线 |
+| `config\orchard.json` | 12 米林缘低空巡航 |
+| `config\orchard100.json` | 100 米高空俯视 |
+| `config\kestrel_sim.json` | 默认扫线任务 |
+
+仿真器启动后，按 `H` 隐藏仪表，`7` 垂直俯视，`8`、`9` 斜俯视，空格暂停，`Esc` 退出。
+
+---
+
+**建议优先下载完整压缩包**，其中包含这次新增的 GUI 自动启动功能。单独脚本也兼容当前 GitHub 版本，但两个窗口会独立启动。
+
+目前已通过 18 项相关测试，并在 Linux 环境验证了 GUI 自动启动及配置传递。尚未在真实 Windows 环境完成端到端编译验证，新增启动脚本也尚未推送到 GitHub。
