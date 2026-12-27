@@ -497,6 +497,7 @@ fn draw_hud_inner(
 
 /// Egui pass: draw the HUD from the latest simulation snapshot.
 pub fn draw_hud(
+    weather:Res<crate::Atmosphere>,
     mut contexts: EguiContexts,
     state: Res<crate::Presentation>,
     res: Option<Res<SimResource>>,
@@ -506,15 +507,26 @@ pub fn draw_hud(
     inset: Query<&Visibility, With<crate::Inset>>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if state.clean {
-        return;
-    }
     let Ok(ctx) = contexts.ctx_mut() else {
         return;
     };
     let screen = ctx.content_rect();
     let s = hud_scale(screen.width(), screen.height());
     let snap = res.and_then(|r| r.snapshots.lock().unwrap().first().copied());
+    if weather.0.rain_mm_h>0. {
+        let painter=ctx.layer_painter(egui::LayerId::background());
+        let t=snap.map_or(0.,|s|s.t_sec) as f32;
+        for i in 0..(weather.0.rain_mm_h.sqrt()*105.) as u32 {
+            let rand=|n:u32| (i.wrapping_mul(n).rotate_left(9) as f32)/(u32::MAX as f32);
+            let speed=0.85+rand(317349713);
+            let x=(rand(174679913)-t*0.09*speed).rem_euclid(1.);
+            let y=(rand(267490171)+t*speed).fract();
+            let start=screen.min+Vec2::new(x*screen.width(),y*screen.height());
+            painter.line_segment([start,start+Vec2::new(-1.4,10.)*speed*s],
+                Stroke::new(0.9*s,Color32::from_rgba_unmultiplied(210,230,250,64)));
+        }
+    }
+    if state.clean { return; }
     let mut close_clicked = false;
     egui::Area::new(egui::Id::new("kestrel_hud"))
         .fixed_pos(screen.min)

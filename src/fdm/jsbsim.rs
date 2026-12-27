@@ -334,6 +334,7 @@ fn build_init_json(config: &SimConfig) -> Value {
             "systems_path": j.systems_path,
             "start_engines": j.start_engines,
             "init_properties": j.init_properties,
+            "weather": config.weather,
             "lat_deg": lat,
             "lon_deg": lon,
             "alt_msl_m": alt,

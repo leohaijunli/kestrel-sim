@@ -17,16 +17,25 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config xvfb mesa-vulkan-drivers fonts-noto-cjk imagemagick ffmpeg xdotool
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config xvfb mesa-vulkan-drivers fonts-noto-cjk imagemagick ffmpeg xdotool libxkbcommon-x11-0 libxcb-xkb1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: cargo build --workspace --locked
       - run: cargo test --workspace --locked
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install jsbsim==1.3.3
+      - run: pip install jsbsim==1.3.3 pillow rasterio numpy
       - run: xvfb-run -a -s "-screen 0 1440x900x24" bash tools/verify_studio.sh
+      - name: Preview captures in build log
+        if: always()
+        run: |
+          for file in screenshots/*.png; do
+            test -f "$file" || continue
+            echo "PREVIEW:$file:$(convert "$file" -resize 760x -quality 78 jpg:- | base64 -w0)"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

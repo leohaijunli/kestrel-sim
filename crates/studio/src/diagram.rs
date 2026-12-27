@@ -76,3 +76,11 @@ fn both_previews_have_visible_geometry() {
         assert!(pixels.chunks_exact(4).filter(|p| p[3] > 0).count() > 5000);
     }
 }
+
+pub fn custom(path:&std::path::Path)->Option<Handle>{
+    let b=std::fs::read(path).ok()?;
+    if b.len()<134 || b.len()>100_000_000 || b.len()!=84+50*u32::from_le_bytes(b[80..84].try_into().ok()?) as usize {return None}
+    let radius=b[84..].chunks_exact(50).flat_map(|f|f[12..48].chunks_exact(4))
+        .map(|v|f32::from_le_bytes(v.try_into().unwrap()).abs()).fold(0.001,f32::max);
+    Some(Handle::from_rgba(W as u32,H as u32,render(&b,165./radius)))
+}

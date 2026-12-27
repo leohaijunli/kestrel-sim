@@ -21,6 +21,10 @@ use kestrel_sim::sim::Simulation;
 
 mod aircraft;
 mod export;
+mod shots;
+mod replay;
+#[derive(Resource)]
+struct Atmosphere(kestrel_sim::config::Weather);
 mod field;
 mod hud;
 mod scenery;
@@ -82,10 +86,11 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
-        .init_resource::<Presentation>()
+        .insert_resource(Presentation{clean:std::env::var("KESTREL_CLEAN").as_deref()==Ok("1"),inset:false})
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
-        .add_systems(Startup, (setup, setup_simulation, tiles::load))
+        .add_systems(Startup, (setup.after(setup_simulation), setup_simulation, tiles::load))
+        .add_systems(Update,replay::advance.before(sync_aircraft_from_sim).before(animate_props_from_sim))
         // Simulation-sync systems: copy the latest sim-thread snapshot into
         // the render world every frame.
         .add_systems(
@@ -179,13 +184,24 @@ fn setup_simulation(
         .unwrap_or_else(|_| config_path.display().to_string());
     info!("resolved config path: {config_path_display}");
     let loaded = SimConfig::from_file(&config_path);
+    let mut camera=loaded.as_ref().map(|c|c.camera.clone()).unwrap_or_default();
+    if let Ok(data)=std::env::var("KESTREL_CAMERA_JSON") {
+        camera=serde_json::from_str(&data).expect("camera settings");
+    }
+    if let Ok(mode)=std::env::var("KESTREL_SHOT"){camera.mode=mode;}
+    if let Ok(d)=std::env::var("KESTREL_CAMERA_DISTANCE"){camera.distance_m=d.parse().expect("camera distance");}
+    camera.validate().expect("camera settings");
+    commands.insert_resource(shots::Settings(camera));
+    commands.insert_resource(Atmosphere(loaded.as_ref().map(|c|c.weather).unwrap_or_default()));
+    let cad=|s:&str| (!s.is_empty()).then(||config_path.parent().unwrap().join(s));
+    let custom=loaded.as_ref().ok().and_then(|c|c.vehicles.first()).and_then(|v|cad(&v.cad_stl));
     let visual = loaded
         .as_ref()
         .ok()
         .and_then(|c| c.vehicles.first())
         .map(|v| v.visual_model)
         .unwrap_or_default();
-    let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0, visual);
+    let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0, visual, custom);
     setup_inset(&mut commands, &mut images, aircraft0);
     let cfg = match loaded {
         Ok(c) => c,
@@ -207,6 +223,13 @@ fn setup_simulation(
         }
         None => None,
     };
+    if let Some(csv)=std::env::var_os("KESTREL_REPLAY_CSV") {
+        for (i,v) in cfg.vehicles.iter().enumerate().skip(1) {
+            aircraft::spawn_aircraft(&mut commands,&mut meshes,&mut materials,i,v.visual_model,cad(&v.cad_stl));
+        }
+        replay::load(csv.into(),&cfg,&mut commands).expect("load recorded flight");
+        return;
+    }
     match Simulation::new(cfg, log_path) {
         Ok(mut sim) => {
             info!(
@@ -227,6 +250,7 @@ fn setup_simulation(
                     &mut materials,
                     i,
                     sim.config().vehicles[i].visual_model,
+                    cad(&sim.config().vehicles[i].cad_stl),
                 );
             }
             let snapshots = Arc::new(Mutex::new(
@@ -393,6 +417,7 @@ fn auto_screenshot(time: Res<Time>, mut commands: Commands, mut fired: Local<[bo
 
 #[derive(Component)]
 struct OrbitCamera {
+    shot:Option<String>,
     yaw: f32,
     pitch: f32,
     distance: f32,
@@ -431,7 +456,8 @@ struct SimControl {
     paused: bool,
 }
 
-fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<AssetServer>) {
+fn setup(settings:Res<shots::Settings>,weather:Res<Atmosphere>,mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<AssetServer>) {
+    let clouds=weather.0.cloud_pct/100.;
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
     let normal = terrain::load_normal_map(&assets);
@@ -466,7 +492,7 @@ fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(1.0, 0.94, 0.83),
-            illuminance: 5200.0,
+            illuminance: 6200.0*(1.-0.88*clouds),
             shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
@@ -488,7 +514,7 @@ fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<
     commands.spawn((
         bevy::light::Skybox {
             image: Some(sky.clone()),
-            brightness: 990.,
+            brightness: 1030.-530.*clouds,
             ..default()
         },
         AmbientLight {
@@ -515,9 +541,8 @@ fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<
         // instead of cutting off hard at its edge.
         DistanceFog {
             color: Color::srgb(0.62, 0.72, 0.78),
-            falloff: FogFalloff::Linear {
-                start: 70.0,
-                end: 1650.0,
+            falloff: FogFalloff::Exponential {
+                density: 2.996/(1000.*weather.0.visibility_km),
             },
             ..default()
         },
@@ -528,9 +553,10 @@ fn setup(mut images: ResMut<Assets<Image>>, mut commands: Commands, assets: Res<
             ..default()
         },
         OrbitCamera {
+            shot:Some(settings.0.mode.clone()),
             yaw: 0.28,
             pitch: 0.075,
-            distance: 2.1,
+            distance: settings.0.distance_m,
             focus: Vec3::ZERO,
             follow_aircraft: true,
             cinematic: false,
@@ -713,6 +739,8 @@ fn sim_time_control_keys(keys: Res<ButtonInput<KeyCode>>, control: Option<ResMut
 }
 
 fn orbit_camera(
+    settings:Res<shots::Settings>,
+    sim:Option<Res<SimResource>>,
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -726,6 +754,24 @@ fn orbit_camera(
     };
     let dt = time.delta_secs();
 
+    if let Some(i)=shots::KEYS.iter().position(|k|keys.just_pressed(*k)) {
+        cam.shot=Some(kestrel_sim::config::SHOTS[i].into());
+        cam.follow_aircraft=true;
+        cam.survey=None;
+        cam.cinematic=false;
+        cam.distance=settings.0.distance_m;
+    }
+    if cam.shot.is_some() && (mouse.pressed(MouseButton::Left)||mouse.pressed(MouseButton::Right)
+        || [KeyCode::Digit0,KeyCode::Digit1,KeyCode::Digit2,KeyCode::Digit3,KeyCode::Digit4,
+            KeyCode::Digit5,KeyCode::Digit6,KeyCode::Digit7,KeyCode::Digit8,KeyCode::Digit9,
+            KeyCode::KeyC,KeyCode::KeyA,KeyCode::KeyD,KeyCode::KeyW,KeyCode::KeyQ]
+            .iter().any(|k|keys.just_pressed(*k))) {
+        let d=tf.translation-cam.focus;
+        cam.pitch=d.normalize_or_zero().y.asin().min(1.4);
+        cam.yaw=d.x.atan2(d.z);
+        cam.distance=d.length().clamp(1.3,6000.);
+        cam.shot=None;
+    }
     // Stabilized payload views. Keep north at the top for the nadir shot.
     if [
         KeyCode::Digit0,
@@ -754,7 +800,7 @@ fn orbit_camera(
         }
     }
     if let Projection::Perspective(p) = projection.as_mut() {
-        let fov = if cam.survey.is_some() { 1.10 } else { 0.59 };
+        let fov = if cam.survey.is_some() { 1.10 } else { settings.0.fov_deg.to_radians() };
         if p.fov != fov {
             p.fov = fov;
         }
@@ -885,6 +931,11 @@ fn orbit_camera(
         }
     }
 
+    if let (Some(mode),Some(res))=(cam.shot.as_deref(),sim) {
+        let snap=res.snapshots.lock().unwrap()[0];
+        *tf=shots::pose(&settings.0,mode,&snap,cam.focus,cam.distance);
+        return;
+    }
     let dir = Vec3::new(
         cam.yaw.sin() * cam.pitch.cos(),
         cam.pitch.sin(),
@@ -898,12 +949,13 @@ fn orbit_camera(
 /// spin the corresponding propeller blade (stopped when the command is zero).
 fn animate_props_from_sim(
     time: Res<Time>,
+    playback:Option<Res<replay::Replay>>,
     capture: Option<Res<export::Capture>>,
     mut last: Local<f64>,
     res: Option<Res<SimResource>>,
     q: Query<(&mut aircraft::PropBlade, &mut Transform)>,
 ) {
-    let dt = if capture.is_some() {
+    let dt = if playback.is_some() || capture.is_some() {
         let t = res.as_ref().unwrap().snapshots.lock().unwrap()[0].t_sec;
         let delta = t - *last;
         *last = t;

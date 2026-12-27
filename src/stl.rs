@@ -15,13 +15,6 @@ pub fn load_stl_mesh(path: &std::path::Path) -> Result<Mesh, String> {
     if bytes.len() < 84 {
         return Err(format!("{}: file too small for STL", path.display()));
     }
-    // ASCII STL? ("solid" at offset 0)
-    if bytes.len() >= 5 && &bytes[..5] == b"solid" {
-        return Err(format!(
-            "{}: ASCII STL not supported (use binary STL)",
-            path.display()
-        ));
-    }
     let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
     let expected = 84 + n * 50;
     if bytes.len() < expected {

@@ -25,6 +25,7 @@ pub fn spawn_aircraft(
     materials: &mut Assets<StandardMaterial>,
     index: usize,
     visual: VisualModel,
+    custom: Option<std::path::PathBuf>,
 ) -> Entity {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let (file, hub_x, hub_y, hub_z, diameter) = match visual {
@@ -38,7 +39,7 @@ pub fn spawn_aircraft(
             0.33,
         ),
     };
-    let mesh = load_stl_mesh(&manifest.join(file)).map_err(|e| {
+    let mesh = load_stl_mesh(&custom.clone().unwrap_or_else(||manifest.join(file))).map_err(|e| {
         warn!("{e}; falling back to a placeholder box");
     });
     let mesh_handle = match mesh {
@@ -60,6 +61,7 @@ pub fn spawn_aircraft(
         ))
         .with_children(|b| {
             b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat.clone())));
+            if custom.is_some() { return; }
             let alloy = materials.add(StandardMaterial {
                 base_color: Color::srgb(0.68, 0.71, 0.74),
                 metallic: 0.78,

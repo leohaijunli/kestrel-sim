@@ -1,6 +1,7 @@
 """Run the Direct-mode simulator as a fixed-tick native frame exporter."""
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -18,8 +19,12 @@ def main():
         "--binary", type=Path, default=Path("target/release/kestrel-sim")
     )
     parser.add_argument("--config", type=Path, default=Path("config/box60.json"))
+    parser.add_argument("--replay", type=Path)
+    parser.add_argument("--shot", choices="chase front side high top orbit auto follow fixed locked".split())
+    parser.add_argument("--distance", type=float)
+    parser.add_argument("--clean", action="store_true")
     parser.add_argument("--start", type=float, default=0)
-    parser.add_argument("--seconds", type=float, default=202, help="simulated duration")
+    parser.add_argument("--seconds", type=float, help="simulated duration")
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--speed", type=float, default=4)
     parser.add_argument("--frames", type=Path, help="keep PNG files in this new folder")
@@ -33,7 +38,21 @@ def main():
     if args.stall_timeout <= 0:
         parser.error("Expected a positive stall timeout")
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
-    if not all(v.get("input_mode") == "direct" for v in cfg["vehicles"]):
+    if args.distance is not None and not 1.3 <= args.distance <= 6000:
+        parser.error("Invalid camera distance")
+    if args.replay:
+        ends = {}
+        with args.replay.open(encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                ends[row["vehicle"]] = float(row["time_s"])
+        end = min(ends.get(v["name"], 0) for v in cfg["vehicles"])
+        if args.seconds is None:
+            args.seconds = end - args.start
+        if args.start + args.seconds > end + 1e-6:
+            parser.error("Requested interval exceeds recorded flight")
+    elif args.seconds is None:
+        args.seconds = 202
+    if not args.replay and not all(v.get("input_mode") == "direct" for v in cfg["vehicles"]):
         parser.error("Only Direct-mode aircraft support fixed-tick capture")
     if not args.binary.is_file() or not shutil.which("ffmpeg"):
         parser.error("Build kestrel-sim and install FFmpeg first")
@@ -44,7 +63,7 @@ def main():
     ):
         parser.error("Check duration, start, frame rate and speed")
     step = args.speed / args.fps
-    if step < cfg["dt"]:
+    if step < cfg.get("dt", 0.004):
         parser.error("Less than one simulation tick per frame")
     count = math.ceil(args.seconds / step)
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +71,9 @@ def main():
         folder = args.frames or Path(work) / "frames"
         folder.mkdir(parents=True, exist_ok=False)
         # Never truncate the original flight log when exporting.
+        for v in cfg["vehicles"]:
+            if v.get("cad_stl"):
+                v["cad_stl"] = str((args.config.resolve().parent / v["cad_stl"]).resolve())
         cfg["log_csv"] = str(Path(work).resolve() / "capture.csv")
         config = Path(work) / "config.json"
         config.write_text(json.dumps(cfg), encoding="utf-8")
@@ -63,6 +85,15 @@ def main():
             KESTREL_FRAME_COUNT=str(count),
             KESTREL_FRAME_STEP=str(step),
         )
+        env.pop("KESTREL_REPLAY_CSV", None)
+        if args.replay:
+            env["KESTREL_REPLAY_CSV"] = str(args.replay.resolve())
+        if args.shot:
+            env["KESTREL_SHOT"] = args.shot
+        if args.distance is not None:
+            env["KESTREL_CAMERA_DISTANCE"] = str(args.distance)
+        if args.clean:
+            env["KESTREL_CLEAN"] = "1"
         # A missing texture or invalid config must not leave a batch job hanging.
         process = subprocess.Popen([args.binary.resolve()], env=env)
         seen = 0

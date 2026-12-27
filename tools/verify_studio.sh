@@ -1,9 +1,28 @@
 set -eu
-mkdir -p screenshots
-target/debug/kestrel-studio config/box60.json &
-pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
-window=$(timeout 30 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
-test -n "$window"
-sleep 2
-import -window "$window" screenshots/Studio.png
+mkdir -p screenshots logs
+export WGPU_BACKEND=vulkan
+export XDG_RUNTIME_DIR="$(mktemp -d)"
+python - <<'PY'
+import json
+from pathlib import Path
+c=json.loads(Path("config/box60.json").read_text())
+c["camera"]=dict(mode="follow",north_m=100,east_m=-7,height_m=62.5)
+Path("logs/check.json").write_text(json.dumps(c))
+PY
+for page in 11 9 3 10; do
+    KESTREL_STUDIO_PAGE=$page target/debug/kestrel-studio logs/check.json &
+    pid=$!
+    window=$(timeout 20 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
+    test -n "$window"
+    sleep 2
+    import -window "$window" "screenshots/Studio-$page.png"
+    kill "$pid" || true
+    wait "$pid" || true
+done
+target/debug/kestrel_headless --config logs/check.json --duration 95
+head -2 logs/box60.csv
+python tools/fetch_scene.py --imagery-only --zoom 16 --albedo-px 2048
+python tools/native_video.py logs/angles.mp4 --binary target/debug/kestrel-sim --config logs/check.json --replay logs/box60.csv --shot auto --start 48 --fps 1 --speed 8 --seconds 41 --frames logs/angles
+cp logs/angles/*.png screenshots/
+python tools/native_video.py logs/tracking.mp4 --binary target/debug/kestrel-sim --config logs/check.json --replay logs/box60.csv --shot fixed --start 87 --fps 1 --speed 1 --seconds 1 --frames logs/tracking
+cp logs/tracking/000000.png screenshots/Tracking.png

@@ -50,6 +50,7 @@ Record layout (30 f64 per vehicle):
 
 import json
 import math
+import random
 import os
 import struct
 import sys
@@ -128,6 +129,7 @@ class Vehicle:
         self.dt = dt
         self.kind = spec.get("control", "quad_x")
         self.model = spec.get("model", "F450")
+        self.weather = spec.get("weather", {})
         self.fdm = self._make_fdm()
 
     def _make_fdm(self):
@@ -185,6 +187,13 @@ class Vehicle:
         ):
             self._safe_set(fdm, prop, value)
 
+        self.rng = random.Random(self.weather.get("seed", 42))
+        self.noise = [0.0]*3
+        self.weather_time = 0.0
+        if self.weather:
+            fdm["atmosphere/P-sl-psf"] = self.weather["pressure_hpa"] * 2.088543423
+            fdm["atmosphere/delta-T"] = (self.weather["temperature_c"] - 15.0) * 1.8
+            fdm["atmosphere/relative-humidity"] = self.weather["humidity_pct"]
         ok = fdm.run_ic()
         if ok is False:
             raise RuntimeError("run_ic() failed for model '%s'" % self.model)
@@ -284,6 +293,15 @@ class Vehicle:
                     pass
 
     def apply_wind(self, wind_ned):
+        self.weather_time += self.dt
+        sigma = self.weather.get("turbulence_mps", 0)
+        gust = self.weather.get("gust_mps", 0)
+        if gust or sigma:
+            a = math.exp(-self.dt / 1.8)
+            scale = sigma * math.sqrt(1.0 - a*a)
+            self.noise = [a*x + scale*self.rng.gauss(0, 1) for x in self.noise]
+            wind_ned = [v+n for v,n in zip(wind_ned, self.noise)]
+            wind_ned[0] += gust * math.sin(self.weather_time * math.tau / 12)
         self.set("atmosphere/wind-north-fps", wind_ned[0] * M_TO_FT)
         self.set("atmosphere/wind-east-fps", wind_ned[1] * M_TO_FT)
         self.set("atmosphere/wind-down-fps", wind_ned[2] * M_TO_FT)
@@ -385,6 +403,22 @@ def main():
             raise ValueError("at most 16 vehicles are supported")
 
         vehicles = [Vehicle(jsbsim, spec, dt) for spec in specs]
+        if init.get("catalog"):
+            fdm = vehicles[0].fdm
+            rows = []
+            for entry in fdm.get_property_catalog():
+                path, _, access = entry.rpartition(" ")
+                value = None
+                if "R" in access:
+                    try:
+                        v = fdm.get_property_value(path)
+                        if math.isfinite(v):
+                            value = v
+                    except Exception:
+                        pass
+                rows.append([path, access.strip("()"), value])
+            send_json({"ok": True, "catalog": rows})
+            return 0
         send_json(
             {
                 "ok": True,

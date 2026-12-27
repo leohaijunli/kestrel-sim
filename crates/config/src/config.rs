@@ -57,6 +57,10 @@ pub struct SimConfig {
     /// Constant wind vector in NED (m/s). Zero = calm air.
     #[serde(default)]
     pub wind_ned_mps: Vec3,
+    #[serde(default)]
+    pub camera: CameraConfig,
+    #[serde(default)]
+    pub weather: Weather,
     /// Optional CSV log path (absolute or relative to the crate manifest dir).
     #[serde(default)]
     pub log_csv: Option<String>,
@@ -251,6 +255,8 @@ pub enum VisualModel {
 pub struct VehicleConfig {
     #[serde(default)]
     pub visual_model: VisualModel,
+    #[serde(default)]
+    pub cad_stl: String,
     pub name: String,
     /// MAVLink system id of the simulated vehicle (autopilot component = `compid`).
     pub sysid: u8,
@@ -550,6 +556,8 @@ impl SimConfig {
         {
             return Err("home latitude/longitude/altitude out of range".into());
         }
+        self.camera.validate()?;
+        self.weather.validate()?;
         if self.wind_ned_mps.iter().any(|v| !v.is_finite()) {
             return Err("wind_ned_mps must be finite".into());
         }
@@ -858,4 +866,77 @@ mod tests {
         let bad = base.replace("\"fdm\"", "\"hil_channels\": [0, 1], \"fdm\"");
         assert!(SimConfig::from_json(&bad).is_err());
     }
+}
+
+pub const SHOTS: [&str; 10] = ["chase","front","side","high","top","orbit","auto","follow","fixed","locked"];
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CameraConfig {
+    pub mode: String,
+    pub distance_m: f32,
+    pub azimuth_deg: f32,
+    pub elevation_deg: f32,
+    pub north_m: f32,
+    pub east_m: f32,
+    pub height_m: f32,
+    pub heading_deg: f32,
+    pub pitch_deg: f32,
+    pub fov_deg: f32,
+    pub orbit_period_s: f32,
+}
+impl Default for CameraConfig {
+    fn default() -> Self {
+        Self { mode: "chase".into(), distance_m:5., azimuth_deg:30., elevation_deg:15.,
+            north_m:-8., east_m:0., height_m:2., heading_deg:0., pitch_deg:10.,
+            fov_deg:34., orbit_period_s:32. }
+    }
+}
+impl CameraConfig {
+    pub fn validate(&self)->Result<(),String> {
+        if !SHOTS.contains(&self.mode.as_str()) { return Err("未知摄像机模式".into()) }
+        for (key,v,min,max) in [
+            ("距离",self.distance_m,1.3,6000.),("方位",self.azimuth_deg,-180.,180.),
+            ("俯角",self.elevation_deg,0.,89.),("北",self.north_m,-6000.,6000.),
+            ("东",self.east_m,-6000.,6000.),("高度",self.height_m,0.,6000.),
+            ("朝向",self.heading_deg,0.,360.),("镜头俯角",self.pitch_deg,-89.,89.),
+            ("视场角",self.fov_deg,5.,120.),("环绕周期",self.orbit_period_s,2.,600.)] {
+            if !(min..=max).contains(&v) {return Err(format!("摄像机{key}范围 {min} – {max}"))}
+        }
+        Ok(())
+    }
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Weather {
+    pub temperature_c:f32, pub pressure_hpa:f32, pub humidity_pct:f32,
+    pub gust_mps:f32, pub turbulence_mps:f32, pub seed:u32,
+    pub cloud_pct:f32, pub visibility_km:f32, pub rain_mm_h:f32,
+}
+impl Default for Weather {
+    fn default()->Self {
+        Self { temperature_c:15., pressure_hpa:1013.25, humidity_pct:0.,
+            gust_mps:0., turbulence_mps:0., seed:42, cloud_pct:10.,
+            visibility_km:30., rain_mm_h:0. }
+    }
+}
+impl Weather {
+    pub fn validate(&self)->Result<(),String> {
+        for (name,v,a,b) in [
+            ("温度", self.temperature_c,-60.,55.), ("气压",self.pressure_hpa,850.,1100.),
+            ("湿度",self.humidity_pct,0.,100.), ("阵风",self.gust_mps,0.,50.),
+            ("湍流",self.turbulence_mps,0.,20.), ("云量",self.cloud_pct,0.,100.),
+            ("能见度",self.visibility_km,0.05,100.), ("降雨",self.rain_mm_h,0.,150.)] {
+            if !(a..=b).contains(&v) { return Err(format!("{name}范围 {a} – {b}")) }
+        }
+        Ok(())
+    }
+}
+#[test]
+fn flight_settings_ranges() {
+    for mode in SHOTS {
+        assert!(CameraConfig{mode:mode.into(),..Default::default()}.validate().is_ok());
+    }
+    assert!(CameraConfig{fov_deg:0.,..Default::default()}.validate().is_err());
+    assert!(Weather{visibility_km:f32::NAN,..Default::default()}.validate().is_err());
 }

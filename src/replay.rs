@@ -1,0 +1,101 @@
+//! Read the native CSV once. Playback never constructs an FDM or binds to MAVLink.
+use super::{SimResource, VehicleSnapshot};
+use bevy::prelude::*;
+use kestrel_sim::math::{quat_from_euler,quat_normalize};
+use std::sync::{Arc,Mutex};
+
+#[derive(Resource)]
+pub struct Replay {
+    tracks:Vec<Vec<VehicleSnapshot>>,
+    cursor:f64,
+    end:f64,
+    paused:bool,
+}
+
+fn interpolate(track:&[VehicleSnapshot], t:f64)->VehicleSnapshot {
+    let n=track.partition_point(|s|s.t_sec<=t);
+    let mut a=track[n.saturating_sub(1)];
+    if n>0 && n<track.len() {
+        let b=track[n];
+        let x=(t-a.t_sec)/(b.t_sec-a.t_sec);
+        for i in 0..3 {
+            a.pos_ned[i]+=x*(b.pos_ned[i]-a.pos_ned[i]);
+            a.vel_ned[i]+=x*(b.vel_ned[i]-a.vel_ned[i]);
+        }
+        a.throttle+=x*(b.throttle-a.throttle);
+        let dot:f64=a.quat.iter().zip(b.quat).map(|(u,v)|u*v).sum();
+        let angle=dot.abs().min(1.).acos();
+        let (u,v)=if angle<1e-5 {(1.-x,x)} else {
+            (((1.-x)*angle).sin()/angle.sin(),(x*angle).sin()/angle.sin())
+        };
+        for i in 0..4 {
+            a.motors[i]+=x as f32*(b.motors[i]-a.motors[i]);
+            a.quat[i]=u*a.quat[i]+v*dot.signum()*b.quat[i];
+        }
+        a.quat=quat_normalize(a.quat);
+    }
+    a.t_sec=t;
+    a
+}
+
+pub fn load(path:std::path::PathBuf,cfg:&super::SimConfig,commands:&mut Commands)->anyhow::Result<()> {
+    let mut tracks=vec![Vec::<VehicleSnapshot>::new();cfg.vehicles.len()];
+    let mut csv=csv::Reader::from_path(path)?;
+    let header=csv.headers()?.clone();
+    let mut modes=std::collections::HashMap::<String,&'static str>::new();
+    for row in csv.records() {
+        let row=row?;
+        let field=|name:&str|->anyhow::Result<&str>{
+            let i=header.iter().position(|h|h==name).ok_or_else(||anyhow::anyhow!("missing {name}"))?;
+            Ok(&row[i])
+        };
+        let val=|name:&str|->anyhow::Result<f64>{
+            let v=field(name)?.parse::<f64>()?;
+            anyhow::ensure!(v.is_finite(),"nonfinite {name}");
+            Ok(v)
+        };
+        let name=field("vehicle")?;
+        let i=cfg.vehicles.iter().position(|v|v.name==name).ok_or_else(||anyhow::anyhow!("unknown vehicle {name}"))?;
+        let mode=field("mode")?;
+        anyhow::ensure!(mode.len()<=64 && modes.len()<256,"invalid mode table");
+        let mode=*modes.entry(mode.into()).or_insert_with(||Box::leak(mode.to_owned().into_boxed_str()));
+        let t=val("time_s")?;
+        anyhow::ensure!(t>=0. && tracks[i].last().is_none_or(|s|s.t_sec<t),"non-monotonic log");
+        tracks[i].push(VehicleSnapshot {
+            t_sec:t, pos_ned:[val("pos_n_m")?,val("pos_e_m")?,val("pos_d_m")?],
+            vel_ned:[val("vn_mps")?,val("ve_mps")?,val("vd_mps")?],
+            quat:quat_from_euler(val("roll_deg")?.to_radians(),val("pitch_deg")?.to_radians(),val("yaw_deg")?.to_radians()),
+            throttle:val("throttle")?,on_ground:field("on_ground")?=="1",
+            armed:field("armed")?=="1",mode,has_autopilot:mode!="HIL",
+            motors:[val("act0")? as f32,val("act1")? as f32,val("act2")? as f32,val("act3")? as f32],
+        });
+    }
+    anyhow::ensure!(tracks.iter().all(|v|!v.is_empty()),"incomplete flight log");
+    let end=tracks.iter().map(|v|v.last().unwrap().t_sec).fold(f64::INFINITY,f64::min);
+    let cursor=std::env::var("KESTREL_START_SEC").unwrap_or_else(|_|"0".into()).parse::<f64>()?;
+    anyhow::ensure!((0.0..=end).contains(&cursor),"start time outside log");
+    super::export::Capture::setup(cfg.dt,commands);
+    let initial=tracks.iter().map(|v|interpolate(v,cursor)).collect();
+    commands.insert_resource(SimResource{snapshots:Arc::new(Mutex::new(initial))});
+    commands.insert_resource(Replay{tracks,cursor,end,paused:false});
+    Ok(())
+}
+
+pub fn advance(replay:Option<ResMut<Replay>>,sim:Option<Res<SimResource>>,
+    clock:Res<Time<Real>>, keys:Res<ButtonInput<KeyCode>>, capture:Option<Res<super::export::Capture>>) {
+    let (Some(mut r),Some(sim))=(replay,sim) else {return};
+    if let Some(job)=capture {
+        r.cursor=job.timestamp();
+    } else {
+        if keys.just_pressed(KeyCode::Space) {r.paused=!r.paused;}
+        if !r.paused { r.cursor+=clock.delta_secs_f64(); }
+        if keys.just_pressed(KeyCode::ArrowLeft) {r.cursor-=5.;}
+        if keys.just_pressed(KeyCode::ArrowRight) {r.cursor+=5.;}
+        if keys.just_pressed(KeyCode::Home) {r.cursor=0.;}
+        r.cursor=r.cursor.clamp(0.,r.end);
+        if r.cursor>=r.end {r.paused=true;}
+    }
+    for (s,track) in sim.snapshots.lock().unwrap().iter_mut().zip(&r.tracks) {
+        *s=interpolate(track,r.cursor);
+    }
+}

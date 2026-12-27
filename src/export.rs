@@ -21,6 +21,9 @@ fn tick(start: u32, stride: f64, index: u32) -> u32 {
     start + (stride * f64::from(index)).round() as u32
 }
 impl Capture {
+    pub fn timestamp(&self)->f64 {
+        f64::from(tick(self.start,self.stride,self.index))*self.dt
+    }
     pub fn setup(dt: f64, commands: &mut Commands) -> Option<u32> {
         let directory = PathBuf::from(std::env::var_os("KESTREL_FRAMES")?);
         let read = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("missing {key}"));
@@ -75,7 +78,7 @@ pub fn request(
 fn saved(
     shot: On<ScreenshotCaptured>,
     mut job: ResMut<Capture>,
-    control: Res<SimControl>,
+    control: Option<Res<SimControl>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let path = job.directory.join(format!("{:06}.png", job.index));
@@ -97,10 +100,11 @@ fn saved(
         return;
     }
     let delta = tick(job.start, job.stride, job.index) - previous;
-    control
-        .tx
+    if let Some(control)=control {
+        control.tx
         .send(SimCommand::Step(delta))
         .expect("simulation stopped");
+    }
     // The next frame must pass through sync_aircraft_from_sim before capture.
     job.warmup = 1;
     job.busy = false;

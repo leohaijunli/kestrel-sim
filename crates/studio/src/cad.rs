@@ -1,0 +1,47 @@
+//! Normalize dropped ASCII or binary STL files to binary STL in metres.
+use std::{fs,path::Path};
+pub fn import(source:&Path,project:&Path,unit:&str)->Result<String,String>{
+    let scale:f32=match unit {"mm"=>0.001,"cm"=>0.01,_=>1.};
+    if fs::metadata(source).map_err(|e|e.to_string())?.len()>100_000_000{return Err("模型超过 100 MB".into())}
+    let bytes=fs::read(source).map_err(|e|e.to_string())?;
+    let mut out=vec![0u8;84];
+    let mut points=Vec::<[f32;3]>::new();
+    let binary=bytes.len()>=84 && u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize*50+84==bytes.len();
+    if binary {
+        for face in bytes[84..].chunks_exact(50){
+            for v in face[12..48].chunks_exact(12){
+                points.push(std::array::from_fn(|i|f32::from_le_bytes(v[i*4..i*4+4].try_into().unwrap())*scale));
+            }
+        }
+    }else{
+        for line in std::str::from_utf8(&bytes).map_err(|_|"无效 STL")?.lines(){
+            let mut fields=line.split_whitespace();
+            if fields.next()!=Some("vertex"){continue}
+            let mut point=[0.;3];
+            for x in &mut point{*x=fields.next().ok_or("顶点不完整")?.parse::<f32>().map_err(|_|"无效顶点")?*scale;}
+            points.push(point);
+        }
+    }
+    if points.is_empty() || points.len()%3!=0 || points.iter().flatten().any(|x|!x.is_finite()||x.abs()>1000.) {
+        return Err("请检查 STL 和导入单位".into())
+    }
+    for f in points.chunks_exact(3) {
+        let a:[f32;3]=std::array::from_fn(|i|f[1][i]-f[0][i]);
+        let b:[f32;3]=std::array::from_fn(|i|f[2][i]-f[0][i]);
+        let n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+        let len=n.iter().map(|v|v*v).sum::<f32>().sqrt();
+        if len<=1e-12 {continue}
+        for v in n {out.extend((v/len).to_le_bytes());}
+        for v in f.iter().flatten(){out.extend(v.to_le_bytes());}
+        out.extend([0,0]);
+    }
+    let count=((out.len()-84)/50) as u32;
+    if count==0 {return Err("没有有效三角面".into())}
+    out[80..84].copy_from_slice(&count.to_le_bytes());
+    let name=format!("models/{}.stl",crate::runs::stamp());
+    let dest=project.parent().unwrap().join(&name);
+    fs::create_dir_all(dest.parent().unwrap()).map_err(|e|e.to_string())?;
+    use std::io::Write;
+    fs::File::create_new(dest).and_then(|mut f|f.write_all(&out)).map_err(|e|e.to_string())?;
+    Ok(name)
+}
