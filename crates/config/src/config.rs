@@ -60,6 +60,8 @@ pub struct SimConfig {
     #[serde(default)]
     pub camera: CameraConfig,
     #[serde(default)]
+    pub director: Director,
+    #[serde(default)]
     pub weather: Weather,
     /// Optional CSV log path (absolute or relative to the crate manifest dir).
     #[serde(default)]
@@ -557,6 +559,7 @@ impl SimConfig {
             return Err("home latitude/longitude/altitude out of range".into());
         }
         self.camera.validate()?;
+        self.director.validate()?;
         self.weather.validate()?;
         if self.wind_ned_mps.iter().any(|v| !v.is_finite()) {
             return Err("wind_ned_mps must be finite".into());
@@ -939,4 +942,64 @@ fn flight_settings_ranges() {
     }
     assert!(CameraConfig{fov_deg:0.,..Default::default()}.validate().is_err());
     assert!(Weather{visibility_km:f32::NAN,..Default::default()}.validate().is_err());
+}
+
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct Cut {
+    pub time_s: f64,
+    pub slot: usize,
+}
+
+#[derive(Clone,Debug,Serialize,Deserialize)]
+#[serde(default)]
+pub struct Director {
+    pub enabled: bool,
+    pub names: [String;4],
+    pub cameras: [CameraConfig;4],
+    pub cuts: Vec<Cut>,
+}
+impl Default for Director {
+    fn default()->Self{
+        Self{
+            enabled:false,
+            names:["Chase","Side","Ground","Aerial"].map(String::from),
+            cameras:["chase","side","fixed","high"].map(|mode| CameraConfig{mode:mode.into(),..Default::default()}),
+            cuts:vec![Cut{time_s:0.,slot:0}],
+        }
+    }
+}
+impl Director {
+    pub fn validate(&self)->Result<(),String>{
+        for (i,cam) in self.cameras.iter().enumerate(){
+            if self.names[i].trim().is_empty() || self.names[i].chars().count()>32{
+                return Err(format!("机位 {} 名称长度应为 1 至 32 字",i+1));
+            }
+            cam.validate().map_err(|e|format!("机位 {}  {e}",i+1))?;
+        }
+        if self.cuts.len()>256 || self.cuts.first().is_none_or(|c|c.time_s!=0.){
+            return Err("时间轴须从 0 秒开始，最多 256 个镜头".into());
+        }
+        let mut last=-1.;
+        for cut in &self.cuts {
+            if !cut.time_s.is_finite() || cut.time_s<=last || cut.slot>=4{
+                return Err("切镜时间须严格递增，机位索引为 0 至 3".into());
+            }
+            last=cut.time_s;
+        }
+        Ok(())
+    }
+    pub fn active(&self,t:f64)->usize{
+        self.cuts[self.cuts.partition_point(|cut|cut.time_s<=t).saturating_sub(1)].slot
+    }
+}
+#[test]
+fn director_cuts_are_absolute_and_seekable(){
+    let mut d=Director::default();
+    d.cuts.push(Cut{time_s:2.5,slot:2});
+    assert!(d.validate().is_ok());
+    assert_eq!(d.active(99.),2);
+    assert_eq!(d.active(2.499),0);
+    assert_eq!(d.active(2.5),2);
+    d.cuts.push(Cut{time_s:2.5,slot:4});
+    assert!(d.validate().is_err());
 }

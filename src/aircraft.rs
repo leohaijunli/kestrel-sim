@@ -135,6 +135,7 @@ pub fn spawn_aircraft(
                         0.003,
                     )),
                     PropBlade {
+                        vehicle:index,
                         base_rot: Quat::IDENTITY,
                         phase: 0.0,
                         motor,
@@ -204,6 +205,7 @@ pub fn spawn_nose_camera(commands: &mut Commands, aircraft_root: Entity, target:
 /// world space.
 #[derive(Component)]
 pub struct PropBlade {
+    pub vehicle:usize,
     pub base_rot: Quat,
     pub phase: f32,
     /// Motor index (0..4) this blade belongs to.
@@ -217,16 +219,19 @@ pub struct PropBlade {
 /// zero means stopped: the blade keeps its current angle instead of idling.
 pub fn animate_props_with(
     dt: f32,
-    motors: [f32; 4],
+    snapshots:&[kestrel_sim::main_types::VehicleSnapshot],
+    playback:Option<&crate::replay::Replay>,
     mut q: Query<(&mut PropBlade, &mut Transform)>,
 ) {
     for (mut blade, mut tf) in &mut q {
-        let cmd = motors
+        let cmd = snapshots[blade.vehicle].motors
             .get(blade.motor)
             .copied()
             .unwrap_or(0.0)
             .clamp(0.0, 1.0);
-        if cmd > 0.005 {
+        if let Some(record)=playback{
+            blade.phase=record.angle(blade.vehicle,blade.motor);
+        }else if cmd > 0.005 {
             // Visually readable spin rate (rad/s) proportional to motor command.
             let omega = 4.0 + 32.0 * cmd;
             blade.phase = (blade.phase + dt * omega) % std::f32::consts::TAU;

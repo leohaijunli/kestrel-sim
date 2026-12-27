@@ -22,6 +22,7 @@ use kestrel_sim::sim::Simulation;
 mod aircraft;
 mod export;
 mod shots;
+mod director;
 mod replay;
 #[derive(Resource)]
 struct Atmosphere(kestrel_sim::config::Weather);
@@ -108,6 +109,7 @@ fn main() {
             Update,
             (
                 orbit_camera.after(sync_aircraft_from_sim),
+                director::switch.after(orbit_camera),
                 window_shortcuts,
                 sim_time_control_keys.run_if(not(resource_exists::<export::Capture>)),
             ),
@@ -192,6 +194,7 @@ fn setup_simulation(
     if let Ok(d)=std::env::var("KESTREL_CAMERA_DISTANCE"){camera.distance_m=d.parse().expect("camera distance");}
     camera.validate().expect("camera settings");
     commands.insert_resource(shots::Settings(camera));
+    commands.insert_resource(director::Desk::new(loaded.as_ref().map(|cfg|cfg.director.clone()).unwrap_or_default()));
     commands.insert_resource(Atmosphere(loaded.as_ref().map(|c|c.weather).unwrap_or_default()));
     let cad=|s:&str| (!s.is_empty()).then(||config_path.parent().unwrap().join(s));
     let custom=loaded.as_ref().ok().and_then(|c|c.vehicles.first()).and_then(|v|cad(&v.cad_stl));
@@ -511,6 +514,7 @@ fn setup(settings:Res<shots::Settings>,weather:Res<Atmosphere>,mut images: ResMu
         .build(),
     ));
     let sky = images.add(scenery::daylight(896));
+    director::screens(&mut commands,&mut images,sky.clone(),clouds,weather.0.visibility_km);
     commands.spawn((
         bevy::light::Skybox {
             image: Some(sky.clone()),
@@ -963,10 +967,10 @@ fn animate_props_from_sim(
     } else {
         time.delta_secs()
     };
-    let motors = res
-        .and_then(|r| r.snapshots.lock().unwrap().first().map(|s| s.motors))
-        .unwrap_or([0.0; 4]);
-    aircraft::animate_props_with(dt, motors, q);
+    if let Some(sim)=res {
+        let snapshots=sim.snapshots.lock().unwrap();
+        aircraft::animate_props_with(dt,&snapshots,playback.as_deref(),q);
+    }
 }
 
 /// One-shot diagnostic: report the camera pose and the terrain entity so a

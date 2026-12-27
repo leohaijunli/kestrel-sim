@@ -7,9 +7,37 @@ use std::sync::{Arc,Mutex};
 #[derive(Resource)]
 pub struct Replay {
     tracks:Vec<Vec<VehicleSnapshot>>,
+    phases:Vec<Vec<[f64;4]>>,
     cursor:f64,
     end:f64,
     paused:bool,
+}
+
+fn speed(command:f32)->f64{
+    if command>0.005 {4.+32.*f64::from(command.min(1.))} else {0.}
+}
+fn phases(track:&[VehicleSnapshot])->Vec<[f64;4]>{
+    let mut result=vec![[0.;4]];
+    for span in track.windows(2){
+        let last=*result.last().unwrap();
+        result.push(std::array::from_fn(|m|last[m]+0.5*(span[1].t_sec-span[0].t_sec)
+            *(speed(span[0].motors[m])+speed(span[1].motors[m]))));
+    }
+    result
+}
+impl Replay {
+    pub fn angle(&self,vehicle:usize,motor:usize)->f32{
+        let track=&self.tracks[vehicle];
+        let i=track.partition_point(|s|s.t_sec<=self.cursor).saturating_sub(1);
+        let mut angle=self.phases[vehicle][i][motor];
+        if let Some(next)=track.get(i+1){
+            let dt=(self.cursor-track[i].t_sec).max(0.);
+            let w=speed(track[i].motors[motor]);
+            let dw=speed(next.motors[motor])-w;
+            angle+=dt*(w+0.5*dw*dt/(next.t_sec-track[i].t_sec));
+        }
+        (angle%std::f64::consts::TAU) as f32
+    }
 }
 
 fn interpolate(track:&[VehicleSnapshot], t:f64)->VehicleSnapshot {
@@ -77,7 +105,8 @@ pub fn load(path:std::path::PathBuf,cfg:&super::SimConfig,commands:&mut Commands
     super::export::Capture::setup(cfg.dt,commands);
     let initial=tracks.iter().map(|v|interpolate(v,cursor)).collect();
     commands.insert_resource(SimResource{snapshots:Arc::new(Mutex::new(initial))});
-    commands.insert_resource(Replay{tracks,cursor,end,paused:false});
+    let phases=tracks.iter().map(|t|phases(t)).collect();
+    commands.insert_resource(Replay{tracks,phases,cursor,end,paused:false});
     Ok(())
 }
 
@@ -107,6 +136,16 @@ mod tests {
         VehicleSnapshot{t_sec:t,pos_ned:[t,0.,-60.],vel_ned:[1.,0.,0.],
             quat:quat_from_euler(0.,0.,yaw.to_radians()),throttle:0.5,
             motors:[0.5;4],has_autopilot:true,armed:t<2.,on_ground:false,mode:"AUTO"}
+    }
+    #[test]
+    fn blade_phase_depends_on_log_not_seek_history(){
+        let track=vec![sample(0.,0.),sample(1.,0.),sample(2.,0.)];
+        let mut replay=Replay{phases:vec![phases(&track)],tracks:vec![track],cursor:1.15,end:2.,paused:true};
+        let angle=replay.angle(0,1);
+        replay.cursor=0.1;
+        assert_ne!(angle,replay.angle(0,1));
+        replay.cursor=1.15;
+        assert_eq!(angle,replay.angle(0,1));
     }
     #[test]
     fn crosses_heading_wrap_without_reversing(){

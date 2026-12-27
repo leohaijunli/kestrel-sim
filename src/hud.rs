@@ -497,6 +497,7 @@ fn draw_hud_inner(
 
 /// Egui pass: draw the HUD from the latest simulation snapshot.
 pub fn draw_hud(
+    desk:Res<crate::director::Desk>,
     weather:Res<crate::Atmosphere>,
     mut contexts: EguiContexts,
     state: Res<crate::Presentation>,
@@ -525,6 +526,23 @@ pub fn draw_hud(
             painter.line_segment([start,start+Vec2::new(-1.4,10.)*speed*s],
                 Stroke::new(0.9*s,Color32::from_rgba_unmultiplied(210,230,250,64)));
         }
+    }
+    if desk.grid{
+        let painter=ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground,egui::Id::new("desk")));
+        let size=screen.size()*0.5;
+        for i in 0..4{
+            let origin=screen.min+Vec2::new((i%2) as f32*size.x,(i/2) as f32*size.y);
+            let rect=Rect::from_min_size(origin,size);
+            let active=desk.active==i;
+            let color=if active {Color32::from_rgb(70,225,169)}else{Color32::from_rgb(107,190,251)};
+            painter.rect_stroke(rect,0.,Stroke::new(if active{3.}else{1.},color),StrokeKind::Inside);
+            let badge=Rect::from_min_size(origin+Vec2::splat(12.),Vec2::new(190.,27.));
+            painter.rect_filled(badge,4.,Color32::from_black_alpha(198));
+            painter.text(badge.left_center()+Vec2::new(8.,0.),Align2::LEFT_CENTER,
+                format!("CAM {:02}  {}  {:06.2}s",i+1,if active{"PGM"}else{"   "},desk.time),
+                FontId::monospace(14.),color);
+        }
+        return;
     }
     if state.clean { return; }
     let mut close_clicked = false;

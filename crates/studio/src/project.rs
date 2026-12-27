@@ -136,6 +136,22 @@ mod tests {
         (d, Project::open(p).unwrap())
     }
     #[test]
+    fn sparse_scene_persists_independent_camera_slots(){
+        let (_dir,mut project)=sample();
+        project.edits.insert("/director/enabled".into(),"true".into());
+        project.edits.insert("/director/names/1".into(),"East".into());
+        project.edits.insert("/director/cameras/1/mode".into(),"locked".into());
+        project.edits.insert("/director/cameras/1/east_m".into(),"12.5".into());
+        project.edits.insert("/director/cuts".into(),r#"[{"time_s":0,"slot":0},{"time_s":8,"slot":1}]"#.into());
+        project.save().unwrap();
+        let (_,cfg)=Project::open(project.path).unwrap().draft().unwrap();
+        assert!(cfg.director.enabled);
+        assert_eq!(cfg.director.names[1],"East");
+        assert_eq!(cfg.director.cameras[0].mode,"chase");
+        assert_eq!(cfg.director.cameras[1].east_m,12.5);
+        assert_eq!(cfg.director.active(8.),1);
+    }
+    #[test]
     fn camera_and_weather_survive_archiving() {
         let (_dir,mut project)=sample();
         project.edits.insert("/camera/mode".into(),"follow".into());
