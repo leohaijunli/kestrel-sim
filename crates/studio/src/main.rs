@@ -454,23 +454,54 @@ impl Studio {
             };
             body = body.push(self.field(label, &key));
         }
-        let mut info = column![
-            text("当前飞行器").size(20),
-            pick_list(
-                (1..=count).collect::<Vec<_>>(),
-                Some(self.vehicle + 1),
-                Msg::Vehicle
-            ),
-            text(val("name")).color(MUTED),
-            text(val("visual_model")).size(22).color(BLUE),
-            text(format!("JSBSim  /  {}", val("fdm/model")))
-                .size(18)
-                .color(BLUE),
-            text(val("fdm/control")),
-            text(val("input_mode"))
-        ]
-        .spacing(14)
-        .padding(18);
+        let mut info = column![text("当前飞行器").size(18)].spacing(16).padding(20);
+        let names: Vec<_> = (0..count)
+            .map(|i| format!("{:02}   {}", i + 1, p.value(&format!("/vehicles/{i}/name"))))
+            .collect();
+        let selected = names[self.vehicle].clone();
+        if count == 1 {
+            info = info.push(text(selected).size(20).color(BLUE));
+        } else {
+            let choices = names.clone();
+            info = info.push(
+                pick_list(names, Some(selected), move |name| {
+                    let index = choices
+                        .iter()
+                        .position(|s| s == &name)
+                        .expect("listed vehicle");
+                    Msg::Vehicle(index + 1)
+                })
+                .width(Fill),
+            );
+        }
+        let visual = match val("visual_model").as_str() {
+            "tarot650" => "Tarot 650",
+            _ => "Iris",
+        };
+        let layout = match val("fdm/control").as_str() {
+            "quad_x" => "X 型四旋翼",
+            _ => "固定翼",
+        };
+        let control = match val("input_mode").as_str() {
+            "direct" => "内置飞控",
+            _ => "外部飞控 (HIL)",
+        };
+        let detail = |label: &'static str, value: String| {
+            row![
+                text(label).size(14).color(MUTED).width(82),
+                text(value).size(15).width(Fill).align_x(iced::Right)
+            ]
+            .align_y(iced::Center)
+        };
+        info = info.push(horizontal_rule(1)).push(
+            column![
+                detail("外观模型", visual.into()),
+                detail("动力学", format!("JSBSim · {}", val("fdm/model"))),
+                detail("机架构型", layout.into()),
+                detail("控制方式", control.into()),
+            ]
+            .spacing(12),
+        );
         if self.page == 4 {
             info = info.push(
                 image(diagram::preview(val("visual_model") == "tarot650"))
@@ -480,9 +511,11 @@ impl Studio {
         }
         info = info
             .push(horizontal_rule(1))
-            .push(text("配置检查").size(19))
+            .push(text("配置检查").size(18))
             .push(match p.draft() {
-                Ok(_) => text("参数校验通过").color(iced::color!(0x45c995)),
+                Ok(_) => text("●  参数校验通过")
+                    .size(15)
+                    .color(iced::color!(0x45c995)),
                 Err(e) => text(e).color(iced::color!(0xffae68)),
             })
             .push(text(&self.status).color(MUTED));
