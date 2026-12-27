@@ -37,3 +37,11 @@ Linux / Xvfb. Preview JPEGs from native 1280 px PNG captures. Box60 terrain imag
 ## 环绕
 
 ![环绕](000005.jpg)
+
+## 尾追 · 48 s
+
+![尾追 · 48 s](000000.jpg)
+
+## 固定跟踪 · 87 s
+
+![固定跟踪 · 87 s](Tracking.jpg)
