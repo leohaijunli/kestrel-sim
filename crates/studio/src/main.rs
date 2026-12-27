@@ -582,6 +582,9 @@ impl Studio {
                         Msg::Edit(format!("/director/cameras/{i}/mode"),kestrel_config::config::SHOTS[index].into())
                     }).width(Fill),button("从主镜头复制").on_press(Msg::CopyCamera)].spacing(8));
                 let mut fields=vec![("垂直视场角  °","fov_deg")];
+                if mode=="fixed"{
+                    body=body.push(self.field("自动变焦",&format!("{base}/auto_frame")));
+                }
                 if mode=="fixed"||mode=="locked"{
                     fields.extend([("向北  m","north_m"),("向东  m","east_m"),("高度  m","height_m")]);
                     if mode=="locked"{fields.extend([("朝向  °","heading_deg"),("俯角  °","pitch_deg")]);}
@@ -652,7 +655,10 @@ impl Studio {
                     if mode=="locked"{
                         body=body.push(self.field("朝向  °","/camera/heading_deg")).push(self.field("俯角  °","/camera/pitch_deg"))
                             .push(text("朝向以正北为 0°，顺时针增加。负俯角为仰拍。").size(14).color(MUTED));
-                    }else{body=body.push(text("机位不移动，镜头跟踪首架飞机。").color(MUTED));}
+                    }else{
+                        body=body.push(self.field("自动变焦","/camera/auto_frame"))
+                            .push(text("镜头跟踪首架飞机。开启自动变焦后以约 3 m 高的范围取景，视场角为广角上限。").size(14).color(MUTED));
+                    }
                 }else{
                     body=body.push(self.field("基准距离  m","/camera/distance_m"));
                     if mode=="follow"{

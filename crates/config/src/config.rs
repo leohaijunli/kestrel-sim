@@ -887,12 +887,13 @@ pub struct CameraConfig {
     pub pitch_deg: f32,
     pub fov_deg: f32,
     pub orbit_period_s: f32,
+    pub auto_frame:bool,
 }
 impl Default for CameraConfig {
     fn default() -> Self {
         Self { mode: "chase".into(), distance_m:5., azimuth_deg:30., elevation_deg:15.,
             north_m:-8., east_m:0., height_m:2., heading_deg:0., pitch_deg:10.,
-            fov_deg:34., orbit_period_s:32. }
+            fov_deg:34., orbit_period_s:32., auto_frame:false }
     }
 }
 impl CameraConfig {
@@ -966,7 +967,7 @@ impl Default for Director {
         Self{
             enabled:false,
             names:["Chase","Side","Ground","Aerial"].map(String::from),
-            cameras:["chase","side","fixed","high"].map(|mode| CameraConfig{mode:mode.into(),..Default::default()}),
+            cameras:["chase","side","fixed","high"].map(|mode| CameraConfig{mode:mode.into(),auto_frame:mode=="fixed",..Default::default()}),
             cuts:vec![Cut{time_s:0.,slot:0}],
         }
     }

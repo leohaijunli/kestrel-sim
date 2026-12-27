@@ -38,3 +38,23 @@ pub fn pose(cfg:&CameraConfig, mode:&str, s:&VehicleSnapshot, focus:Vec3, distan
     let dir=Vec3::new(a.sin()*b.cos(),b.sin(),a.cos()*b.cos());
     Transform::from_translation(focus+dir*(distance*scale).clamp(1.3,6000.)).looking_at(focus,Vec3::Y)
 }
+
+/// Frame roughly three vertical metres at the subject. Limit telephoto zoom
+/// to avoid tiny angular noise filling the screen during distant fly-bys.
+pub fn vertical_fov(lens:&CameraConfig,mode:&str,range:f32)->f32 {
+    let wide=lens.fov_deg.to_radians();
+    if lens.auto_frame && mode=="fixed" {
+        (2.*1.5_f32.atan2(range.max(0.01))).clamp(1.25_f32.to_radians(),wide)
+    }else{
+        wide
+    }
+}
+#[test]
+fn telephoto_is_limited_to_tracking_and_does_not_change_wide_limit(){
+    let lens=CameraConfig{auto_frame:true,..Default::default()};
+    let f=|mode,d|vertical_fov(&lens,mode,d).to_degrees();
+    assert!((f("fixed",60.)-2.864).abs()<0.01);
+    assert!((f("fixed",1.)-34.).abs()<0.01);
+    assert!((f("locked",60.)-34.).abs()<0.01);
+    assert!((f("fixed",1000.)-1.25).abs()<0.01);
+}

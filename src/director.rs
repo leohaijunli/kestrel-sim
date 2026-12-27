@@ -105,7 +105,7 @@ pub fn switch(
     let pose=|slot:usize,tf:&mut Transform,p:&mut Projection|{
         let lens=&desk.plan.cameras[slot];
         *tf=shots::pose(lens,&lens.mode,&snap,focus,lens.distance_m);
-        if let Projection::Perspective(p)=p{p.fov=lens.fov_deg.to_radians();}
+        if let Projection::Perspective(p)=p{p.fov=shots::vertical_fov(lens,&lens.mode,tf.translation.distance(focus));}
     };
     if desk.program{pose(desk.active,&mut tf,&mut projection);}
     for (index,mut tf,mut p,mut camera) in &mut feeds{

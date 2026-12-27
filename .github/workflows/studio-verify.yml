@@ -30,6 +30,8 @@ jobs:
       - run: pip install jsbsim==1.3.3 pillow rasterio numpy
       - run: python -m unittest python.test_weather
       - run: xvfb-run -a -s "-screen 0 1440x900x24" bash tools/verify_studio.sh
+        env:
+          KESTREL_VERIFY_WEATHER: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
       - name: Preview captures in build log
         if: always()
         run: |

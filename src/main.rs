@@ -936,6 +936,9 @@ fn orbit_camera(
     if let (Some(mode),Some(res))=(cam.shot.as_deref(),sim) {
         let snap=res.snapshots.lock().unwrap()[0];
         *tf=shots::pose(&settings.0,mode,&snap,cam.focus,cam.distance);
+        if let Projection::Perspective(p)=projection.as_mut(){
+            p.fov=shots::vertical_fov(&settings.0,mode,tf.translation.distance(cam.focus));
+        }
         return;
     }
     let dir = Vec3::new(
