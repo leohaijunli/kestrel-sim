@@ -224,7 +224,7 @@
   </div>
   <div class="actions">
     <button id="reloadBtn" title="Reload from disk (discards unsaved edits)">Reload</button>
-    <button id="validateBtn" title="Run config validation against src/config.rs rules">Validate</button>
+    <button id="validateBtn" title="Run config validation against crates/config/src/config.rs rules">Validate</button>
     <button id="downloadBtn" title="Download the current JSON">Download</button>
     <button class="primary" id="saveBtn" title="Validate and write the config file (Ctrl+S)">Save</button>
   </div>
@@ -274,7 +274,7 @@
 </main>
 
 <footer>
-  <span>Editing <b id="footPath">—</b> · validation mirrors src/config.rs::validate</span>
+  <span>Editing <b id="footPath">—</b> · validation mirrors crates/config/src/config.rs::validate</span>
   <span>saves are atomic; invalid configs are never written</span>
 </footer>
 
@@ -464,6 +464,10 @@
         ${numField(v + ".sysid", "MAVLink system ID", { kind: "int", min: 1, max: 254, step: 1, pathShow: "sysid", help: "1..=254; unique per vehicle." })}
         ${numField(v + ".compid", "Component ID", { kind: "int", min: 1, max: 255, step: 1, pathShow: "compid", help: "Non-zero." })}
         ${textField(v + ".udp_bind", "MAVLink UDP bind", { placeholder: "127.0.0.1:14560", pathShow: "udp_bind", help: "IP:port literal the simulator binds; unique per vehicle." })}
+        ${selectField(v + ".visual_model", "Visual model", [
+          { value: "iris", label: "Iris" },
+          { value: "tarot650", label: "Tarot 650" },
+        ], { pathShow: "visual_model", help: "Appearance only. Dynamics use the JSBSim model." })}
         ${selectField(v + ".input_mode", "Input mode", [
           { value: "hil", label: "hil — raw HIL actuators from external autopilot / FC" },
           { value: "direct", label: "direct — built-in autopilot" },
@@ -536,7 +540,7 @@
   }
 
   // PX4 v1.18.0 multirotor parameters (MPC_* / MC_*), mirroring
-  // AUTOPILOT_DEFAULTS in config_gui.py and AutopilotConfig in src/config.rs.
+  // AUTOPILOT_DEFAULTS in config_gui.py and AutopilotConfig in crates/config/src/config.rs.
   const MR_GROUPS = [
     ["Position gains (MPC_*)", [
       ["mpc_xy_p", "XY position P", 0.05], ["mpc_z_p", "Z position P", 0.05],

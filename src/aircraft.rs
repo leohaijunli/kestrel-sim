@@ -1,14 +1,5 @@
-//! Aircraft visual model: the iris quadrotor loaded from STL.
-//!
-//! The mesh is read from `assets/aircraft/iris.stl` once at startup and shared
-//! by every spawned aircraft. Each aircraft entity carries an [`AircraftMarker`];
-//! a per-frame system reads the simulation vehicle state and writes it to the
-//! entity's Transform, so the rendered pose always matches what the
-//! simulation / JSBSim believes.
-//!
-//! To swap in another vehicle, replace `assets/aircraft/*.stl` — no code change
-//! required beyond the vehicle name.
-
+//! Per-vehicle visual meshes use metres in the FLU frame.
+use kestrel_sim::config::VisualModel;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::camera::visibility::RenderLayers;
@@ -33,9 +24,15 @@ pub fn spawn_aircraft(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     index: usize,
+    visual: VisualModel,
 ) -> Entity {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mesh = load_stl_mesh(&manifest.join(AIRCRAFT_STL)).map_err(|e| {
+    let (file, hub_x, hub_y, hub_z, diameter) = match visual {
+        VisualModel::Iris => (AIRCRAFT_STL, 0.124, 0.195, 0.05, 0.19),
+        // Hub positions from tools/prepare_tarot.py, with blade clearance.
+        VisualModel::Tarot650 => ("assets/aircraft/tarot650.stl", 0.22564, 0.23391, 0.142, 0.33),
+    };
+    let mesh = load_stl_mesh(&manifest.join(file)).map_err(|e| {
         warn!("{e}; falling back to a placeholder box");
     });
     let mesh_handle = match mesh {
@@ -57,21 +54,17 @@ pub fn spawn_aircraft(
         ))
         .with_children(|b| {
             b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat)));
-            // Spinning props: two-blade boxes per motor, positioned in STL
-            // model coordinates (x fwd, y left, z up): motor hubs sit at the
-            // four corners measured from the mesh itself
-            // (x ≈ ±0.124, y ≈ ±0.195, top z ≈ 0.047).
             let blade_mat = materials.add(StandardMaterial {
                 base_color: Color::srgb(0.05, 0.06, 0.08),
                 alpha_mode: AlphaMode::Blend,
                 ..default()
             });
-            let blade_mesh = meshes.add(Cuboid::new(0.19, 0.028, 0.012));
+            let blade_mesh = meshes.add(Cuboid::new(diameter, 0.028, 0.008));
             for (motor, (sx, sy)) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
                 .into_iter()
                 .enumerate()
             {
-                let hub = Vec3::new(sx * 0.124, sy * 0.195, 0.05);
+                let hub = Vec3::new(sx * hub_x, sy * hub_y, hub_z);
                 b.spawn((
                     Mesh3d(blade_mesh.clone()),
                     MeshMaterial3d(blade_mat.clone()),

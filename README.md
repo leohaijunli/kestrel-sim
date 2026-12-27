@@ -1,5 +1,7 @@
 # KestrelSim
 
+[Studio desktop editor](docs/studio.md) (Chinese guide). Run `cargo run --locked -p kestrel-studio` to edit the default project. Build the simulator binaries in the same profile to launch them from Studio.
+
 *(中文说明: [README.zh.md](README.zh.md))*
 
 KestrelSim is a lightweight, standalone flight simulator built to pair with

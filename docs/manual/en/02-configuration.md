@@ -53,7 +53,7 @@ and exits.
 | `sensors` | high-fidelity sensor error models (IMU/barometer/magnetometer/GPS); with `enabled: false` the legacy HIL stream is used (recommended off when pairing with an external autopilot - PX4 is sensitive to sensor errors, see [06](06-hil-px4.md)) |
 | `fdm` | JSBSim dynamics model configuration, see [03](03-custom-jsbsim-model.md) |
 
-## Validation rules (matching `src/config.rs`)
+## Validation rules (matching `crates/config/src/config.rs`)
 
 - `dt`, home latitude/longitude, wind vector and initial state must be finite
   and in range;

@@ -1,0 +1,183 @@
+use kestrel_config::config::SimConfig;
+use serde_json::Value;
+use std::{collections::BTreeMap, fs, io::Write, path::PathBuf};
+
+pub struct Project {
+    pub path: PathBuf,
+    original: String,
+    pub data: Value,
+    pub edits: BTreeMap<String, String>,
+}
+
+impl Project {
+    pub fn open(path: PathBuf) -> Result<Self, String> {
+        let path = path
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let original = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let cfg = SimConfig::from_json(&original)?;
+        Ok(Self {
+            path,
+            original,
+            data: serde_json::to_value(cfg).map_err(|e| e.to_string())?,
+            edits: BTreeMap::new(),
+        })
+    }
+    pub fn value(&self, key: &str) -> String {
+        if let Some(s) = self.edits.get(key) {
+            return s.clone();
+        }
+        match self.data.pointer(key) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(v) => v.to_string(),
+        }
+    }
+    pub fn draft(&self) -> Result<(Value, SimConfig), String> {
+        // Patch only edited paths in the source document, keeping extensions and sparse defaults.
+        let mut raw: Value = serde_json::from_str(self.original.trim_start_matches('\u{feff}'))
+            .map_err(|e| e.to_string())?;
+        for (path, s) in &self.edits {
+            let mut dst = &mut raw;
+            let mut schema = &self.data;
+            for token in path[1..].split('/') {
+                if schema.is_array() {
+                    let i = token.parse::<usize>().map_err(|e| e.to_string())?;
+                    schema = &schema[i];
+                    dst = &mut dst[i];
+                } else {
+                    schema = &schema[token];
+                    dst = &mut dst[token];
+                }
+                if dst.is_null() && schema.is_array() {
+                    *dst = schema.clone()
+                }
+            }
+            let key = path.rsplit('/').next().unwrap();
+            *dst = if s.is_empty()
+                && matches!(
+                    key,
+                    "ground_clearance_m"
+                        | "root_dir"
+                        | "aircraft_path"
+                        | "systems_path"
+                        | "engine_path"
+                        | "log_csv"
+                        | "snapshot_udp"
+                        | "script_path"
+                        | "demo_mission"
+                        | "hil_tcp"
+                        | "hil_channels"
+                        | "hil_encoding"
+                        | "vel_ned"
+                ) {
+                Value::Null
+            } else if schema.is_string()
+                || matches!(
+                    key,
+                    "root_dir"
+                        | "aircraft_path"
+                        | "systems_path"
+                        | "engine_path"
+                        | "log_csv"
+                        | "snapshot_udp"
+                        | "script_path"
+                        | "demo_mission"
+                        | "hil_encoding"
+                )
+            {
+                Value::String(s.clone())
+            } else {
+                serde_json::from_str(s).map_err(|_| format!("{path} 输入无效"))?
+            };
+        }
+        let cfg = SimConfig::from_json(&raw.to_string())?;
+        Ok((raw, cfg))
+    }
+    pub fn save(&mut self) -> Result<(), String> {
+        let (raw, cfg) = self.draft()?;
+        if fs::read_to_string(&self.path).map_err(|e| e.to_string())? != self.original {
+            return Err("磁盘文件已更改，请重新打开项目".into());
+        }
+        if self.edits.is_empty() {
+            return Ok(());
+        }
+        let content = serde_json::to_string_pretty(&raw).unwrap() + "\n";
+        let mut f = tempfile::NamedTempFile::new_in(self.path.parent().unwrap())
+            .map_err(|e| e.to_string())?;
+        f.as_file()
+            .set_permissions(
+                fs::metadata(&self.path)
+                    .map_err(|e| e.to_string())?
+                    .permissions(),
+            )
+            .map_err(|e| e.to_string())?;
+        f.write_all(content.as_bytes())
+            .and_then(|_| f.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        f.persist(&self.path).map_err(|e| e.to_string())?;
+        self.original = content;
+        self.data = serde_json::to_value(cfg).unwrap();
+        self.edits.clear();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> (tempfile::TempDir, Project) {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("test.json");
+        let mut v: Value =
+            serde_json::from_str(include_str!("../../../config/kestrel_sim.json")).unwrap();
+        v["custom"] = Value::from(42);
+        fs::write(&p, v.to_string()).unwrap();
+        (d, Project::open(p).unwrap())
+    }
+    #[test]
+    fn round_trip() {
+        let (_d, mut p) = sample();
+        p.edits
+            .insert("/vehicles/0/initial/pos_ned/2".into(), "-12".into());
+        p.edits.insert("/dt".into(), "0.005".into());
+        p.save().unwrap();
+        let (v, c) = Project::open(p.path).unwrap().draft().unwrap();
+        assert_eq!(v["custom"], 42);
+        assert_eq!(c.dt, 0.005);
+        assert_eq!(c.vehicles[0].initial.pos_ned[2], -12.);
+    }
+    #[test]
+    fn appearance_is_per_vehicle_and_independent_of_dynamics() {
+        let (_d, p) = sample();
+        let (mut v, _) = p.draft().unwrap();
+        let mut second = v["vehicles"][0].clone();
+        second["name"] = Value::from("second");
+        second["sysid"] = Value::from(2);
+        second["udp_bind"] = Value::from("127.0.0.1:14561");
+        second.as_object_mut().unwrap().remove("visual_model");
+        v["vehicles"].as_array_mut().unwrap().push(second);
+        fs::write(&p.path, v.to_string()).unwrap();
+        let mut p = Project::open(p.path).unwrap();
+        assert_eq!(p.value("/vehicles/1/visual_model"), "iris");
+        p.edits
+            .insert("/vehicles/0/visual_model".into(), "iris".into());
+        p.edits
+            .insert("/vehicles/1/visual_model".into(), "tarot650".into());
+        p.save().unwrap();
+        let saved = Project::open(p.path).unwrap();
+        assert_eq!(saved.value("/vehicles/0/visual_model"), "iris");
+        assert_eq!(saved.value("/vehicles/1/visual_model"), "tarot650");
+        assert_eq!(saved.value("/vehicles/1/fdm/model"), "F450");
+    }
+    #[test]
+    fn protect_file() {
+        let (_d, mut p) = sample();
+        p.edits.insert("/dt".into(), "0".into());
+        assert!(p.save().is_err());
+        assert_eq!(fs::read_to_string(&p.path).unwrap(), p.original);
+        p.edits.insert("/dt".into(), "0.005".into());
+        fs::write(&p.path, "changed").unwrap();
+        assert!(p.save().is_err());
+    }
+}

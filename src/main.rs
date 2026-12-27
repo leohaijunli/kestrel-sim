@@ -33,6 +33,7 @@ use terrain::TerrainSpec;
 const CONFIG_PATH: &str = "config/kestrel_sim.json";
 
 fn main() {
+    kestrel_sim::studio_control::listen();
     // NOTE: `log_env_overrides()` is called from `setup_simulation`, not
     // here: the tracing subscriber is only installed once the Bevy app
     // starts running its startup systems, so an `info!` at this point in
@@ -51,7 +52,12 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "KestrelSim".into(),
-                        resolution: (1280, 720).into(),
+                        resolution: match std::env::var("KESTREL_RESOLUTION").as_deref() {
+                            Ok("1600x900") => (1600, 900),
+                            Ok("1920x1080") => (1920, 1080),
+                            Ok("2560x1440") => (2560, 1440),
+                            _ => (1280, 720),
+                        }.into(),
                         // Adaptive: the user can freely resize / maximize the
                         // window (F11 toggles borderless fullscreen) and the
                         // HUD reflows to the current client size.
@@ -135,6 +141,7 @@ fn log_env_overrides() {
 /// Create the flight simulation from `config/kestrel_sim.json` and store it as a
 /// resource. The JSBSim Python bridge is spawned here.
 fn setup_simulation(
+    mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -153,7 +160,12 @@ fn setup_simulation(
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| config_path.display().to_string());
     info!("resolved config path: {config_path_display}");
-    let cfg = match SimConfig::from_file(&config_path) {
+    let loaded = SimConfig::from_file(&config_path);
+    let visual = loaded.as_ref().ok().and_then(|c| c.vehicles.first())
+        .map(|v| v.visual_model).unwrap_or_default();
+    let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0, visual);
+    setup_inset(&mut commands, &mut images, aircraft0);
+    let cfg = match loaded {
         Ok(c) => c,
         Err(e) => {
             error!("failed to load config {}: {e}", config_path.display());
@@ -183,11 +195,11 @@ fn setup_simulation(
             );
             let dt = sim.config().dt;
             let n = sim.config().vehicles.len();
-            // Vehicle 0's visual was already spawned in `setup`; spawn the
+            // Vehicle 0's visual was already spawned above; spawn the
             // rest now that the vehicle count is known (configs may declare
             // 1..=16 vehicles, see `config.rs::SimConfig::validate`).
             for i in 1..n {
-                aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, i);
+                aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, i, sim.config().vehicles[i].visual_model);
             }
             let snapshots = Arc::new(Mutex::new(
                 (0..n)
@@ -377,9 +389,6 @@ struct SimControl {
 fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
 ) {
     let height = terrain::load_heightmap(&assets);
     let albedo = terrain::load_albedo(&assets);
@@ -408,7 +417,7 @@ fn setup(
     commands.spawn((
         DirectionalLight {
             illuminance: 5000.0,
-            shadow_maps_enabled: true,
+            shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
         Transform::from_rotation(Quat::from_euler(
@@ -459,7 +468,11 @@ fn setup(
         Tonemapping::Linear,
         // 4x MSAA: cheap, immediate win on the aerial texture's sharp edges
         // and the terrain mesh silhouette against the sky.
-        Msaa::Sample4,
+        match std::env::var("KESTREL_MSAA").as_deref() {
+            Ok("1") => Msaa::Off,
+            Ok("2") => Msaa::Sample2,
+            _ => Msaa::Sample4,
+        },
         // Distance fog so the 3 km terrain patch fades into the sky colour
         // instead of cutting off hard at its edge.
         DistanceFog {
@@ -479,19 +492,15 @@ fn setup(
         OrbitCamera {
             yaw: 0.6,
             pitch: 0.34,
-            distance: 26.0,
+            distance: 3.5,
             focus: Vec3::ZERO,
             follow_aircraft: true,
         },
         Transform::from_xyz(0.0, 4.5, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Spawn the quadrotor visual for vehicle 0 unconditionally, so there is
-    // still something on screen if the simulation config fails to load.
-    // `setup_simulation` spawns any additional vehicles (index 1..n) once the
-    // config is known.
-    let aircraft0 = aircraft::spawn_aircraft(&mut commands, &mut meshes, &mut materials, 0);
-
+}
+fn setup_inset(commands: &mut Commands, images: &mut Assets<Image>, aircraft0: Entity) {
     // Nose camera: a second `Camera3d` parented to vehicle 0, rendering into
     // an off-screen texture instead of the window. Being a child entity, it
     // inherits the aircraft's world transform every frame for free - no sync
@@ -521,7 +530,7 @@ fn setup(
         | bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT;
     let nose_cam_target = images.add(nose_cam_image);
 
-    aircraft::spawn_nose_camera(&mut commands, aircraft0, nose_cam_target.clone());
+    aircraft::spawn_nose_camera(commands, aircraft0, nose_cam_target.clone());
 
     // On-screen inset so the nose camera's output is visually verifiable
     // without needing the readback step above.
@@ -530,16 +539,14 @@ fn setup(
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(16.0),
-            // Center vertically aligned with the bottom-right attitude HUD
-            // sphere (at the default 1280x720 design size its centre sits
-            // 153.2 px above the window bottom, minus half the 180 px inset).
-            bottom: Val::Px(63.0),
+            // Keep the lower-left flight readouts clear.
+            top: Val::Px(76.0),
             width: Val::Px(240.0),
             height: Val::Px(180.0),
             border: UiRect::all(Val::Px(2.0)),
             ..default()
         },
-        BorderColor::from(Color::srgb(0.2, 0.9, 0.5)),
+        BorderColor::from(Color::srgb(0.32, 0.71, 0.91)),
     ));
 }
 
@@ -570,8 +577,8 @@ fn window_shortcuts(
     mut exit: MessageWriter<AppExit>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) {
-        info!("Escape pressed: exiting");
+    if keys.just_pressed(KeyCode::Escape) || kestrel_sim::studio_control::stopping() {
+        info!("Exit requested");
         exit.write(AppExit::Success);
     }
     if keys.just_pressed(KeyCode::F11) {

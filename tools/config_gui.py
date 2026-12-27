@@ -256,6 +256,7 @@ def normalize_vehicle(raw):
         hil = {"bind": hil.get("bind", "127.0.0.1:4560")}
     return {
         "name": raw.get("name", ""),
+        "visual_model": raw.get("visual_model", "iris"),
         "sysid": raw.get("sysid", 1),
         "compid": raw.get("compid", 1),
         "udp_bind": raw.get("udp_bind", "127.0.0.1:14560"),
@@ -334,7 +335,7 @@ def default_config():
 
 
 # ---------------------------------------------------------------------------
-# Validation (mirrors src/config.rs::validate)
+# Validation (mirrors crates/config/src/config.rs::validate)
 # ---------------------------------------------------------------------------
 
 
@@ -469,6 +470,8 @@ def validate(config):
         elif compid == 0:
             errors.append(f"{label}: compid must be non-zero")
 
+        if v.get("visual_model", "iris") not in ("iris", "tarot650"):
+            errors.append(f"{label}: invalid visual_model")
         input_mode = v.get("input_mode")
         if input_mode not in ("hil", "direct"):
             errors.append(f"{label}: input_mode must be \"hil\" or \"direct\"")

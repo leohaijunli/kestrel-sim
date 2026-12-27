@@ -62,7 +62,7 @@ clearance, sensors, autopilot type and HIL TCP bind.
 Editing workflow:
 
 - Every change is re-validated automatically (debounced ~350 ms) against the
-  same rules as `src/config.rs::validate`; the badge shows `VALID` or
+  same rules as `crates/config/src/config.rs::validate`; the badge shows `VALID` or
   `N issues`, and errors are listed in a banner. The server validates on save
   too, rejecting invalid configs with per-error messages.
 - **Save** (button or `Ctrl+S`): after validation it writes atomically (temp

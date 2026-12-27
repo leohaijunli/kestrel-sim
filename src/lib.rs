@@ -16,12 +16,32 @@
 #![allow(deprecated)]
 
 pub mod autopilot;
-pub mod config;
+pub use kestrel_config::config;
 pub mod fdm;
 pub mod link;
 pub mod main_types;
-pub mod math;
+pub use kestrel_config::math;
 pub mod mavlink_io;
 pub mod scripting;
-pub mod sensor_model;
+pub use kestrel_config::sensor_model;
 pub mod sim;
+
+/// Studio owns a pipe to each launched process. EOF requests a normal exit,
+/// including when Studio closes unexpectedly. Standalone runs never read stdin.
+pub mod studio_control {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STOP: AtomicBool = AtomicBool::new(false);
+
+    pub fn listen() {
+        if std::env::var("KESTREL_STUDIO_PIPE").as_deref() == Ok("1") {
+            std::thread::spawn(|| {
+                let _ = std::io::stdin().read_line(&mut String::new());
+                STOP.store(true, Ordering::Relaxed);
+            });
+        }
+    }
+
+    pub fn stopping() -> bool {
+        STOP.load(Ordering::Relaxed)
+    }
+}

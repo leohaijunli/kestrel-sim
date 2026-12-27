@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["."]
+members = [".", "crates/config", "crates/studio"]
 
 [package]
 name = "kestrel-sim"
@@ -10,6 +10,7 @@ description = "KestrelSim: standalone flight simulator with JSBSim dynamics, bev
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+kestrel-config = { path = "crates/config" }
 bevy = { version = "0.20", features = ["png", "jpeg"] }
 # Explicitly enable the `image` crate's jpeg decoder (bevy's image feature maps here).
 image = { version = "0.25", features = ["jpeg", "png"] }

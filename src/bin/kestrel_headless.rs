@@ -138,6 +138,7 @@ fn log_env_overrides() {
 }
 
 fn main() {
+    kestrel_sim::studio_control::listen();
     log_env_overrides();
     let args = parse_args();
     let config_path = resolve_config_path(args.config);

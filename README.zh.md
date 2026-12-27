@@ -2,6 +2,8 @@
 
 # KestrelSim
 
+[桌面配置工作台 KestrelSim Studio](docs/studio.md) 支持原生 Rust 配置编辑、机架预览和仿真启动。
+
 KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
 ## 功能概览

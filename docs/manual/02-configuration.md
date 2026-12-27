@@ -45,7 +45,7 @@ CLI 校验：`python tools/config_gui.py --check [配置文件]` 只校验并退
 | `sensors` | 高保真传感器误差模型（IMU/气压计/磁罗盘/GPS）；`enabled: false` 时走旧版 HIL 流（与外部飞控联调时建议关闭，PX4 对传感器误差较敏感，见 [06](06-hil-px4.md)） |
 | `fdm` | JSBSim 动力学模型配置，见 [03](03-custom-jsbsim-model.md) |
 
-## 校验规则（与 `src/config.rs` 一致）
+## 校验规则（与 `crates/config/src/config.rs` 一致）
 
 - `dt`、home 经纬度、风向量、初始状态等必须为有限数且在范围内；
 - sysid 唯一（1..=254）、compid 非 0、车辆名唯一，`udp_bind` 与 `hil_tcp.bind` 端口不得重复（0 除外）；

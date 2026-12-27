@@ -353,7 +353,7 @@ impl Simulation {
         }
         let start_wall = Instant::now();
         let start_sim = self.sim_time;
-        loop {
+        while !crate::studio_control::stopping() {
             if let Some(d) = duration_s {
                 if self.sim_time - start_sim + 1e-9 >= d {
                     break;

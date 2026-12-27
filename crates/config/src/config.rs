@@ -238,8 +238,19 @@ impl JsbsimConfig {
     }
 }
 
+/// Rendering only. JSBSim continues to use the independently selected FDM.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VisualModel {
+    #[default]
+    Iris,
+    Tarot650,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VehicleConfig {
+    #[serde(default)]
+    pub visual_model: VisualModel,
     pub name: String,
     /// MAVLink system id of the simulated vehicle (autopilot component = `compid`).
     pub sysid: u8,

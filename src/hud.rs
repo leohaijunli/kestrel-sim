@@ -1,12 +1,4 @@
-//! Professional flight HUD (X-Plane / glass-cockpit style) drawn with egui.
-//!
-//! Layout: central circular attitude indicator (sky/ground, pitch ladder, roll
-//! scale, aircraft symbol), speed/V-S/throttle panel on the left, altitude and
-//! heading panel on the right, autopilot mode + arming status bar on top and a
-//! position/time strip at the bottom. Colours follow the standard glass cockpit
-//! palette: green-white digits, translucent neutral dark-grey bands, blue sky /
-//! brown ground.
-//!
+//! Chase-view HUD with heading tape, grouped flight data and attitude indicator.
 //! The 3D flight-path trail is bevy-rendered (not egui); its spawn/toggle/age
 //! systems live here as well.
 
@@ -170,13 +162,13 @@ pub fn setup_hud(
 // HUD palette and geometry helpers (all sizes in egui points).
 // ---------------------------------------------------------------------------
 
-const C_TEXT: Color32 = Color32::from_rgb(150, 242, 180);
+const C_TEXT: Color32 = Color32::from_rgb(231, 237, 244);
 const C_DIM: Color32 = Color32::from_rgb(168, 198, 214);
 const C_GOLD: Color32 = Color32::from_rgb(246, 198, 84);
 const C_WHITE: Color32 = Color32::from_rgb(245, 248, 250);
-const C_BAND: Color32 = Color32::from_rgba_premultiplied(18, 22, 28, 158);
-const C_BAND_EDGE: Color32 = Color32::from_rgba_premultiplied(255, 255, 255, 22);
-const C_SKY: Color32 = Color32::from_rgb(56, 143, 230);
+const C_BAND: Color32 = Color32::from_rgba_premultiplied(13, 17, 23, 210);
+const C_BAND_EDGE: Color32 = Color32::from_rgba_premultiplied(32, 42, 54, 110);
+const C_SKY: Color32 = Color32::from_rgb(47, 106, 155);
 const C_GROUND: Color32 = Color32::from_rgb(128, 94, 56);
 
 /// Rotate a world-space screen offset (u right, v down) by the aircraft roll.
@@ -347,33 +339,7 @@ fn draw_attitude(
     painter.circle_filled(center + Vec2::new(0.0, r * 0.02), r * 0.075, Color32::from_rgba_unmultiplied(0, 0, 0, 170));
     painter.circle_filled(center + Vec2::new(0.0, r * 0.02), r * 0.05, C_GOLD);
 
-    let _ = heading_deg; // heading is shown on the right panel
-}
-
-/// One labelled readout row inside a side panel.
-fn draw_row(
-    painter: &egui::Painter,
-    label_pos: Pos2,
-    value_pos: Pos2,
-    label: &str,
-    value: &str,
-    value_color: Color32,
-    s: f32,
-) {
-    painter.text(
-        label_pos,
-        Align2::LEFT_CENTER,
-        label,
-        FontId::monospace(12.0 * s),
-        C_DIM,
-    );
-    painter.text(
-        value_pos,
-        Align2::RIGHT_CENTER,
-        value,
-        FontId::monospace(19.0 * s),
-        value_color,
-    );
+    let _ = heading_deg; // heading is shown on the tape
 }
 
 fn panel(painter: &egui::Painter, rect: Rect, radius: f32) {
@@ -454,7 +420,7 @@ fn draw_hud_inner(
         .unwrap_or((0.0, 0.0, 0.0));
     let pos_ned = snap.map(|s| s.pos_ned).unwrap_or([0.0; 3]);
     let vel_ned = snap.map(|s| s.vel_ned).unwrap_or([0.0; 3]);
-    let motors = snap.map(|s| s.motors).unwrap_or([0.0; 4]);
+
     let t_sec = snap.map(|s| s.t_sec).unwrap_or(0.0);
     let speed_h = (vel_ned[0] * vel_ned[0] + vel_ned[1] * vel_ned[1]).sqrt();
     let vs = -vel_ned[2];
@@ -462,7 +428,7 @@ fn draw_hud_inner(
     let hdg = yaw.to_degrees().rem_euclid(360.0);
     // Round to whole degrees first, then wrap so 359.6 displays as 0 (never 360).
     let hdg_deg = ((hdg + 0.5).floor() as i32).rem_euclid(360);
-    let thr_pct = (motors.iter().sum::<f32>() / 4.0) * 100.0;
+    let thr_pct = snap.map_or(0.0, |v| v.throttle * 100.0);
 
     // ----- Translucent neutral bands -----
     let top_h = 32.0 * s;
@@ -557,66 +523,49 @@ fn draw_hud_inner(
         C_TEXT,
     );
 
-    // ----- Side panels: speed / V-S / throttle, altitude / heading -----
-    let panel_w = 178.0 * s;
-    let panel_h = 138.0 * s;
-    let margin = 14.0 * s;
-    let panel_top = rect.top() + top_h + 16.0 * s;
-    let left_rect = Rect::from_min_size(
-        Pos2::new(rect.left() + margin, panel_top),
-        Vec2::new(panel_w, panel_h),
+    // Group the measurements used to assess a climb in a single glance.
+    let metrics = Rect::from_min_size(
+        Pos2::new(rect.left() + 16.0 * s, bot_bar.top() - 98.0 * s),
+        Vec2::new(450.0 * s, 82.0 * s),
     );
-    let right_rect = Rect::from_min_size(
-        Pos2::new(rect.right() - margin - panel_w, panel_top),
-        Vec2::new(panel_w, panel_h),
-    );
-    panel(painter, left_rect, 8.0 * s);
-    panel(painter, right_rect, 8.0 * s);
-
-    let pad = 12.0 * s;
-    let row_h = panel_h / 3.0;
-    let left_label_x = left_rect.left() + pad;
-    let left_value_x = left_rect.right() - pad;
-    for (i, (label, value)) in [
-        ("SPD", format!("{:5.1} m/s", speed_h)),
-        ("V/S", format!("{:+5.1} m/s", vs)),
-        ("THR", format!("{:4.0} %", thr_pct)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let y = left_rect.top() + row_h * (i as f32 + 0.5);
-        draw_row(
-            painter,
-            Pos2::new(left_label_x, y),
-            Pos2::new(left_value_x, y),
-            label,
-            &value,
-            C_TEXT,
-            s,
-        );
+    panel(painter, metrics, 6.0 * s);
+    for (i, (label, value, unit)) in [
+        ("GS", format!("{speed_h:.1}"), "m/s"),
+        ("ALT REL", format!("{alt:.1}"), "m"),
+        ("V/S", format!("{vs:+.1}"), "m/s"),
+        ("THR", format!("{thr_pct:.0}"), "%"),
+    ].into_iter().enumerate() {
+        let x = metrics.left() + metrics.width() * (i as f32 + 0.5) / 4.0;
+        for (y, content, size, color) in [
+            (15.0, label, 13.0, C_DIM),
+            (41.0, value.as_str(), 24.0, C_TEXT),
+            (67.0, unit, 13.0, C_DIM),
+        ] {
+            painter.text(Pos2::new(x, metrics.top() + y * s), Align2::CENTER_CENTER,
+                content, FontId::monospace(size * s), color);
+        }
     }
 
-    let right_label_x = right_rect.left() + pad;
-    let right_value_x = right_rect.right() - pad;
-    for (i, (label, value)) in [
-        ("ALT", format!("{:5.1} m", alt)),
-        ("HDG", format!("{:3} deg", hdg_deg)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let y = right_rect.top() + panel_h * (0.30 + 0.40 * i as f32);
-        draw_row(
-            painter,
-            Pos2::new(right_label_x, y),
-            Pos2::new(right_value_x, y),
-            label,
-            &value,
-            C_TEXT,
-            s,
-        );
+    let tape = Rect::from_center_size(
+        Pos2::new(rect.center().x, top_bar.bottom() + 26.0 * s),
+        Vec2::new(412.0 * s, 36.0 * s),
+    );
+    panel(painter, tape, 5.0 * s);
+    let accent = Color32::from_rgb(82, 181, 232);
+    for offset in -30..=30 {
+        let degree = (hdg.floor() as i32 + offset).rem_euclid(360);
+        if degree % 5 != 0 { continue; }
+        let x = tape.center().x + (offset as f32 - hdg.fract()) * 6.0 * s;
+        if (x - tape.center().x).abs() < 43.0 * s { continue; }
+        painter.line_segment([Pos2::new(x, tape.bottom() - 7.0 * s),
+            Pos2::new(x, tape.bottom())], Stroke::new(1.0, C_DIM));
+        if degree % 15 == 0 {
+            painter.text(Pos2::new(x, tape.center().y), Align2::CENTER_CENTER,
+                format!("{degree:03}"), FontId::monospace(14.0 * s), C_DIM);
+        }
     }
+    painter.text(tape.center(), Align2::CENTER_CENTER, format!("{hdg_deg:03}°"),
+        FontId::monospace(20.0 * s), accent);
 
     // ----- Bottom strip: N / E / T -----
     let bottom_text = format!(
@@ -628,7 +577,7 @@ fn draw_hud_inner(
         Align2::CENTER_CENTER,
         bottom_text,
         FontId::monospace(15.5 * s),
-        Color32::from_rgb(190, 222, 212),
+        Color32::from_rgb(171, 188, 205),
     );
 }
 

@@ -52,7 +52,7 @@ means leave throttle untouched.
 
 Multirotor fields live in `vehicles[].autopilot`; names and defaults follow PX4
 v1.18.0 field by field (angles are given with `_deg` in the config). The full
-set is documented by the grouped comments on `src/config.rs::AutopilotConfig`.
+set is documented by the grouped comments on `crates/config/src/config.rs::AutopilotConfig`.
 
 | KestrelSim field | PX4 parameter | Default | Meaning |
 | --- | --- | --- | --- |

@@ -27,7 +27,7 @@
 
 ## PX4 参数对照表（常用）
 
-多旋翼字段位于 `vehicles[].autopilot`，命名和默认值逐项沿用 PX4 v1.18.0（角度类在配置里以 `_deg` 给出）。完整字段见 `src/config.rs::AutopilotConfig` 的分组注释。
+多旋翼字段位于 `vehicles[].autopilot`，命名和默认值逐项沿用 PX4 v1.18.0（角度类在配置里以 `_deg` 给出）。完整字段见 `crates/config/src/config.rs::AutopilotConfig` 的分组注释。
 
 | KestrelSim 字段 | PX4 参数 | 默认值 | 含义 |
 | --- | --- | --- | --- |

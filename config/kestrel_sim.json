@@ -14,6 +14,7 @@
   "vehicles": [
     {
       "name": "kestrel_quad",
+      "visual_model": "tarot650",
       "sysid": 1,
       "compid": 1,
       "udp_bind": "127.0.0.1:14560",
