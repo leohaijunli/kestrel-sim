@@ -31,7 +31,8 @@ pub fn spawn_aircraft(
     let (file, hub_x, hub_y, hub_z, diameter) = match visual {
         VisualModel::Iris => (AIRCRAFT_STL, 0.124, 0.195, 0.05, 0.19),
         // Hub positions from tools/prepare_tarot.py, with blade clearance.
-        VisualModel::Tarot650 => (
+        VisualModel::X500 => ("assets/aircraft/x500.stl", 0.174, 0.174, 0.06, 0.33),
+        VisualModel::Ironman650 | VisualModel::Tarot650 => (
             "assets/aircraft/tarot650.stl",
             0.22564,
             0.23391,
@@ -78,7 +79,7 @@ pub fn spawn_aircraft(
             let mount = meshes.add(Cylinder::new(0.027, 0.023));
             let cap = meshes.add(Cylinder::new(0.017, 0.014));
             let upright = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-            if visual == VisualModel::Tarot650 {
+            if matches!(visual, VisualModel::Tarot650 | VisualModel::Ironman650) {
                 for (mesh, material, z) in [
                     (
                         meshes.add(Cuboid::new(0.125, 0.068, 0.036)),

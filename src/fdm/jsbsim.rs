@@ -187,7 +187,11 @@ impl JsbsimBackend {
                     .map_err(|e| format!("failed to read bridge records: {e}"))?;
                 let mut out = Vec::with_capacity(self.n * RECORD_FIELDS);
                 for chunk in bytes.as_chunks::<8>().0 {
-                    out.push(f64::from_le_bytes(*chunk));
+                    let value = f64::from_le_bytes(*chunk);
+                    if !value.is_finite() {
+                        return Err(format!("non-finite JSBSim output at field {}", out.len()));
+                    }
+                    out.push(value);
                 }
                 Ok(out)
             }

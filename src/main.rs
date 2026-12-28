@@ -322,7 +322,7 @@ fn setup_simulation(
                             on_ground: s.on_ground,
                             motors: motors_from_sim(&sim, i),
                             has_autopilot: sim.autopilot(i).is_some(),
-                            armed: sim.autopilot(i).map(|a| a.armed).unwrap_or(false),
+                            armed: sim.armed(i),
                             mode: sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL"),
                         }
                     })
@@ -384,9 +384,8 @@ fn setup_simulation(
                         pending_steps -= 1;
                     }
                     if let Err(e) = sim.step() {
-                        warn!("simulation step failed: {e}");
-                        std::thread::sleep(Duration::from_millis(10));
-                        continue;
+                        error!("simulation stopped, retaining last snapshot: {e}");
+                        break;
                     }
                     {
                         let mut g = shared.lock().unwrap();
@@ -400,7 +399,7 @@ fn setup_simulation(
                             snap.on_ground = s.on_ground;
                             snap.motors = motors_from_sim(&sim, i);
                             snap.has_autopilot = sim.autopilot(i).is_some();
-                            snap.armed = sim.autopilot(i).map(|a| a.armed).unwrap_or(false);
+                            snap.armed = sim.armed(i);
                             snap.mode = sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL");
                         }
                     }

@@ -1,15 +1,18 @@
-//! Cached orthographic previews of the two bundled binary STL meshes.
+//! Cached orthographic previews of the bundled binary STL meshes.
 //! A small CPU depth buffer keeps Studio independent of Bevy and GPU drivers.
 use iced::widget::image::Handle;
 use std::sync::OnceLock;
 const W: usize = 800;
 const H: usize = 460;
 
-pub fn preview(tarot: bool) -> Handle {
-    static CACHE: [OnceLock<Handle>; 2] = [OnceLock::new(), OnceLock::new()];
-    CACHE[tarot as usize]
+pub fn preview(model: &str) -> Handle {
+    static CACHE: [OnceLock<Handle>; 3] = [const { OnceLock::new() }; 3];
+    let tarot = matches!(model, "tarot650" | "ironman650");
+    CACHE[if model == "x500" { 2 } else { tarot as usize }]
         .get_or_init(|| {
-            let bytes: &[u8] = if tarot {
+            let bytes: &[u8] = if model == "x500" {
+                include_bytes!("../../../assets/aircraft/x500.stl")
+            } else if tarot {
                 include_bytes!("../../../assets/aircraft/tarot650.stl")
             } else {
                 include_bytes!("../../../assets/aircraft/iris.stl")
@@ -75,6 +78,7 @@ fn render(bytes: &[u8], scale: f32, center: [f32; 3], view: usize) -> Vec<u8> {
 #[test]
 fn both_previews_have_visible_geometry() {
     for bytes in [
+        include_bytes!("../../../assets/aircraft/x500.stl").as_slice(),
         include_bytes!("../../../assets/aircraft/tarot650.stl").as_slice(),
         include_bytes!("../../../assets/aircraft/iris.stl").as_slice(),
     ] {

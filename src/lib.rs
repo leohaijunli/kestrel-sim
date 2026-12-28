@@ -19,6 +19,7 @@ pub mod autopilot;
 pub use kestrel_config::config;
 pub mod fdm;
 pub mod link;
+#[cfg(feature = "render")]
 pub mod main_types;
 pub use kestrel_config::math;
 pub mod mavlink_io;

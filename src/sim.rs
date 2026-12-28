@@ -84,6 +84,8 @@ fn due(tick: u64, interval: u64) -> bool {
 #[derive(Default)]
 struct HilVehicleState {
     command: ActuatorCommand,
+    armed: bool,
+    timing: Timing,
     last_rx_time: Option<f64>,
     sensors: Option<crate::sensor_model::SensorModel>,
 }
@@ -196,9 +198,8 @@ impl Simulation {
                     // arms the vehicle and starts the mission right at launch,
                     // so no ground station is needed to see a full flight path.
                     if let Some(name) = &v.demo_mission {
-                        ap.start_demo_mission(name).map_err(|e| {
-                            format!("vehicle '{}': {e}", v.name)
-                        })?;
+                        ap.start_demo_mission(name)
+                            .map_err(|e| format!("vehicle '{}': {e}", v.name))?;
                         tracing::info!(
                             "vehicle '{}': demo mission '{name}' armed and started",
                             v.name
@@ -213,6 +214,8 @@ impl Simulation {
         let hil = (0..n)
             .map(|i| HilVehicleState {
                 command: ActuatorCommand::zero(config.vehicles[i].fdm.kind().actuator_channels()),
+                armed: false,
+                timing: Timing::default(),
                 last_rx_time: None,
                 sensors: if config.vehicles[i].sensors.enabled {
                     Some(crate::sensor_model::SensorModel::new(
@@ -281,6 +284,10 @@ impl Simulation {
         self.backend.telemetry(i)
     }
 
+    pub fn armed(&self, i: usize) -> bool {
+        self.autopilot(i).map_or(self.hil[i].armed, |a| a.armed)
+    }
+
     pub fn autopilot(&self, i: usize) -> Option<&DirectAutopilot> {
         self.autopilots[i].as_ref()
     }
@@ -297,11 +304,56 @@ impl Simulation {
     /// Advance by exactly one fixed timestep.
     pub fn step(&mut self) -> Result<(), String> {
         // 1. Receive and dispatch incoming MAVLink.
-        let packets = self.link.poll_recv();
-        for pkt in packets {
-            self.handle_packet(&pkt)?;
+        // PX4 lockstep uses the preceding HIL_SENSOR timestamp. Never wait
+        // indefinitely on a stalled/disconnected peer or during startup.
+        let sent_us = (self.sim_time * 1e6).round() as u64;
+        let period = Duration::from_secs_f64(self.config.dt);
+        let sync = |i: usize| {
+            self.config.vehicles[i]
+                .hil_tcp
+                .as_ref()
+                .is_some_and(|c| c.sync_actuators)
+        };
+        // Pace from the actual preceding emission, never repay scheduler debt.
+        if let Some(last) = self
+            .hil
+            .iter()
+            .enumerate()
+            .filter(|(i, h)| sync(*i) && h.armed)
+            .filter_map(|(_, h)| h.timing.sent)
+            .max()
+        {
+            std::thread::sleep(period.saturating_sub(last.elapsed()));
         }
-
+        let start = Instant::now();
+        loop {
+            for pkt in self.link.poll_recv() {
+                self.handle_packet(&pkt)?;
+            }
+            if self.hil.iter().enumerate().all(|(i, h)| {
+                !h.armed
+                    || h.timing.reply >= sent_us
+                    || !self.config.vehicles[i]
+                        .hil_tcp
+                        .as_ref()
+                        .is_some_and(|c| c.sync_actuators)
+            }) || start.elapsed() >= Duration::from_millis(20)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_micros(150));
+        }
+        for (i, h) in self.hil.iter_mut().enumerate() {
+            if self.config.vehicles[i]
+                .hil_tcp
+                .as_ref()
+                .is_some_and(|c| c.sync_actuators)
+            {
+                h.timing
+                    .check(h.armed, sent_us, start.elapsed())
+                    .map_err(|e| format!("vehicle {i} at {sent_us} us: {e}"))?;
+            }
+        }
         // 2. Actuator commands.
         let dt = self.config.dt;
         let n = self.config.vehicles.len();
@@ -351,7 +403,8 @@ impl Simulation {
                 return Err(format!("duration must be finite and >= 0 (got {d})"));
             }
         }
-        let start_wall = Instant::now();
+        let mut deadline = Instant::now();
+        let period = Duration::from_secs_f64(self.config.dt);
         let start_sim = self.sim_time;
         while !crate::studio_control::stopping() {
             if let Some(d) = duration_s {
@@ -361,11 +414,11 @@ impl Simulation {
             }
             self.step()?;
             if realtime {
-                let target = Duration::from_secs_f64((self.sim_time - start_sim).max(0.0));
-                let elapsed = start_wall.elapsed();
-                if target > elapsed {
-                    std::thread::sleep(target - elapsed);
-                }
+                // A missed real-time deadline is discarded even across disarm.
+                // Never advance several ticks to catch up with a previous stall.
+                let now = Instant::now();
+                deadline = next_deadline(deadline, period, now);
+                std::thread::sleep(deadline.saturating_duration_since(now));
             }
         }
         Ok(())
@@ -375,6 +428,11 @@ impl Simulation {
     pub fn shutdown(&mut self) {
         if !self.shut_down {
             self.shut_down = true;
+            for (i, h) in self.hil.iter().enumerate() {
+                if h.timing.accepted > 0 {
+                    eprintln!("HIL {i}: {:?}", h.timing);
+                }
+            }
             self.backend.shutdown();
         }
     }
@@ -431,9 +489,35 @@ impl Simulation {
             }
             InputMode::Hil => {
                 let kind = v.fdm.kind();
+                let sync = v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators);
+                if sync && channel != LinkChannel::HilTcp {
+                    return;
+                }
                 let raw: Option<[f32; 16]> = match msg {
-                    MavMessage::HIL_ACTUATOR_CONTROLS(d) => Some(d.controls),
-                    MavMessage::SET_ACTUATOR_CONTROL_TARGET(d) => {
+                    MavMessage::HIL_ACTUATOR_CONTROLS(d) => {
+                        let hs = &mut self.hil[vehicle];
+                        if sync
+                            && (!hs.timing.accept(
+                                d.time_usec,
+                                (self.sim_time * 1e6).round() as u64,
+                                (self.config.dt * 1e6).round() as u64,
+                                d.controls.iter().all(|c| c.is_finite()),
+                            ))
+                        {
+                            return;
+                        }
+                        let armed = d.mode.bits() & 128 != 0;
+                        if sync && hs.armed && !armed {
+                            eprintln!("HIL {vehicle} disarmed: {:?}", hs.timing);
+                        }
+                        hs.armed = armed;
+                        if sync && !hs.armed {
+                            hs.last_rx_time = None;
+                            return;
+                        }
+                        Some(d.controls)
+                    }
+                    MavMessage::SET_ACTUATOR_CONTROL_TARGET(d) if !sync => {
                         if !(d.target_system == v.sysid || d.target_system == 0)
                             || !(d.target_component == v.compid
                                 || d.target_component == 0
@@ -521,22 +605,37 @@ impl Simulation {
                 // HIL MAVLink TCP link: stream sensors only over the dedicated
                 // TCP connection. Never emit a vehicle HEARTBEAT on this link.
                 if self.link.hil_tcp_connected(i) {
+                    self.hil[i].timing.sent = Some(Instant::now());
                     let sm = self.hil[i].sensors.as_mut();
                     let mut msgs = Vec::with_capacity(3);
                     match sm {
                         Some(sm) => {
                             // High-fidelity sensor model enabled.
                             msgs.push(hil_sensor_message(
-                                &state, &telem, now_us, self.sim_time, sm, dt,
+                                &state,
+                                &telem,
+                                now_us,
+                                self.sim_time,
+                                sm,
+                                dt,
                             ));
                             if due(tick, rates.hil_gps) {
                                 msgs.push(hil_gps_message(
-                                    &state, &home, now_us, self.sim_time, sm,
+                                    &state,
+                                    &home,
+                                    now_us,
+                                    self.sim_time,
+                                    sm,
                                 ));
                             }
                             if due(tick, rates.hil_state) {
                                 msgs.push(hil_state_quaternion_message(
-                                    &state, &telem, now_us, self.sim_time, sm, dt,
+                                    &state,
+                                    &telem,
+                                    now_us,
+                                    self.sim_time,
+                                    sm,
+                                    dt,
                                 ));
                             }
                         }
@@ -558,21 +657,30 @@ impl Simulation {
             } else if self.link.udp_peer_count(i) > 0 {
                 // Generic HIL pass-through over UDP: stream HIL sensors to the
                 // learned peer(s) and accept HIL_ACTUATOR_CONTROLS back.
+                self.hil[i].timing.sent = Some(Instant::now());
                 let sm = self.hil[i].sensors.as_mut();
                 let mut msgs = Vec::with_capacity(3);
                 match sm {
                     Some(sm) => {
                         msgs.push(hil_sensor_message(
-                            &state, &telem, now_us, self.sim_time, sm, dt,
+                            &state,
+                            &telem,
+                            now_us,
+                            self.sim_time,
+                            sm,
+                            dt,
                         ));
                         if due(tick, rates.hil_gps) {
-                            msgs.push(hil_gps_message(
-                                &state, &home, now_us, self.sim_time, sm,
-                            ));
+                            msgs.push(hil_gps_message(&state, &home, now_us, self.sim_time, sm));
                         }
                         if due(tick, rates.hil_state) {
                             msgs.push(hil_state_quaternion_message(
-                                &state, &telem, now_us, self.sim_time, sm, dt,
+                                &state,
+                                &telem,
+                                now_us,
+                                self.sim_time,
+                                sm,
+                                dt,
                             ));
                         }
                     }
@@ -582,9 +690,7 @@ impl Simulation {
                             msgs.push(hil_gps_message_legacy(&state, now_us));
                         }
                         if due(tick, rates.hil_state) {
-                            msgs.push(hil_state_quaternion_message_legacy(
-                                &state, &telem, now_us,
-                            ));
+                            msgs.push(hil_state_quaternion_message_legacy(&state, &telem, now_us));
                         }
                     }
                 }
@@ -610,7 +716,7 @@ impl Simulation {
             let telem = self.backend.telemetry(i);
             let (armed, mode) = match &self.autopilots[i] {
                 Some(ap) => (Some(ap.armed), Some(ap.mode.name())),
-                None => (None, None),
+                None => (Some(self.hil[i].armed), None),
             };
             vehicles.push(serde_json::json!({
                 "name": v.name,
@@ -662,7 +768,7 @@ impl Simulation {
             let (roll, pitch, yaw) = quat_to_euler(state.quat);
             let (mode, armed) = match &self.autopilots[i] {
                 Some(ap) => (ap.mode.name(), if ap.armed { 1u8 } else { 0u8 }),
-                None => ("HIL", 0u8),
+                None => ("HIL", u8::from(self.hil[i].armed)),
             };
             let cmd = &self.last_commands[i];
             let row = LogRow {
@@ -713,4 +819,84 @@ impl Drop for Simulation {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+#[derive(Debug, Default)]
+struct Timing {
+    sent: Option<Instant>,
+    reply: u64,
+    accepted: u64,
+    rejected: u64,
+    misses: u64,
+    streak: u32,
+    max_wait_us: u128,
+    max_interval_us: u128,
+}
+impl Timing {
+    fn accept(&mut self, t: u64, now: u64, dt: u64, finite: bool) -> bool {
+        if !finite || t <= self.reply || t > now || now - t > dt {
+            self.rejected += 1;
+            return false;
+        }
+        self.reply = t;
+        self.accepted += 1;
+        true
+    }
+    fn check(&mut self, armed: bool, now: u64, wait: Duration) -> Result<(), String> {
+        if !armed {
+            self.streak = 0;
+            return Ok(());
+        }
+        self.max_wait_us = self.max_wait_us.max(wait.as_micros());
+        if let Some(t) = self.sent {
+            self.max_interval_us = self.max_interval_us.max(t.elapsed().as_micros());
+        }
+        if self.reply == now {
+            self.streak = 0;
+            return Ok(());
+        }
+        self.misses += 1;
+        self.streak += 1;
+        if self.streak == 1 && self.misses.is_power_of_two() {
+            eprintln!("HIL timeout: {self:?}");
+        }
+        if self.streak >= 8 {
+            return Err(format!("stopped after 8 missing HIL replies: {self:?}"));
+        }
+        Ok(())
+    }
+}
+#[test]
+fn sync_window_and_watchdog() {
+    let mut t = Timing::default();
+    for ts in [0, 1000, 12001] {
+        assert!(!t.accept(ts, 12000, 4000, true));
+    }
+    assert!(!t.accept(12000, 12000, 4000, false));
+    assert!(t.accept(8000, 12000, 4000, true));
+    assert!(!t.accept(8000, 12000, 4000, true));
+    for _ in 0..7 {
+        t.check(true, 12000, Duration::ZERO).unwrap();
+    }
+    assert!(t.accept(12000, 12000, 4000, true));
+    t.check(true, 12000, Duration::ZERO).unwrap();
+    for _ in 0..7 {
+        t.check(true, 16000, Duration::ZERO).unwrap();
+    }
+    assert!(t.check(true, 16000, Duration::ZERO).is_err());
+    t.check(false, 16000, Duration::ZERO).unwrap();
+    assert_eq!(t.streak, 0);
+}
+
+fn next_deadline(last: Instant, period: Duration, now: Instant) -> Instant {
+    (last + period).max(now)
+}
+#[test]
+fn realtime_discards_scheduler_debt() {
+    let start = Instant::now();
+    let period = Duration::from_millis(4);
+    let resume = start + Duration::from_secs(20);
+    let first = next_deadline(start, period, resume);
+    assert_eq!(first, resume);
+    assert_eq!(next_deadline(first, period, resume), resume + period);
 }

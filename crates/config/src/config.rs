@@ -34,6 +34,8 @@ fn default_hil_tcp_bind() -> String {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HilTcpConfig {
+    /// Bound the wait for PX4's actuator reply to each armed sensor frame.
+    pub sync_actuators: bool,
     pub bind: String,
 }
 
@@ -41,6 +43,7 @@ impl Default for HilTcpConfig {
     fn default() -> Self {
         Self {
             bind: default_hil_tcp_bind(),
+            sync_actuators: false,
         }
     }
 }
@@ -238,6 +241,7 @@ impl JsbsimConfig {
 
     pub fn resolved_ground_clearance_m(&self) -> f64 {
         self.ground_clearance_m.unwrap_or(match self.control {
+            JsbsimControl::QuadX if self.model == "X500" => 0.24,
             JsbsimControl::QuadX => 0.2,
             JsbsimControl::FixedWing => 1.5,
         })
@@ -251,6 +255,8 @@ pub enum VisualModel {
     #[default]
     Iris,
     Tarot650,
+    Ironman650,
+    X500,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

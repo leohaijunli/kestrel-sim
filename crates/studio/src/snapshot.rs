@@ -13,6 +13,7 @@ pub struct Sample {
     pub vel: [f64; 3],
     pub angles: [f64; 3],
     pub skew: u32,
+    pub reference: &'static str,
 }
 impl Sample {
     pub fn apply(&self, p: &mut crate::project::Project, i: usize) {
@@ -51,6 +52,11 @@ fn listen(
 ) -> Result<Sample, String> {
     let deadline = Instant::now() + Duration::from_secs(6);
     let mut buf = [0; 65535];
+    let mut health = None;
+    let mut estimator = None;
+    let mut origin = None;
+    let mut paired_global = None;
+    let mut reason = "缺少 ATTITUDE 或位置报文";
     let mut pos = None;
     let mut angles = None;
     sock.set_read_timeout(Some(Duration::from_millis(200)))
@@ -75,6 +81,39 @@ fn listen(
             }
             let now = Instant::now();
             match msg {
+                MavMessage::SYS_STATUS(d) => {
+                    // PX4 reports combined IMU present as gyro, but reports
+                    // accelerometer health separately. Require both healthy.
+                    let available = d.onboard_control_sensors_present.bits()
+                        & d.onboard_control_sensors_enabled.bits();
+                    let healthy = d.onboard_control_sensors_health.bits();
+                    health = Some((
+                        peer,
+                        now,
+                        available & 0x2d == 0x2d && healthy & 0x2f == 0x2f,
+                    ));
+                }
+                MavMessage::ESTIMATOR_STATUS(d) => {
+                    estimator = Some((
+                        peer,
+                        now,
+                        (d.time_usec / 1000) as u32,
+                        ready(d.flags.bits()),
+                    ));
+                }
+                MavMessage::GPS_GLOBAL_ORIGIN(d)
+                    if d.latitude.unsigned_abs() <= 900000000
+                        && d.longitude.unsigned_abs() <= 1800000000 =>
+                {
+                    origin = Some((
+                        peer,
+                        GeoHome {
+                            lat_deg: d.latitude as f64 * 1e-7,
+                            lon_deg: d.longitude as f64 * 1e-7,
+                            alt_msl: d.altitude as f64 * 0.001,
+                        },
+                    ));
+                }
                 MavMessage::ATTITUDE(d) => {
                     angles = Some((
                         peer,
@@ -93,22 +132,24 @@ fn listen(
                     ))
                 }
                 MavMessage::GLOBAL_POSITION_INT(d)
-                    if global
-                        && d.lat.unsigned_abs() <= 900000000
-                        && d.lon.unsigned_abs() <= 1800000000 =>
+                    if d.lat.unsigned_abs() <= 900000000 && d.lon.unsigned_abs() <= 1800000000 =>
                 {
                     let xyz = home.geo_to_ned(
                         f64::from(d.lat) * 1e-7,
                         f64::from(d.lon) * 1e-7,
                         f64::from(d.alt) * 0.001,
                     );
-                    pos = Some((
-                        peer,
-                        now,
-                        d.time_boot_ms,
-                        xyz,
-                        [d.vx, d.vy, d.vz].map(|v| f64::from(v) * 0.01),
-                    ));
+                    if !global {
+                        paired_global = Some((peer, now, d.time_boot_ms, xyz));
+                    } else {
+                        pos = Some((
+                            peer,
+                            now,
+                            d.time_boot_ms,
+                            xyz,
+                            [d.vx, d.vy, d.vz].map(|v| f64::from(v) * 0.01),
+                        ));
+                    }
                 }
                 _ => continue,
             }
@@ -119,7 +160,41 @@ fn listen(
                     && now.duration_since(t1.min(t2)) <= Duration::from_millis(250)
                     && xyz.iter().chain(&vel).chain(&rpy).all(|v| v.is_finite())
                 {
+                    let fresh = Duration::from_millis(2500);
+                    if !health.is_some_and(|(id, t, ok)| {
+                        id == src && ok && now.duration_since(t) <= fresh
+                    }) {
+                        reason = "SYS_STATUS 缺失、过期或 IMU / 磁罗盘 / 气压计 / GPS 未就绪";
+                        continue;
+                    }
+                    if !estimator.is_some_and(|(id, t, ts, ok)| {
+                        id == src
+                            && ok
+                            && now.duration_since(t) <= fresh
+                            && (a.wrapping_sub(ts) as i32).unsigned_abs() <= 2500
+                    }) {
+                        reason = "ESTIMATOR_STATUS 缺失、过期或 EKF 未收敛";
+                        continue;
+                    }
+                    // Keep the project's physical terrain/home fixed. Rebase
+                    // the position, not the terrain, into its local frame.
+                    let (xyz, reference) = if global {
+                        (xyz, "全球位置 MSL")
+                    } else if let Some((_, o)) = origin.filter(|(id, _)| *id == src) {
+                        let (lat, lon, alt) = o.ned_to_geo(xyz);
+                        (home.geo_to_ned(lat, lon, alt), "EKF 原点已换算至项目 Home")
+                    } else if let Some((_, _, _, geo)) = paired_global.filter(|(id, t, ts, _)| {
+                        *id == src
+                            && now.duration_since(*t) <= Duration::from_millis(250)
+                            && (a.wrapping_sub(*ts) as i32).unsigned_abs() <= 4
+                    }) {
+                        (geo, "同步全球位置对齐 · 保留本地速度")
+                    } else {
+                        reason = "缺少 GPS_GLOBAL_ORIGIN 或同步全球位置";
+                        continue;
+                    };
                     return Ok(Sample {
+                        reference,
                         pos: xyz,
                         vel,
                         angles: rpy,
@@ -129,11 +204,44 @@ fn listen(
             }
         }
     }
-    Err(format!(
-        "接收超时 · 检查 UDP 转发、SYSID {system}、COMPID {component} 和消息类型"
-    ))
+    Err(format!("{reason} · SYS {system} / COMP {component}"))
 }
 
+// MAV_ESTIMATOR_STATUS_FLAGS: attitude, horizontal/vertical velocity,
+// relative & absolute horizontal position, absolute vertical position.
+// Reject constant-position mode, GPS glitches and bad acceleration.
+fn ready(flags: u16) -> bool {
+    flags & 0x3f == 0x3f && flags & 0xc80 == 0
+}
+
+#[test]
+fn estimator_gate() {
+    assert!(ready(895));
+    for bit in [1, 2, 4, 8, 16, 32] {
+        assert!(!ready(895 & !bit));
+    }
+    for bit in [128, 1024, 2048] {
+        assert!(!ready(895 | bit));
+    }
+}
+#[cfg(test)]
+fn status(ms: u64) -> [MavMessage; 2] {
+    use mavlink::dialects::ardupilotmega::*;
+    let sensors = MavSysStatusSensor::from_bits_truncate(47);
+    [
+        MavMessage::SYS_STATUS(SYS_STATUS_DATA {
+            onboard_control_sensors_present: sensors,
+            onboard_control_sensors_enabled: sensors,
+            onboard_control_sensors_health: sensors,
+            ..Default::default()
+        }),
+        MavMessage::ESTIMATOR_STATUS(ESTIMATOR_STATUS_DATA {
+            time_usec: ms * 1000,
+            flags: EstimatorStatusFlags::from_bits_truncate(895),
+            ..Default::default()
+        }),
+    ]
+}
 #[test]
 fn udp_pairs_by_id_and_time() {
     use mavlink::dialects::ardupilotmega::*;
@@ -152,6 +260,18 @@ fn udp_pairs_by_id_and_time() {
         )
         .unwrap()
     };
+    for m in status(510) {
+        send(1, m);
+    }
+    send(
+        1,
+        MavMessage::GPS_GLOBAL_ORIGIN(GPS_GLOBAL_ORIGIN_DATA {
+            latitude: 480000000,
+            longitude: 80000000,
+            altitude: 25000,
+            ..Default::default()
+        }),
+    );
     send(
         1,
         MavMessage::LOCAL_POSITION_NED(LOCAL_POSITION_NED_DATA {
@@ -178,7 +298,7 @@ fn udp_pairs_by_id_and_time() {
     tx.send_to(&bytes, rx.local_addr().unwrap()).unwrap();
     let v = listen(rx, 1, 1, GeoHome::default(), false).unwrap();
     assert_eq!(v.skew, 10);
-    assert_eq!(v.pos[2], -60.);
+    assert_eq!(v.pos[2], GeoHome::default().alt_msl - 85.);
     assert_eq!(v.vel[0], 5.);
     assert!((v.angles[2] - 90.).abs() < 0.001);
 }
@@ -192,7 +312,7 @@ fn global_snapshot_survives_save_and_builds_runtime_initial_conditions() {
     let mut p = crate::project::Project::open(path.clone()).unwrap();
     let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
     let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
-    for msg in [
+    for msg in status(83000).into_iter().chain([
         MavMessage::GLOBAL_POSITION_INT(GLOBAL_POSITION_INT_DATA {
             time_boot_ms: 83000,
             lat: 485569100,
@@ -210,7 +330,7 @@ fn global_snapshot_survives_save_and_builds_runtime_initial_conditions() {
             yaw: 0.1,
             ..Default::default()
         }),
-    ] {
+    ]) {
         let mut bytes = vec![];
         mavlink::write_v2_msg(
             &mut bytes,

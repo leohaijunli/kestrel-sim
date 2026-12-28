@@ -43,6 +43,7 @@ struct HilTcpEndpoint {
     local_addr: SocketAddr,
     stream: Option<TcpStream>,
     peer: Option<SocketAddr>,
+    pending: Vec<u8>,
 }
 
 pub struct Link {
@@ -108,6 +109,7 @@ impl Link {
                     local_addr,
                     stream: None,
                     peer: None,
+                    pending: Vec::new(),
                 }));
             } else {
                 hil_tcp.push(None);
@@ -163,7 +165,7 @@ impl Link {
         let n = self.udp.len();
         for i in 0..n {
             // ---- UDP ----
-            loop {
+            for _ in 0..32 {
                 let (len, src) = match self.udp[i].socket.recv_from(&mut self.rx_buf) {
                     Ok(v) => v,
                     Err(e) if e.kind() == ErrorKind::WouldBlock => break,
@@ -187,11 +189,15 @@ impl Link {
 
             // ---- HIL MAVLink TCP server ----
             if let Some(hil) = self.hil_tcp[i].as_mut() {
-                loop {
+                for _ in 0..32 {
                     match hil.listener.accept() {
                         Ok((stream, peer)) => {
                             let _ = stream.set_nonblocking(true);
                             let _ = stream.set_nodelay(true);
+                            if hil.stream.is_some() {
+                                continue;
+                            }
+                            hil.pending.clear();
                             hil.stream = Some(stream);
                             hil.peer = Some(peer);
                         }
@@ -202,19 +208,22 @@ impl Link {
                 }
                 let mut disconnected = false;
                 if let Some(stream) = hil.stream.as_mut() {
-                    loop {
+                    for _ in 0..32 {
                         match stream.read(&mut self.rx_buf) {
                             Ok(0) => {
                                 disconnected = true;
                                 break;
                             }
                             Ok(len) => {
-                                out.push(IncomingPacket {
-                                    vehicle: i,
-                                    channel: LinkChannel::HilTcp,
-                                    source: hil.peer,
-                                    bytes: self.rx_buf[..len].to_vec(),
-                                });
+                                hil.pending.extend_from_slice(&self.rx_buf[..len]);
+                                for bytes in frames(&mut hil.pending) {
+                                    out.push(IncomingPacket {
+                                        vehicle: i,
+                                        channel: LinkChannel::HilTcp,
+                                        source: hil.peer,
+                                        bytes,
+                                    });
+                                }
                             }
                             Err(e) if e.kind() == ErrorKind::WouldBlock => break,
                             Err(e) if e.kind() == ErrorKind::Interrupted => continue,
@@ -290,5 +299,54 @@ impl Drop for Link {
     fn drop(&mut self) {
         // Best effort: avoid lingering non-blocking sockets in tests.
         let _ = Duration::from_millis(0);
+    }
+}
+
+// TCP reads have no message boundaries. Keep only the incomplete tail.
+// decode_available checks CRC and dialect after framing.
+fn frames(buf: &mut Vec<u8>) -> Vec<Vec<u8>> {
+    let mut pos = 0;
+    let mut out = Vec::new();
+    while pos < buf.len() {
+        let b = &buf[pos..];
+        if !matches!(b[0], 0xfe | 0xfd) {
+            pos += 1;
+            continue;
+        }
+        if b.len() < 3 {
+            break;
+        }
+        let n = b[1] as usize
+            + if b[0] == 0xfe {
+                8
+            } else {
+                12 + 13 * (b[2] & 1) as usize
+            };
+        if b.len() < n {
+            break;
+        }
+        out.push(b[..n].to_vec());
+        pos += n;
+    }
+    buf.drain(..pos);
+    out
+}
+#[test]
+fn split_and_coalesced_tcp_frames() {
+    let mut stream = vec![0, 1, 2];
+    let mut want = vec![];
+    for (magic, flags, n) in [(0xfe, 0, 10), (0xfd, 0, 14), (0xfd, 1, 27)] {
+        let mut f = vec![magic, 2, flags];
+        f.resize(n, 0xfd);
+        stream.extend(&f);
+        want.push(f);
+    }
+    for split in 0..=stream.len() {
+        let mut buf = stream[..split].to_vec();
+        let mut got = frames(&mut buf);
+        buf.extend(&stream[split..]);
+        got.extend(frames(&mut buf));
+        assert_eq!(got, want);
+        assert!(buf.is_empty());
     }
 }

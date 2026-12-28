@@ -72,6 +72,7 @@ const PAGES: [&str; 14] = [
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
 enum Msg {
+    Airframe(&'static str),
     Grid,
     Slot(usize),
     CutAt(String),
@@ -611,6 +612,30 @@ impl Studio {
                 self.closing = false
             }
             Msg::Tab(i) => self.tab = i,
+            Msg::Airframe(model) => {
+                let (visual, hover) = match model {
+                    "X500" => ("x500", "0.76956"),
+                    "IronMan650" => ("ironman650", "0.68155"),
+                    _ => ("iris", "0.413"),
+                };
+                let base = format!("/vehicles/{}/", self.vehicle);
+                for (k, v) in [
+                    ("visual_model", visual),
+                    ("cad_stl", ""),
+                    ("fdm/model", model),
+                    ("fdm/control", "quad_x"),
+                    ("fdm/ground_clearance_m", ""),
+                    ("autopilot/mpc_thr_hover", hover),
+                ] {
+                    self.project
+                        .edits
+                        .insert(format!("{base}{k}"), v.to_owned());
+                }
+                self.invalidate();
+                self.props.clear();
+                self.selected = None;
+                self.status = "已切换机型草稿，请检查飞控参数与属性覆盖".into();
+            }
             Msg::Vehicle(i) => {
                 self.vehicle = i - 1;
                 self.invalidate();
@@ -728,7 +753,7 @@ impl Studio {
         let v = self.project.value(key);
         let k = key.to_owned();
         let options = match key.rsplit('/').next().unwrap() {
-            "visual_model" => vec!["iris", "tarot650"],
+            "visual_model" => vec!["iris", "tarot650", "ironman650", "x500"],
             "control" => vec!["quad_x", "fixed_wing"],
             "input_mode" => vec!["direct", "hil"],
             "hil_encoding" => vec!["", "unit", "signed", "centered"],
@@ -739,6 +764,8 @@ impl Studio {
             let display = |raw: &str| match raw {
                 "iris" => "Iris",
                 "tarot650" => "Tarot 650",
+                "ironman650" => "Iron Man 650",
+                "x500" => "Gazebo X500",
                 "quad_x" => "X 型四旋翼",
                 "fixed_wing" => "固定翼",
                 "direct" => "内置飞控  ·  Direct",
@@ -880,10 +907,11 @@ impl Studio {
                         button(row![
                             text(format!("{:02}", i + 1)).width(65),
                             text(item("name")).width(Fill),
-                            text(if item("visual_model") == "iris" {
-                                "Iris"
-                            } else {
-                                "Tarot 650"
+                            text(match item("visual_model").as_str() {
+                                "ironman650" => "Iron Man 650",
+                                "tarot650" => "Tarot 650",
+                                "x500" => "Gazebo X500",
+                                _ => "Iris",
                             })
                             .width(105),
                             text(item("fdm/model")).width(90)
@@ -1233,6 +1261,40 @@ impl Studio {
             }
             3 => {
                 let file = val("cad_stl");
+                let custom = ["root_dir", "aircraft_path", "engine_path", "systems_path"]
+                    .iter()
+                    .any(|k| !val(&format!("fdm/{k}")).is_empty());
+                let mut models = row![text("多旋翼预设").color(BLUE)]
+                    .spacing(8)
+                    .align_y(iced::Center);
+                for (key, name) in [
+                    ("F450", "F450"),
+                    ("IronMan650", "Iron Man 650"),
+                    ("X500", "Gazebo X500"),
+                ] {
+                    models = models.push(
+                        button(name)
+                            .style(if val("fdm/model") == key {
+                                button::primary
+                            } else {
+                                button::secondary
+                            })
+                            .on_press_maybe((!custom).then_some(Msg::Airframe(key))),
+                    );
+                }
+                body = body.push(models).push(
+                    text(if custom {
+                        "有自定义模型路径，请先清空路径再选择预设。"
+                    } else {
+                        match val("fdm/model").as_str() {
+                            "IronMan650" => "估算参数 · 650 mm · 2.60 kg · 共用 Tarot 650 外观",
+                            "X500" => "PX4 X500 · 2.064 kg · JSBSim 等效模型",
+                            _ => "切换预设会更换外观、动力学和悬停油门，清除外部 STL 引用。",
+                        }
+                    })
+                    .size(14)
+                    .color(MUTED),
+                );
                 body = body.push(
                     row![
                         button(if file.is_empty() {
@@ -1261,7 +1323,9 @@ impl Studio {
                 }
                 body = body.push(views);
                 let path = if file.is_empty() {
-                    root().join(format!("assets/aircraft/{}.stl", val("visual_model")))
+                    let m = val("visual_model");
+                    let file = if m == "ironman650" { "tarot650" } else { &m };
+                    root().join(format!("assets/aircraft/{file}.stl"))
                 } else {
                     p.path.parent().unwrap().join(&file)
                 };
@@ -1369,7 +1433,7 @@ impl Studio {
                         text(if self.global {
                             "使用海拔高度和项目 Home 换算北、东、下坐标。"
                         } else {
-                            "本地 NED 原点必须与项目 Home 一致。"
+                            "用 EKF 原点或同步全球位置换算到项目 Home。"
                         })
                         .size(14)
                         .color(MUTED),
@@ -1391,8 +1455,13 @@ impl Studio {
                     )
                     .push(horizontal_rule(1));
                 if let Some(s) = &self.sample {
-                    body = body
-                        .push(text(format!("接收结果    /    时间差 {} ms", s.skew)).color(BLUE));
+                    body = body.push(
+                        text(format!(
+                            "传感器与 EKF 已就绪  ·  {}  ·  {} ms",
+                            s.reference, s.skew
+                        ))
+                        .color(BLUE),
+                    );
                     for (label, [x, y, z]) in [
                         ("N / E / D    m", s.pos),
                         ("Vn / Ve / Vd    m/s", s.vel),
@@ -1548,7 +1617,7 @@ impl Studio {
                             }
                             body = body
                                 .push(horizontal_rule(1))
-                                .push(text("质量与惯量   ·   SI 单位").size(18));
+                                .push(text("质量、重心与惯量   ·   SI 单位   ·   只读").size(18));
                             for (key, value) in &report.metrics {
                                 body = body
                                     .push(row![text(*key).width(190).color(MUTED), text(value)]);
@@ -1777,6 +1846,8 @@ impl Studio {
         } else {
             match val("visual_model").as_str() {
                 "tarot650" => "Tarot 650",
+                "ironman650" => "Iron Man 650",
+                "x500" => "Gazebo X500",
                 _ => "Iris",
             }
         };
@@ -1863,7 +1934,7 @@ impl Studio {
         }
         if self.page == 4 && !self.compact && val("cad_stl").is_empty() {
             info = info.push(
-                image(diagram::preview(val("visual_model") == "tarot650"))
+                image(diagram::preview(&val("visual_model")))
                     .width(Fill)
                     .height(160),
             );
@@ -1894,7 +1965,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.7").color(MUTED)
+            text("KestrelSim   /   Studio v0.7.1").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

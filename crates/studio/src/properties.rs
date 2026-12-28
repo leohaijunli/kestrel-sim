@@ -169,6 +169,9 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
         ("Ixx   kg·m²", "ixx-slugs_ft2", 1.355817948),
         ("Iyy   kg·m²", "iyy-slugs_ft2", 1.355817948),
         ("Izz   kg·m²", "izz-slugs_ft2", 1.355817948),
+        ("Ixy   kg·m²", "ixy-slugs_ft2", 1.355817948),
+        ("Ixz   kg·m²", "ixz-slugs_ft2", 1.355817948),
+        ("Iyz   kg·m²", "iyz-slugs_ft2", 1.355817948),
     ]
     .into_iter()
     .map(|(label, key, scale)| {
@@ -199,6 +202,7 @@ fn verify_real_initial_state_and_access() {
         vel: [5., -1.2, 0.3],
         angles: [2., -3., 12.],
         skew: 0,
+        reference: "test",
     }
     .apply(&mut p, 0);
     let rows = load(&p, 0).unwrap();

@@ -145,7 +145,14 @@ class Vehicle:
         aircraft_path = spec.get("aircraft_path")
         engine_path = spec.get("engine_path")
         systems_path = spec.get("systems_path")
-        if aircraft_path or engine_path or systems_path:
+        self.quad = None
+        if self.model in ("X500","IronMan650") and not (root_dir or aircraft_path or engine_path or systems_path):
+            if self.kind != "quad_x":
+                raise ValueError("Built-in quad profiles require quad_x")
+            from quad_profiles import Quad
+            self.quad = Quad(self.model,fdm)
+            ok = True
+        elif aircraft_path or engine_path or systems_path:
             ap = aircraft_path or fdm.get_aircraft_path()
             ep = engine_path or fdm.get_engine_path()
             sp = systems_path or fdm.get_systems_path()
@@ -269,6 +276,9 @@ class Vehicle:
             pass
 
     def apply_controls(self, controls):
+        if self.quad:
+            self.quad.update(self.fdm,controls,self.dt)
+            return
         if self.kind == "quad_x":
             # Controls are normalized motor throttles in JSBSim F450 command units:
             # 0 -> no thrust, ~0.413 -> hover, 1 -> full thrust.
@@ -310,6 +320,8 @@ class Vehicle:
         self.set("atmosphere/wind-down-fps", wind_ned[2] * M_TO_FT)
 
     def _throttle_norm(self):
+        if self.quad:
+            return self.quad.command
         if self.kind == "quad_x":
             vals = [self.get("fcs/throttle-pos-norm")]
             for i in (1, 2, 3):
@@ -332,13 +344,17 @@ class Vehicle:
         elif yaw <= -math.pi:
             yaw += 2.0 * math.pi
 
-        thrust = [v * LBF_TO_N for v in self._engine_values("propulsion/engine/thrust-lbs")]
-        # Engine i>0 properties use indexed names such as propulsion/engine[1]/thrust-lbs.
-        for i in range(1, 4):
-            thrust[i] = g("propulsion/engine[%d]/thrust-lbs" % i) * LBF_TO_N
-        rpm = [g("propulsion/engine/engine-rpm")]
-        for i in range(1, 4):
-            rpm.append(g("propulsion/engine[%d]/engine-rpm" % i))
+        if self.quad:
+            thrust = self.quad.force
+            rpm = [w * 60 / math.tau for w in self.quad.speed]
+        else:
+            thrust = [v * LBF_TO_N for v in self._engine_values("propulsion/engine/thrust-lbs")]
+            # Engine i>0 properties use indexed names such as propulsion/engine[1]/thrust-lbs.
+            for i in range(1, 4):
+                thrust[i] = g("propulsion/engine[%d]/thrust-lbs" % i) * LBF_TO_N
+            rpm = [g("propulsion/engine/engine-rpm")]
+            for i in range(1, 4):
+                rpm.append(g("propulsion/engine[%d]/engine-rpm" % i))
 
         try:
             alpha = g("aero/alpha-rad")
