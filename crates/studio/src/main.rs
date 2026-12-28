@@ -5,6 +5,7 @@ mod properties;
 mod runs;
 mod snapshot;
 mod tuning;
+mod workbench;
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -53,7 +54,7 @@ use std::{
 };
 const BLUE: Color = iced::color!(0x52b5e8);
 const MUTED: Color = iced::color!(0xabbccd);
-const PAGES: [&str; 14] = [
+const PAGES: [&str; 15] = [
     "项目概览",
     "仿真设置",
     "环境与地形",
@@ -68,6 +69,7 @@ const PAGES: [&str; 14] = [
     "摄像机",
     "多机位导演",
     "MAVLink 初值",
+    "物理参数工作台",
 ];
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
@@ -97,6 +99,8 @@ enum Msg {
     Fps(&'static str),
     Speed(&'static str),
     Browse,
+    Physics(bool),
+    Section(usize),
     Projection(usize),
     Verify,
     Listen,
@@ -144,6 +148,8 @@ struct Studio {
     speed: &'static str,
     unit: &'static str,
     model: std::cell::RefCell<Option<(PathBuf, usize, Option<diagram::Drawing>)>>,
+    physics_section: usize,
+    preview: std::cell::RefCell<Option<(String, iced::widget::image::Handle)>>,
     projection: usize,
     report: Option<properties::Report>,
     group: &'static str,
@@ -251,6 +257,8 @@ fn main() -> iced::Result {
                     speed: "1",
                     unit: "mm",
                     model: Default::default(),
+                    physics_section: 0,
+                    preview: Default::default(),
                     projection: 0,
                     report: None,
                     group: "全部",
@@ -491,6 +499,13 @@ impl Studio {
                 Ok(None) => {}
                 Err(e) => self.status = e,
             },
+            Msg::Section(i) => self.physics_section = i,
+            Msg::Physics(enable) => {
+                let path = format!("/vehicles/{}/fdm", self.vehicle);
+                let model = self.project.value(&format!("{path}/model"));
+                let data = kestrel_config::physics::Physics::preset(&model).filter(|_| enable);
+                self.replace_physics(data);
+            }
             Msg::Projection(i) => self.projection = i,
             Msg::Group(g) => self.group = g,
             Msg::RestoreParam(k) => {
@@ -613,6 +628,7 @@ impl Studio {
             }
             Msg::Tab(i) => self.tab = i,
             Msg::Airframe(model) => {
+                self.replace_physics(None);
                 let (visual, hover) = match model {
                     "X500" => ("x500", "0.76956"),
                     "IronMan650" => ("ironman650", "0.68155"),
@@ -863,7 +879,7 @@ impl Studio {
         for (title, pages) in [
             ("01   项目", &[0, 1, 10, 12][..]),
             ("02   仿真环境", &[2, 9, 11][..]),
-            ("03   飞行器", &[3, 4, 13, 5][..]),
+            ("03   飞行器", &[3, 14, 4, 13, 5][..]),
             ("04   控制与任务", &[6, 7, 8][..]),
         ] {
             nav = nav
@@ -890,6 +906,10 @@ impl Studio {
             .spacing(14)
             .padding(22);
         let fields: &[(&str, &str)] = match self.page {
+            14 => {
+                body = body.push(self.workbench(&prefix));
+                &[]
+            }
             0 => {
                 body = body.push(text(p.path.display().to_string()).color(MUTED));
                 body = body.push(
@@ -1932,6 +1952,9 @@ impl Studio {
             .spacing(15)
             .padding(20);
         }
+        if self.page == 14 {
+            info = info.push(horizontal_rule(1)).push(self.results(&prefix));
+        }
         if self.page == 4 && !self.compact && val("cad_stl").is_empty() {
             info = info.push(
                 image(diagram::preview(&val("visual_model")))
@@ -1965,7 +1988,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.7.1").color(MUTED)
+            text("KestrelSim   /   Studio v0.7.2").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

@@ -196,6 +196,7 @@ pub enum JsbsimControl {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct JsbsimConfig {
+    pub physics: Option<crate::physics::Physics>,
     /// JSBSim aircraft directory name, e.g. `F450`, `c172p`, `f16`, `pa28`.
     pub model: String,
     /// Actuator/JSBSim mapping kind.
@@ -218,6 +219,7 @@ pub struct JsbsimConfig {
 impl Default for JsbsimConfig {
     fn default() -> Self {
         Self {
+            physics: None,
             model: "F450".into(),
             control: JsbsimControl::QuadX,
             root_dir: None,
@@ -675,6 +677,23 @@ impl SimConfig {
                                 v.name
                             ));
                         }
+                    }
+                    if let Some(p) = &j.physics {
+                        if p.model != j.model
+                            || crate::physics::Physics::preset(&j.model).is_none()
+                            || !matches!(j.control, JsbsimControl::QuadX)
+                            || [
+                                &j.root_dir,
+                                &j.aircraft_path,
+                                &j.engine_path,
+                                &j.systems_path,
+                            ]
+                            .iter()
+                            .any(|s| s.is_some())
+                        {
+                            return Err("物理工作台需要匹配的内置 X 型机架和默认模型目录".into());
+                        }
+                        p.assemble()?;
                     }
                     if j.init_properties.values().any(|x| !x.is_finite()) {
                         return Err(format!(
@@ -1149,6 +1168,7 @@ pub fn jsbsim_request(config: &SimConfig) -> serde_json::Value {
             "systems_path": j.systems_path,
             "start_engines": j.start_engines,
             "init_properties": j.init_properties,
+            "physics": j.physics.as_ref().and_then(|p|p.assemble().ok().map(|a|json!({"body":a,"motors":p.motors}))),
             "weather": config.weather,
             "lat_deg": lat,
             "lon_deg": lon,

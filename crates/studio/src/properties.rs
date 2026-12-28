@@ -161,28 +161,42 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
         (label, values)
     })
     .collect();
-    let metrics = [
+    let fields = [
         ("质量   kg", "mass-slugs", 14.59390294),
-        ("重心 X   m", "cg-x-in", 0.0254),
+        ("重心 X   m", "cg-x-in", -0.0254),
         ("重心 Y   m", "cg-y-in", 0.0254),
-        ("重心 Z   m", "cg-z-in", 0.0254),
+        ("重心 Z   m", "cg-z-in", -0.0254),
         ("Ixx   kg·m²", "ixx-slugs_ft2", 1.355817948),
         ("Iyy   kg·m²", "iyy-slugs_ft2", 1.355817948),
         ("Izz   kg·m²", "izz-slugs_ft2", 1.355817948),
         ("Ixy   kg·m²", "ixy-slugs_ft2", 1.355817948),
         ("Ixz   kg·m²", "ixz-slugs_ft2", 1.355817948),
         ("Iyz   kg·m²", "iyz-slugs_ft2", 1.355817948),
-    ]
-    .into_iter()
-    .map(|(label, key, scale)| {
-        (
-            label,
-            read(&format!("inertia/{key}"))
-                .map(|x| format!("{:.5}", x * scale))
-                .unwrap_or_else(|| "—".into()),
-        )
-    })
-    .collect();
+    ];
+    if let Some(p) = &cfg.vehicles[index].jsbsim().physics {
+        let a = p.assemble()?;
+        for ((label, key, scale), expected) in fields
+            .into_iter()
+            .zip([a.mass].into_iter().chain(a.cg).chain(a.inertia))
+        {
+            if read(&format!("inertia/{key}"))
+                .is_none_or(|v| (v * scale - expected).abs() > 1e-7 + expected.abs() * 0.0002)
+            {
+                issues.push(format!("{label} 回读不一致"));
+            }
+        }
+    }
+    let metrics = fields
+        .into_iter()
+        .map(|(label, key, scale)| {
+            (
+                label,
+                read(&format!("inertia/{key}"))
+                    .map(|x| format!("{:.5}", x * scale))
+                    .unwrap_or_else(|| "—".into()),
+            )
+        })
+        .collect();
     Ok(Report {
         count,
         writable,
@@ -230,4 +244,44 @@ fn verify_real_initial_state_and_access() {
     let r = check(&p, 0).unwrap();
     assert_eq!(r.checked, 1, "{:?}", r.issues);
     assert_eq!(r.issues.len(), 2);
+}
+
+#[test]
+#[ignore = "real JSBSim physical model round trip"]
+fn physical_draft_round_trip() {
+    use kestrel_config::physics::Physics;
+    let temp = tempfile::tempdir().unwrap();
+    for model in ["IronMan650", "X500", "F450"] {
+        let file = temp.path().join(format!("{model}.json"));
+        std::fs::copy(crate::root().join("config/box60.json"), &file).unwrap();
+        let mut p = Project::open(file.clone()).unwrap();
+        let root = "/vehicles/0/fdm";
+        p.edits.insert(format!("{root}/model"), model.into());
+        p.edits.insert(
+            format!("{root}/physics"),
+            serde_json::to_string(&Physics::preset(model).unwrap()).unwrap(),
+        );
+        for (k, v) in [
+            ("cg/0", "0.018"),
+            ("cg/1", "0.002"),
+            ("cg/2", "0.007"),
+            ("inertia/3", "-0.001"),
+            ("loads/1/mass", "0.34"),
+            ("loads/1/pos/0", "0.16"),
+            ("loads/1/pos/1", "0.053"),
+            ("loads/1/pos/2", "0.07"),
+            ("motors/0/omega", "905"),
+            ("motors/1/ccw", "false"),
+        ] {
+            p.edits.insert(format!("{root}/physics/{k}"), v.into());
+        }
+        p.save().unwrap();
+        let p = Project::open(file).unwrap();
+        let cfg = p.draft().unwrap().1;
+        let phy = cfg.vehicles[0].jsbsim().physics.as_ref().unwrap();
+        assert_eq!(phy.motors[0].omega, 905.);
+        assert!(!phy.motors[1].ccw);
+        let r = check(&p, 0).unwrap();
+        assert!(r.issues.is_empty(), "{:?} {:?}", r.issues, r.metrics);
+    }
 }

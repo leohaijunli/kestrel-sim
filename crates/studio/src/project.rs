@@ -27,6 +27,14 @@ impl Project {
         if let Some(s) = self.edits.get(key) {
             return s.clone();
         }
+        if let Some((base, k)) = key.split_once("/physics/") {
+            if let Some(raw) = self.edits.get(&format!("{base}/physics")) {
+                return serde_json::from_str::<Value>(raw)
+                    .ok()
+                    .and_then(|v| v.pointer(&format!("/{k}")).map(Value::to_string))
+                    .unwrap_or_default();
+            }
+        }
         match self.data.pointer(key) {
             Some(Value::String(s)) => s.clone(),
             Some(Value::Null) | None => String::new(),
@@ -38,6 +46,19 @@ impl Project {
         let mut raw: Value = serde_json::from_str(self.original.trim_start_matches('\u{feff}'))
             .map_err(|e| e.to_string())?;
         for (path, s) in &self.edits {
+            if path.contains("/fdm/physics/") {
+                let dst = raw.pointer_mut(path).ok_or("请先启用物理参数")?;
+                *dst = if dst.is_boolean() {
+                    Value::Bool(s.parse().map_err(|_| "旋向无效")?)
+                } else {
+                    let x = s.trim().parse::<f64>().map_err(|_| "请输入完整数值")?;
+                    if !x.is_finite() {
+                        return Err("请输入有限数值".into());
+                    }
+                    Value::from(x)
+                };
+                continue;
+            }
             let mut dst = &mut raw;
             let mut schema = &self.data;
             for token in path[1..].split('/') {

@@ -141,3 +141,167 @@ fn inspect_all_projections() {
         assert!(drawing.count > 1000 && drawing.size.iter().all(|v| *v > 0.));
     }
 }
+
+/// Overlay FRD component locations on a FLU STL using the same projection
+/// and datum as render(). Keep the marks legible even behind the airframe.
+pub fn assembly(
+    path: &std::path::Path,
+    view: usize,
+    p: &kestrel_config::physics::Physics,
+    selected: usize,
+) -> Option<Handle> {
+    use tiny_skia::*;
+    if std::fs::metadata(path).ok()?.len() > 100_000_000 {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 134
+        || bytes.len() != 84 + 50 * u32::from_le_bytes(bytes[80..84].try_into().ok()?) as usize
+    {
+        return None;
+    }
+    let a = p.assemble().ok()?;
+    let mut span = 0.245f64;
+    for pos in p
+        .motors
+        .iter()
+        .map(|m| m.pos)
+        .chain(p.loads.iter().filter(|l| l.mass > 0.).map(|l| l.pos))
+        .chain([a.cg])
+    {
+        span = span.max(pos[0].hypot(pos[1])).max(pos[2].abs() * 1.4);
+    }
+    let scale = (if view == 1 { 190. } else { 235. } / span) as f32;
+    let project = |[x, y, z]: [f64; 3]| {
+        let (x, y, z) = (x as f32, -y as f32, -z as f32);
+        let (u, v) = match view {
+            1 => (x, -y),
+            2 => (x, -z),
+            _ => (
+                0.9165 * x + 0.4 * y,
+                0.48 * (0.4 * x - 0.9165 * y) - 0.877 * z,
+            ),
+        };
+        (400. + scale * u, 230. + scale * v)
+    };
+    let mut map = Pixmap::new(W as u32, H as u32)?;
+    map.fill(Color::from_rgba8(17, 28, 40, 255));
+    let line = |map: &mut Pixmap, u: (f32, f32), v: (f32, f32), rgb: [u8; 3], width: f32| {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(rgb[0], rgb[1], rgb[2], 255);
+        let mut b = PathBuilder::new();
+        b.move_to(u.0, u.1);
+        b.line_to(v.0, v.1);
+        if let Some(path) = b.finish() {
+            map.stroke_path(
+                &path,
+                &paint,
+                &Stroke {
+                    width,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
+        }
+    };
+    let ring = |map: &mut Pixmap, (x, y): (f32, f32), r: f32, c: [u8; 3], fill: bool| {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(c[0], c[1], c[2], 255);
+        if let Some(path) = PathBuilder::from_circle(x, y, r) {
+            if fill {
+                map.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                )
+            } else {
+                map.stroke_path(
+                    &path,
+                    &paint,
+                    &Stroke {
+                        width: 2.5,
+                        ..Default::default()
+                    },
+                    Transform::identity(),
+                    None,
+                )
+            }
+        }
+    };
+    for i in -12..=12 {
+        let d = i as f64 * 0.05;
+        let c = if i == 0 { [54, 78, 99] } else { [29, 46, 62] };
+        for (u, v) in [([d, -0.6, 0.], [d, 0.6, 0.]), ([-0.6, d, 0.], [0.6, d, 0.])] {
+            line(&mut map, project(u), project(v), c, 1.);
+        }
+    }
+    for (dst, src) in map
+        .data_mut()
+        .chunks_exact_mut(4)
+        .zip(render(&bytes, scale, [0.; 3], view).chunks_exact(4))
+    {
+        if src[3] > 0 {
+            dst.copy_from_slice(src)
+        }
+    }
+    let cyan = [83, 211, 255];
+    let amber = [255, 186, 76];
+    let green = [65, 229, 170];
+    let cg = project(a.cg);
+    for (j, axis) in a.axes.iter().enumerate() {
+        let tip = |s: f64| project(std::array::from_fn(|i| a.cg[i] + axis[i] * s * span * 0.49));
+        line(
+            &mut map,
+            tip(-1.),
+            tip(1.),
+            [[247, 103, 112], green, [107, 144, 255]][j],
+            3.,
+        );
+    }
+    for (i, m) in p.motors.iter().enumerate() {
+        let pt = project(m.pos);
+        let c = if m.ccw { cyan } else { [189, 151, 255] };
+        let tip = project([m.pos[0], m.pos[1], m.pos[2] - 0.085]);
+        if view != 1 {
+            line(&mut map, pt, tip, c, 3.);
+            for x in [-7., 7.] {
+                line(&mut map, tip, (tip.0 + x, tip.1 + 9.), c, 3.);
+            }
+        }
+        ring(&mut map, pt, 16., [12, 28, 43], true);
+        ring(&mut map, pt, 16., c, false);
+        if selected == i + 1 {
+            ring(&mut map, pt, 22., [255; 3], false)
+        }
+        let glyph = [
+            [2, 6, 2, 2, 7],
+            [7, 1, 7, 4, 7],
+            [7, 1, 7, 1, 7],
+            [5, 5, 7, 1, 1],
+        ][i];
+        for (r, bits) in glyph.iter().enumerate() {
+            for k in 0..3 {
+                if bits & (4 >> k) != 0 {
+                    let x = pt.0 + (k as f32 - 1.) * 4.;
+                    let y = pt.1 + (r as f32 - 2.) * 4.;
+                    line(&mut map, (x - 2., y), (x + 2., y), c, 4.);
+                }
+            }
+        }
+    }
+    for l in &p.loads {
+        if l.mass > 0. {
+            let pt = project(l.pos);
+            line(&mut map, cg, pt, amber, 2.);
+            ring(&mut map, pt, 9., amber, true);
+            ring(&mut map, pt, 5., [31, 34, 43], true);
+        }
+    }
+    ring(&mut map, cg, 12., [12, 30, 42], true);
+    ring(&mut map, cg, 12., green, false);
+    ring(&mut map, cg, 5., green, true);
+    Some(Handle::from_rgba(W as u32, H as u32, map.take()))
+}

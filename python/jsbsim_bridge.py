@@ -146,11 +146,11 @@ class Vehicle:
         engine_path = spec.get("engine_path")
         systems_path = spec.get("systems_path")
         self.quad = None
-        if self.model in ("X500","IronMan650") and not (root_dir or aircraft_path or engine_path or systems_path):
+        if (self.model in ("X500","IronMan650") or (self.model == "F450" and spec.get("physics"))) and not (root_dir or aircraft_path or engine_path or systems_path):
             if self.kind != "quad_x":
                 raise ValueError("Built-in quad profiles require quad_x")
             from quad_profiles import Quad
-            self.quad = Quad(self.model,fdm)
+            self.quad = Quad(self.model,fdm,spec.get("physics"))
             ok = True
         elif aircraft_path or engine_path or systems_path:
             ap = aircraft_path or fdm.get_aircraft_path()
@@ -385,7 +385,8 @@ class Vehicle:
             alpha,
             beta,
             self._throttle_norm(),
-            g("gear/wow"),
+            # STRUCTURE feet do not participate in JSBSim's wheel WOW bit.
+            float(any(g(key) > 1e-6 for key in self.quad.contacts)) if self.quad else g("gear/wow"),
             thrust[0],
             thrust[1],
             thrust[2],
