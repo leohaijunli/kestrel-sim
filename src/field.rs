@@ -10,6 +10,9 @@ pub struct Grass {
     #[texture(100)]
     #[sampler(101)]
     pub texture: Handle<Image>,
+    #[texture(102)]
+    #[sampler(103)]
+    pub cover: Handle<Image>,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -19,6 +22,7 @@ impl MaterialExtension for Grass {
 
 // The farm survey is specific to the bundled Saanich patch.
 pub fn populate(
+    cover: &mut Cover,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -158,14 +162,55 @@ pub fn populate(
             let f = i as f32 / n as f32;
             let (a, b) = (x + f * dx + rand() * 1.8, z + f * dz + rand() * 1.8);
             let size = 1.4 + rand() * 2.6;
+            cover.stamp(Vec2::new(a, b), size * 0.81);
+            let variant = if i % 3 == 0 {
+                "tiles/tree3.glb"
+            } else {
+                "tiles/tree2.glb"
+            };
             commands.spawn((
-                WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset("tiles/tree2.glb"))),
+                WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(variant))),
                 Transform {
                     translation: Vec3::new(a, elevation(a, b) - size * 0.29, b),
                     rotation: Quat::from_rotation_y(rand() * 6.28),
                     scale: Vec3::new(size * 1.52, size * 0.84, size * 1.45),
                 },
             ));
+        }
+    }
+    // Mixed-age shrubs in loose clusters on the north side of the ditch.
+    // Keep the southern farm access clear and sample each root separately.
+    for (x, z) in [
+        (-219., -202.),
+        (-196., -202.),
+        (-184., -201.),
+        (-158., -202.),
+        (-139., -202.),
+        (-116., -201.),
+        (-98., -204.),
+    ] {
+        for j in 0..7 {
+            let a = x + rand() * 12. - 6.;
+            let b = z + rand() * 3. - 1.5;
+            let h = if j == 0 {
+                4.8 + rand() * 3.6
+            } else {
+                1.2 + rand() * 3.1
+            };
+            let path = if j % 2 == 0 {
+                "tiles/tree3.glb"
+            } else {
+                "tiles/tree2.glb"
+            };
+            commands.spawn((
+                WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(path))),
+                Transform {
+                    translation: Vec3::new(a, elevation(a, b) - h * 0.13, b),
+                    rotation: Quat::from_rotation_y(rand() * std::f32::consts::TAU),
+                    scale: Vec3::new(h * 1.2, h, h * 1.1),
+                },
+            ));
+            cover.stamp(Vec2::new(a, b), h * 0.71);
         }
     }
     // Keep the detailed meadow layer local. Split long strips into cells so
@@ -301,4 +346,75 @@ fn mip_levels_are_contiguous() {
     mip_chain(&mut data, 4);
     assert_eq!(data.len(), 84);
     assert_eq!(&data[80..], &[30, 0, 0, 255]);
+}
+
+// Local root occlusion. R stores a smooth footprint, G identifies the
+// surveyed farm. Both must remain zero on other maps.
+#[derive(Default)]
+pub struct Cover {
+    pub farm: bool,
+    pixels: Vec<u8>,
+}
+impl Cover {
+    const SIDE: usize = 2048;
+    pub fn stamp(&mut self, pos: Vec2, radius: f32) {
+        if !self.farm || !pos.is_finite() || !(0.0..=10.).contains(&radius) || radius == 0. {
+            return;
+        }
+        let side = Self::SIDE;
+        let centre = pos * 2. + Vec2::splat(side as f32 * 0.5);
+        let r = radius * 2.;
+        if self.pixels.is_empty() {
+            self.pixels = vec![0; side * side * 2];
+        }
+        for y in (centre.y - r).floor() as usize..((centre.y + r).ceil() as usize).min(side) {
+            for x in (centre.x - r).floor() as usize..((centre.x + r).ceil() as usize).min(side) {
+                let d =
+                    Vec2::new(x as f32 + 0.5, y as f32 + 0.5).distance_squared(centre) / (r * r);
+                let weight = (1. - d).max(0.).powi(2);
+                let i = 2 * (y * side + x);
+                self.pixels[i] = self.pixels[i].max((weight * 255.) as u8);
+            }
+        }
+    }
+    pub fn image(mut self) -> Image {
+        use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+        let side = if self.pixels.is_empty() {
+            self.pixels = vec![0, 0];
+            1
+        } else {
+            Self::SIDE as u32
+        };
+        if self.farm {
+            for v in self.pixels.iter_mut().skip(1).step_by(2) {
+                *v = 255;
+            }
+        }
+        Image::new(
+            Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            self.pixels,
+            TextureFormat::Rg8Unorm,
+            bevy::asset::RenderAssetUsages::RENDER_WORLD,
+        )
+    }
+}
+#[test]
+fn cover_does_not_bleed_or_accumulate() {
+    let mut c = Cover::default();
+    c.stamp(Vec2::ZERO, 3.);
+    assert!(c.pixels.is_empty());
+    c.farm = true;
+    c.stamp(Vec2::splat(0.25), 2.);
+    c.stamp(Vec2::splat(0.25), 2.);
+    let centre = 2 * (Cover::SIDE / 2 * Cover::SIDE + Cover::SIDE / 2);
+    assert_eq!(c.pixels[centre], 255);
+    assert_eq!(c.pixels[centre + 8], 0);
+    assert!(c.pixels[centre + 4] < 255 && c.pixels[centre + 4] > 0);
+    c.stamp(Vec2::new(-512., 511.), 6.);
+    assert_eq!(c.pixels[0], 0);
 }

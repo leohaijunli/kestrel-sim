@@ -169,7 +169,7 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
                 n < 1000
                     || i == 0
                     || i == n - 1
-                    || d <= 190
+                    || d <= 260
                     || (d <= 480 && d % 2 == 0)
                     || (d <= 920 && d % 4 == 0)
                     || d % 8 == 0
@@ -234,6 +234,7 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
 /// the 300x300 heightmap by a second; spawning early would bake a flat green
 /// fallback into the material. Returns true once the entity exists.
 pub fn spawn_terrain_if_ready(
+    bases: &crate::tiles::TreeBases,
     assets: &AssetServer,
     ground: &mut Assets<crate::field::Ground>,
     commands: &mut Commands,
@@ -378,6 +379,7 @@ pub fn spawn_terrain_if_ready(
             Transform::IDENTITY,
         ));
     }
+    let mut cover = crate::field::Cover::default();
     if himg.width() == 3001
         && himg.height() == 3001
         && spec.patch_m == 3000.
@@ -392,7 +394,11 @@ pub fn spawn_terrain_if_ready(
         if site
             .is_some_and(|m| m["site"]["lat_deg"] == 48.55614 && m["site"]["lon_deg"] == -123.38194)
         {
-            crate::field::populate(commands, meshes, materials, assets, |x, z| {
+            cover.farm = true;
+            for &(pos, r) in &bases.0 {
+                cover.stamp(pos, r);
+            }
+            crate::field::populate(&mut cover, commands, meshes, materials, assets, |x, z| {
                 let i = (z.round() + 1500.) as usize * 3001 + (x.round() + 1500.) as usize;
                 let blend =
                     ((x.hypot(z) - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0., 1.);
@@ -406,6 +412,7 @@ pub fn spawn_terrain_if_ready(
     } else {
         let extension = crate::field::Grass {
             texture: images.add(crate::field::turf()),
+            cover: images.add(cover.image()),
         };
         commands.spawn((
             surface,

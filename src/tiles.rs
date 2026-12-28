@@ -47,7 +47,15 @@ fn visit(tile: Tile, parent: Mat4, emit: &mut impl FnMut(String, Transform)) {
     }
 }
 
-pub fn load(mut commands: Commands, assets: Res<AssetServer>) {
+#[derive(Resource, Default)]
+pub struct TreeBases(pub Vec<(Vec2, f32)>);
+
+fn stand_height(t: &Transform) -> f32 {
+    // The tile matrix converts glTF local Y into world up.
+    (t.rotation * Vec3::Y * t.scale.y).length()
+}
+
+pub fn load(mut commands: Commands, assets: Res<AssetServer>, mut bases: ResMut<TreeBases>) {
     if std::env::var_os("KESTREL_NO_TILES").is_some() {
         return;
     }
@@ -81,6 +89,41 @@ pub fn load(mut commands: Commands, assets: Res<AssetServer>) {
                 ),
                 tf,
             ));
+            // Bundled meshes have a separate leaf primitive. Reuse it, without
+            // duplicating the trunk, to fill gaps inside large nearby crowns.
+            if matches!(
+                uri.as_str(),
+                "tree0.glb" | "tree1.glb" | "tree2.glb" | "tree3.glb"
+            ) {
+                let h = stand_height(&tf);
+                let pos = tf.translation.xz();
+                bases.0.push((pos, (h * 0.24).clamp(1.2, 8.)));
+                if h > 10. && pos.length() < 390. && std::env::var_os("KESTREL_NO_DETAIL").is_none()
+                {
+                    let phase = (pos.x * 0.71 + pos.y * 0.49).sin();
+                    let mut inner = tf;
+                    inner.rotation *= Quat::from_rotation_y(1.8 + phase * 0.63);
+                    inner.scale *= Vec3::new(0.92, 0.87 + 0.06 * phase, 0.87);
+                    inner.translation.y += h * 0.05;
+                    let path = format!("tiles/{uri}");
+                    commands.spawn((
+                        Mesh3d(
+                            assets.load(
+                                GltfAssetLabel::Primitive {
+                                    mesh: 0,
+                                    primitive: 1,
+                                }
+                                .from_asset(path.clone()),
+                            ),
+                        ),
+                        // Bevy 0.20 stores the PBR conversion under /std.
+                        MeshMaterial3d::<StandardMaterial>(
+                            assets.load(format!("{path}#Material1/std")),
+                        ),
+                        inner,
+                    ));
+                }
+            }
             count += 1;
         },
     );

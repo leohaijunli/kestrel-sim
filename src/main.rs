@@ -53,6 +53,13 @@ fn main() {
     app.insert_resource(ClearColor(Color::srgb(0.55, 0.72, 0.88)))
         .add_plugins(
             DefaultPlugins
+                // During offline export, a HUD can be ready while the scene
+                // pipelines are still compiling. Wait for each required pipeline
+                // before presenting that tick, without slowing interactive flight.
+                .set(bevy::render::RenderPlugin {
+                    synchronous_pipeline_compilation: std::env::var_os("KESTREL_FRAMES").is_some(),
+                    ..default()
+                })
                 .set(AssetPlugin {
                     file_path: asset_root.to_string_lossy().into_owned(),
                     ..default()
@@ -94,6 +101,7 @@ fn main() {
         })
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
+        .init_resource::<tiles::TreeBases>()
         .add_systems(
             Startup,
             (setup.after(setup_simulation), setup_simulation, tiles::load),
@@ -535,7 +543,7 @@ fn setup(
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(0.84, 0.91, 1.),
-            illuminance: 630. + 730. * clouds,
+            illuminance: 425. + 935. * clouds,
             ..default()
         },
         Transform::from_xyz(1., 0.7, 2.).looking_at(Vec3::ZERO, Vec3::Y),
@@ -550,7 +558,9 @@ fn setup(
                 0.77 + 0.2 * (sun.y * 2.).min(1.),
                 0.52 + 0.39 * (sun.y * 2.).min(1.),
             ),
-            illuminance: 5700.0 * (1. - 0.94 * clouds),
+            illuminance: 6300.0 * (1. - 0.94 * clouds),
+            shadow_depth_bias: 0.012,
+            shadow_normal_bias: 1.25,
             shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
@@ -558,8 +568,8 @@ fn setup(
             .looking_at(Vec3::ZERO, if sun.y > 0.999 { Vec3::Z } else { Vec3::Y }),
         CascadeShadowConfigBuilder {
             num_cascades: 4,
-            maximum_distance: 850.0,
-            first_cascade_far_bound: 12.0,
+            maximum_distance: 640.0,
+            first_cascade_far_bound: 16.0,
             ..default()
         }
         .build(),
@@ -580,7 +590,7 @@ fn setup(
         },
         AmbientLight {
             color: Color::srgb(0.78, 0.85, 1.0),
-            brightness: 200.0,
+            brightness: 145.0 + 55.0 * clouds,
             affects_lightmapped_meshes: false,
         },
         Camera3d::default(),
@@ -714,6 +724,7 @@ fn toggle_inset(
     }
 }
 fn spawn_terrain_when_ready(
+    bases: Res<tiles::TreeBases>,
     weather: Res<Atmosphere>,
     assets: Res<AssetServer>,
     mut ground: ResMut<Assets<field::Ground>>,
@@ -731,6 +742,7 @@ fn spawn_terrain_when_ready(
     let a = handles.albedo.clone();
     let nmap = handles.normal.clone();
     terrain::spawn_terrain_if_ready(
+        &bases,
         &assets,
         &mut ground,
         &mut commands,

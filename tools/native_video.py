@@ -83,12 +83,25 @@ def main():
                     for block in iter(lambda: source.read(1024 * 1024), b""):
                         h.update(block)
                     return h.hexdigest()
-            settings = dict(config=digest(args.config), csv=digest(args.replay),
+            # Terrain and foliage can change independently of the executable.
+            # Never splice frames from different imagery or shaders on resume.
+            assets = Path(__file__).resolve().parents[1] / "assets"
+            albedo = os.getenv("KESTREL_ALBEDO", os.getenv("GZ_ALBEDO", "terrain_albedo.png"))
+            normal = os.getenv("KESTREL_NORMAL", "terrain_normal.png")
+            terrain = assets / "terrain"
+            files = [terrain / name for name in (
+                albedo, normal, "terrain_meta.json", "terrain_height.png", "terrain_surface.png"
+            )]
+            files.extend([assets / "field/ground.wesl", assets / "tiles/tileset.json"])
+            files.extend(sorted((assets / "tiles").glob("tree*.glb")))
+            scene = {p.name: digest(p) for p in files if p.is_file()}
+            settings = dict(config=digest(args.config), csv=digest(args.replay), scene=scene,
                             binary=digest(args.binary), start=args.start, step=step,
                             count=count, shot=args.shot, distance=args.distance, clean=args.clean,
                             options={k:v for k,v in os.environ.items() if k in (
                                 "KESTREL_CAMERA_JSON", "KESTREL_DIRECTOR_JSON", "KESTREL_MSAA",
                                 "KESTREL_CLEAN", "KESTREL_RESOLUTION", "KESTREL_SHADOWS",
+                                "KESTREL_NO_TILES", "KESTREL_BASE_DEM", "KESTREL_NO_DETAIL",
                                 "KESTREL_SHOT", "KESTREL_CAMERA_DISTANCE", "KESTREL_GRID")})
             if args.resume:
                 if not manifest.exists() or json.loads(manifest.read_text()) != settings:
