@@ -3,6 +3,8 @@ mod diagram;
 mod project;
 mod properties;
 mod runs;
+mod snapshot;
+mod tuning;
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -51,20 +53,21 @@ use std::{
 };
 const BLUE: Color = iced::color!(0x52b5e8);
 const MUTED: Color = iced::color!(0xabbccd);
-const PAGES: [&str; 13] = [
+const PAGES: [&str; 14] = [
     "项目概览",
     "仿真设置",
     "环境与地形",
-    "机型与初始状态",
+    "CAD 与初始状态",
     "JSBSim 动力学",
     "传感器",
-    "飞行控制",
+    "飞控参数",
     "MAVLink 通信",
     "飞行任务",
     "天气与风场",
     "飞行记录与回放",
     "摄像机",
     "多机位导演",
+    "MAVLink 初值",
 ];
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
@@ -92,6 +95,16 @@ enum Msg {
     Play(bool),
     Fps(&'static str),
     Speed(&'static str),
+    Browse,
+    Projection(usize),
+    Verify,
+    Listen,
+    Received(u64, Result<snapshot::Sample, String>),
+    ImportState,
+    Port(String),
+    Global(bool),
+    Group(&'static str),
+    RestoreParam(String),
     Unit(&'static str),
     Drop(PathBuf),
     Preset(usize),
@@ -129,7 +142,15 @@ struct Studio {
     fps: &'static str,
     speed: &'static str,
     unit: &'static str,
-    model: std::cell::RefCell<Option<(PathBuf, Option<image::Handle>)>>,
+    model: std::cell::RefCell<Option<(PathBuf, usize, Option<diagram::Drawing>)>>,
+    projection: usize,
+    report: Option<properties::Report>,
+    group: &'static str,
+    port: String,
+    global: bool,
+    sample: Option<snapshot::Sample>,
+    generation: u64,
+    listening: bool,
     project: Project,
     page: usize,
     tab: usize,
@@ -229,6 +250,14 @@ fn main() -> iced::Result {
                     speed: "1",
                     unit: "mm",
                     model: Default::default(),
+                    projection: 0,
+                    report: None,
+                    group: "全部",
+                    port: "14551".into(),
+                    global: true,
+                    sample: None,
+                    generation: 0,
+                    listening: false,
                     tab: 0,
                     vehicle: 0,
                     status: String::new(),
@@ -251,6 +280,12 @@ fn main() -> iced::Result {
         })
 }
 impl Studio {
+    fn invalidate(&mut self) {
+        self.report = None;
+        self.sample = None;
+        self.generation += 1;
+        self.listening = false;
+    }
     fn launch(&mut self, replay: bool, video: bool, grid: bool) -> Result<(), String> {
         if self.child.is_some() {
             return Err("已有任务运行中".into());
@@ -450,6 +485,80 @@ impl Studio {
             Msg::Duration(v) => self.duration = v,
             Msg::Fps(v) => self.fps = v,
             Msg::Speed(v) => self.speed = v,
+            Msg::Browse => match cad::choose() {
+                Ok(Some(file)) => return self.update(Msg::Drop(file)),
+                Ok(None) => {}
+                Err(e) => self.status = e,
+            },
+            Msg::Projection(i) => self.projection = i,
+            Msg::Group(g) => self.group = g,
+            Msg::RestoreParam(k) => {
+                self.project.edits.remove(&k);
+            }
+            Msg::Verify => {
+                self.report = None;
+                match properties::check(&self.project, self.vehicle) {
+                    Ok(r) => {
+                        self.status.clear();
+                        self.report = Some(r)
+                    }
+                    Err(e) => self.status = e,
+                }
+            }
+            Msg::Port(s) => {
+                self.invalidate();
+                self.port = s;
+                self.status.clear()
+            }
+            Msg::Global(v) => {
+                self.invalidate();
+                self.global = v;
+                self.status.clear()
+            }
+            Msg::Listen => {
+                let Ok(port) = self.port.parse::<u16>() else {
+                    self.status = "请输入有效 UDP 端口".into();
+                    return Task::none();
+                };
+                let cfg = match self.project.draft() {
+                    Ok((_, c)) => c,
+                    Err(e) => {
+                        self.status = e;
+                        return Task::none();
+                    }
+                };
+                let v = &cfg.vehicles[self.vehicle];
+                let (sys, comp, home, global) = (v.sysid, v.compid, cfg.home, self.global);
+                self.invalidate();
+                self.listening = true;
+                self.status = "正在接收本机遥测…".into();
+                let gen = self.generation;
+                return Task::perform(
+                    async move { snapshot::receive(port, sys, comp, home, global) },
+                    move |r| Msg::Received(gen, r),
+                );
+            }
+            Msg::Received(gen, r) => {
+                if self.generation == gen {
+                    self.listening = false;
+                    match r {
+                        Ok(s) => {
+                            self.sample = Some(s);
+                            self.status = "已收到快照，等待确认".into()
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+            Msg::ImportState => {
+                if let Some(sample) = self.sample.take() {
+                    sample.apply(&mut self.project, self.vehicle);
+                    self.invalidate();
+                    self.props.clear();
+                    self.selected = None;
+                    self.status = "初值已写入草稿，保存后在下次启动生效".into();
+                }
+            }
             Msg::Unit(v) => self.unit = v,
             Msg::Play(video) => {
                 self.status = self.launch(true, video, false).err().unwrap_or_default()
@@ -468,6 +577,7 @@ impl Studio {
                 }
             }
             Msg::Preset(i) => {
+                self.invalidate();
                 self.props.clear();
                 self.selected = None;
                 let values = [
@@ -503,6 +613,9 @@ impl Studio {
             Msg::Tab(i) => self.tab = i,
             Msg::Vehicle(i) => {
                 self.vehicle = i - 1;
+                self.invalidate();
+                self.group = "全部";
+                self.status.clear();
                 self.props.clear();
                 self.selected = None;
             }
@@ -534,6 +647,7 @@ impl Studio {
             }
             Msg::Number(n) => self.number = n,
             Msg::Apply(set) => {
+                self.report = None;
                 if let Some(key) = &self.selected {
                     if self
                         .props
@@ -555,7 +669,16 @@ impl Studio {
                 }
             }
             Msg::Edit(k, v) => {
-                if k.contains("/fdm/") || k.starts_with("/weather/") || k.starts_with("/home/") {
+                if k.contains("/fdm/")
+                    || k.starts_with("/weather/")
+                    || k.starts_with("/home/")
+                    || k.contains("/initial/")
+                    || k.ends_with("/sysid")
+                    || k.ends_with("/compid")
+                    || k == "/dt"
+                {
+                    self.invalidate();
+                    self.group = "全部";
                     self.props.clear();
                     self.selected = None;
                 }
@@ -563,6 +686,7 @@ impl Studio {
                 self.status.clear();
             }
             Msg::Undo => {
+                self.invalidate();
                 self.props.clear();
                 self.selected = None;
                 self.project.edits.clear();
@@ -712,7 +836,7 @@ impl Studio {
         for (title, pages) in [
             ("01   项目", &[0, 1, 10, 12][..]),
             ("02   仿真环境", &[2, 9, 11][..]),
-            ("03   飞行器", &[3, 4, 5][..]),
+            ("03   飞行器", &[3, 4, 13, 5][..]),
             ("04   控制与任务", &[6, 7, 8][..]),
         ] {
             nav = nav
@@ -1111,36 +1235,92 @@ impl Studio {
                 let file = val("cad_stl");
                 body = body.push(
                     row![
-                        text("3D CAD   /   拖入 STL 导入或更新").color(BLUE),
+                        button(if file.is_empty() {
+                            "导入 STL"
+                        } else {
+                            "更新 STL"
+                        })
+                        .on_press(Msg::Browse),
+                        text("或拖入文件").size(14).color(MUTED),
                         horizontal_space(),
-                        text("单位"),
+                        text("源单位"),
                         pick_list(["mm", "cm", "m"], Some(self.unit), Msg::Unit)
                     ]
-                    .spacing(8)
+                    .spacing(10)
                     .align_y(iced::Center),
                 );
-                if !file.is_empty() {
-                    let path = p.path.parent().unwrap().join(&file);
-                    let mut cached = self.model.borrow_mut();
-                    if cached.as_ref().is_none_or(|(key, _)| key != &path) {
-                        *cached = Some((path.clone(), diagram::custom(&path)));
-                    }
-                    if let Some((_, Some(handle))) = cached.as_ref() {
-                        body = body.push(image(handle.clone()).height(200).width(Fill));
-                    } else {
-                        body = body.push(text("无法读取外部模型，请重新拖入 STL"));
-                    }
-                    body = body.push(text(file).size(14).color(MUTED)).push(
-                        button("恢复内置模型")
-                            .on_press(Msg::Edit(format!("{prefix}cad_stl"), String::new())),
-                    );
+                let mut views = row![].spacing(6);
+                for (i, label) in ["轴测", "俯视", "正视"].iter().enumerate() {
+                    views = views.push(button(*label).on_press(Msg::Projection(i)).style(
+                        if self.projection == i {
+                            button::primary
+                        } else {
+                            button::secondary
+                        },
+                    ));
+                }
+                body = body.push(views);
+                let path = if file.is_empty() {
+                    root().join(format!("assets/aircraft/{}.stl", val("visual_model")))
                 } else {
+                    p.path.parent().unwrap().join(&file)
+                };
+                let mut cached = self.model.borrow_mut();
+                if cached
+                    .as_ref()
+                    .is_none_or(|(key, view, _)| key != &path || *view != self.projection)
+                {
+                    *cached = Some((
+                        path.clone(),
+                        self.projection,
+                        diagram::inspect(&path, self.projection),
+                    ));
+                }
+                if let Some((_, _, Some(d))) = cached.as_ref() {
+                    let [x, y, z] = d.size.map(|m| m * 1000.);
+                    body = body
+                        .push(image(d.handle.clone()).width(Fill).height(if self.compact {
+                            155
+                        } else {
+                            245
+                        }))
+                        .push(
+                            row![
+                                text(format!("X × Y × Z    {x:.1} × {y:.1} × {z:.1} mm"))
+                                    .color(BLUE),
+                                horizontal_space(),
+                                text(format!("{} 面", d.count)).size(14).color(MUTED)
+                            ]
+                            .align_y(iced::Center),
+                        );
+                } else {
+                    body = body.push(text("无法读取模型，请重新导入 STL"));
+                }
+                if !file.is_empty() {
                     body = body.push(
-                        image(diagram::preview(val("visual_model") == "tarot650"))
-                            .width(Fill)
-                            .height(if self.compact { 150 } else { 282 }),
+                        row![
+                            text(file).size(14).width(Fill),
+                            button("恢复内置模型")
+                                .on_press(Msg::Edit(format!("{prefix}cad_stl"), String::new()))
+                        ]
+                        .align_y(iced::Center),
                     );
                 }
+                body = body
+                    .push(
+                        text("网格仅用于外观。质量、重心与惯量由 JSBSim 模型提供。")
+                            .size(14)
+                            .color(MUTED),
+                    )
+                    .push(horizontal_rule(1))
+                    .push(
+                        row![
+                            text("MAVLink 初值").color(BLUE),
+                            horizontal_space(),
+                            button("读取快照").on_press(Msg::Page(13))
+                        ]
+                        .align_y(iced::Center),
+                    );
                 body = body.push(text("初始状态  ·  NED").color(BLUE));
                 &[
                     ("名称", "name"),
@@ -1154,6 +1334,104 @@ impl Studio {
                     ("初始空速  m/s", "initial/airspeed_mps"),
                     ("速度向量  JSON", "initial/vel_ned"),
                 ]
+            }
+            13 => {
+                body = body
+                    .push(
+                        text("从 PX4 遥测流采集一次位置、速度和姿态，仅用于下次初始化。")
+                            .size(15)
+                            .color(MUTED),
+                    )
+                    .push(
+                        row![
+                            text("本机 UDP   127.0.0.1").width(186),
+                            text_input("端口", &self.port).width(90).on_input(Msg::Port),
+                            text(format!("SYS {}   /   COMP {}", val("sysid"), val("compid")))
+                                .size(14)
+                                .color(BLUE)
+                        ]
+                        .spacing(10)
+                        .align_y(iced::Center),
+                    )
+                    .push(
+                        pick_list(
+                            ["GLOBAL_POSITION_INT", "LOCAL_POSITION_NED"],
+                            Some(if self.global {
+                                "GLOBAL_POSITION_INT"
+                            } else {
+                                "LOCAL_POSITION_NED"
+                            }),
+                            |s| Msg::Global(s == "GLOBAL_POSITION_INT"),
+                        )
+                        .width(Fill),
+                    )
+                    .push(
+                        text(if self.global {
+                            "使用海拔高度和项目 Home 换算北、东、下坐标。"
+                        } else {
+                            "本地 NED 原点必须与项目 Home 一致。"
+                        })
+                        .size(14)
+                        .color(MUTED),
+                    )
+                    .push(
+                        text("姿态来自 ATTITUDE。同源消息的时间差上限为 250 ms。")
+                            .size(14)
+                            .color(MUTED),
+                    )
+                    .push(
+                        button(if self.listening {
+                            "接收中…"
+                        } else {
+                            "接收快照 · 6 秒"
+                        })
+                        .on_press_maybe(
+                            (!self.listening && self.child.is_none()).then_some(Msg::Listen),
+                        ),
+                    )
+                    .push(horizontal_rule(1));
+                if let Some(s) = &self.sample {
+                    body = body
+                        .push(text(format!("接收结果    /    时间差 {} ms", s.skew)).color(BLUE));
+                    for (label, [x, y, z]) in [
+                        ("N / E / D    m", s.pos),
+                        ("Vn / Ve / Vd    m/s", s.vel),
+                        ("横滚 / 俯仰 / 航向    °", s.angles),
+                    ] {
+                        body = body.push(row![
+                            text(label).width(206),
+                            text(format!("{x:.3}     {y:.3}     {z:.3}"))
+                        ]);
+                    }
+                    body = body.push(button("应用到当前飞行器草稿").on_press(Msg::ImportState));
+                }
+                body = body
+                    .push(text("当前配置").color(BLUE))
+                    .push(text(format!(
+                        "位置 NED    {}    {}    {}  m",
+                        val("initial/pos_ned/0"),
+                        val("initial/pos_ned/1"),
+                        val("initial/pos_ned/2")
+                    )))
+                    .push(text(format!(
+                        "速度 NED    {} ",
+                        if val("initial/vel_ned").is_empty() {
+                            "由空速和姿态计算".into()
+                        } else {
+                            val("initial/vel_ned")
+                        }
+                    )))
+                    .push(text(format!(
+                        "横滚 / 俯仰 / 航向  °    {}",
+                        ["initial/roll_deg", "initial/pitch_deg", "initial/yaw_deg"]
+                            .map(|k| val(k)
+                                .parse::<f64>()
+                                .map(|x| format!("{x:.3}"))
+                                .unwrap_or_else(|_| "—".into()))
+                            .join("     ")
+                    )))
+                    .push(button("查看初始状态").on_press(Msg::Page(3)));
+                &[]
             }
             4 => {
                 let mut tabs = row![].spacing(4);
@@ -1239,9 +1517,52 @@ impl Studio {
                         &[("属性表  JSON", "fdm/init_properties")]
                     }
                     _ => {
-                        body = body.push(text(
-                            "检查配置格式与参数范围。模型文件由 JSBSim 启动时加载。",
-                        ));
+                        body = body
+                            .push(
+                                row![
+                                    button("加载并检查模型").on_press(Msg::Verify),
+                                    text(format!("JSBSim   /   {}", val("fdm/model"))).color(BLUE)
+                                ]
+                                .spacing(14)
+                                .align_y(iced::Center),
+                            )
+                            .push(
+                                text("使用当前草稿初始化独立模型，核对属性权限及写入后的数值。")
+                                    .size(14)
+                                    .color(MUTED),
+                            );
+                        if let Some(report) = &self.report {
+                            body = body
+                                .push(
+                                    text(format!(
+                                        "属性 {}    /    可写 {}    /    覆盖回读一致 {}",
+                                        report.count, report.writable, report.checked
+                                    ))
+                                    .color(BLUE),
+                                )
+                                .push(horizontal_rule(1))
+                                .push(text("JSBSim 初始状态回读").size(18));
+                            for (key, value) in &report.initial {
+                                body = body
+                                    .push(row![text(*key).width(190).color(MUTED), text(value)]);
+                            }
+                            body = body
+                                .push(horizontal_rule(1))
+                                .push(text("质量与惯量   ·   SI 单位").size(18));
+                            for (key, value) in &report.metrics {
+                                body = body
+                                    .push(row![text(*key).width(190).color(MUTED), text(value)]);
+                            }
+                            if report.issues.is_empty() {
+                                body = body.push(
+                                    text("●  模型已加载，未发现覆盖项异常")
+                                        .color(iced::color!(0x45c995)),
+                                )
+                            }
+                            for issue in &report.issues {
+                                body = body.push(text(issue).color(iced::color!(0xffae68)));
+                            }
+                        }
                         &[]
                     }
                 }
@@ -1298,41 +1619,95 @@ impl Studio {
                     .spacing(12)
                     .align_y(iced::Center),
                 );
+                let groups = if fixed {
+                    vec!["全部", "固定翼", "导航"]
+                } else {
+                    vec!["全部", "位置与速度", "推力", "起降", "姿态与角速率", "导航"]
+                };
+                let mut shown = 0;
+                let mut rows = column![].spacing(10);
                 let mut last = "";
-                for key in p.data.pointer(&base).unwrap().as_object().unwrap().keys() {
+                let query = self.search.trim().to_lowercase();
+                let mut keys = p
+                    .data
+                    .pointer(&base)
+                    .unwrap()
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .collect::<Vec<_>>();
+                keys.sort_by_key(|k| groups.iter().position(|g| *g == tuning::group(k)));
+                for key in keys {
+                    let group = tuning::group(key);
+                    if !groups.contains(&group)
+                        || (fixed && key == "nav_mc_alt_rad")
+                        || (self.group != "全部" && group != self.group)
+                    {
+                        continue;
+                    }
+                    let caption = tuning::caption(key);
+                    if !key.contains(&query) && !caption.to_lowercase().contains(&query) {
+                        continue;
+                    }
                     let path = format!("{base}/{key}");
                     let value = defaults[key].to_string();
                     let changed = p.value(&path) != value
                         && (defaults[key].as_f64().is_none()
                             || p.value(&path).parse::<f64>().ok() != defaults[key].as_f64());
-                    if !key.contains(&self.search.to_lowercase()) || (self.changed && !changed) {
+                    if self.changed && !changed {
                         continue;
                     }
-                    let group = key.split('_').next().unwrap();
-                    if (!fixed && group == "fw") || (fixed && matches!(group, "mc" | "mpc")) {
-                        continue;
-                    }
-                    if group != last {
-                        let title = match group {
-                            "mc" => "多旋翼姿态与角速度",
-                            "mpc" => "位置与速度控制",
-                            "fw" => "固定翼控制",
-                            "nav" => "导航",
-                            _ => "通用参数",
-                        };
-                        body = body.push(text(title).color(BLUE));
+                    if last != group {
+                        rows = rows.push(text(group).color(BLUE));
                         last = group;
                     }
-                    body = body.push(
+                    shown += 1;
+                    let edited = p.edits.contains_key(&path);
+                    let label = column![
+                        text(caption).size(15),
+                        text(key.to_uppercase())
+                            .size(12)
+                            .color(if changed { BLUE } else { MUTED })
+                    ]
+                    .width(if self.compact { 172 } else { 216 });
+                    let field: Element<Msg> = if defaults[key].is_boolean() {
+                        let k = path.clone();
+                        checkbox("", p.value(&path) == "true")
+                            .on_toggle(move |b| Msg::Edit(k.clone(), b.to_string()))
+                            .width(Fill)
+                            .into()
+                    } else {
+                        let k = path.clone();
+                        text_input("数值", &p.value(&path))
+                            .padding(7)
+                            .on_input(move |s| Msg::Edit(k.clone(), s))
+                            .into()
+                    };
+                    rows = rows.push(
                         row![
-                            self.field(&key.to_uppercase(), &path),
+                            label,
+                            field,
                             button(text(format!("默认 {value}")).size(12))
-                                .on_press_maybe(changed.then_some(Msg::Edit(path, value)))
+                                .width(105)
+                                .on_press_maybe(changed.then_some(Msg::Edit(path.clone(), value))),
+                            button(text("撤回").size(13))
+                                .style(button::secondary)
+                                .on_press_maybe(edited.then_some(Msg::RestoreParam(path)))
                         ]
-                        .spacing(8)
+                        .spacing(7)
                         .align_y(iced::Center),
                     );
                 }
+                body = body
+                    .push(
+                        row![
+                            pick_list(groups, Some(self.group), Msg::Group).width(180),
+                            text(format!("显示 {shown} 项")).size(14).color(MUTED)
+                        ]
+                        .spacing(14)
+                        .align_y(iced::Center),
+                    )
+                    .push(rows);
                 &[]
             }
             7 => &[
@@ -1397,9 +1772,13 @@ impl Studio {
                 .width(Fill),
             );
         }
-        let visual = match val("visual_model").as_str() {
-            "tarot650" => "Tarot 650",
-            _ => "Iris",
+        let visual = if !val("cad_stl").is_empty() {
+            "外部 STL"
+        } else {
+            match val("visual_model").as_str() {
+                "tarot650" => "Tarot 650",
+                _ => "Iris",
+            }
         };
         let layout = match val("fdm/control").as_str() {
             "quad_x" => "X 型四旋翼",
@@ -1482,7 +1861,7 @@ impl Studio {
             .spacing(15)
             .padding(20);
         }
-        if self.page == 4 && !self.compact {
+        if self.page == 4 && !self.compact && val("cad_stl").is_empty() {
             info = info.push(
                 image(diagram::preview(val("visual_model") == "tarot650"))
                     .width(Fill)
@@ -1515,7 +1894,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   JSBSim").color(MUTED)
+            text("KestrelSim   /   Studio v0.7").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

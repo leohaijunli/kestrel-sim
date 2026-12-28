@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::config::{FdmConfig, JsbsimControl, SimConfig};
+use crate::config::{jsbsim_request, SimConfig};
 use crate::fdm::{ActuatorCommand, FdmBackend, FdmKind, FdmTelemetry, VehicleState};
 use crate::math::{quat_from_euler, quat_rotate, GeoHome, Vec3, GRAVITY};
 
@@ -56,7 +56,7 @@ impl JsbsimBackend {
             .ok_or_else(|| "failed to open bridge stdout".to_string())?;
         let mut stdout = BufReader::new(stdout);
 
-        let init = build_init_json(config);
+        let init = jsbsim_request(config);
         let init_line = serde_json::to_string(&init)
             .map_err(|e| format!("failed to serialize bridge init: {e}"))?;
 
@@ -306,52 +306,6 @@ impl Drop for JsbsimBackend {
     fn drop(&mut self) {
         self.send_shutdown();
     }
-}
-
-fn build_init_json(config: &SimConfig) -> Value {
-    let mut vehicles = Vec::with_capacity(config.vehicles.len());
-    for v in &config.vehicles {
-        let FdmConfig::Jsbsim(j) = &v.fdm;
-        let init = &v.initial;
-        let roll_rad = init.roll_deg.to_radians();
-        let pitch_rad = init.pitch_deg.to_radians();
-        let yaw_rad = init.yaw_deg.to_radians();
-        let (lat, lon, alt) = config.home.ned_to_geo(init.pos_ned);
-        let q = quat_from_euler(roll_rad, pitch_rad, yaw_rad);
-        let vel = init
-            .vel_ned
-            .unwrap_or_else(|| quat_rotate(q, [init.airspeed_mps, 0.0, 0.0]));
-        let control = match j.control {
-            JsbsimControl::QuadX => "quad_x",
-            JsbsimControl::FixedWing => "fixed_wing",
-        };
-        vehicles.push(json!({
-            "model": j.model,
-            "control": control,
-            "root_dir": j.root_dir,
-            "aircraft_path": j.aircraft_path,
-            "engine_path": j.engine_path,
-            "systems_path": j.systems_path,
-            "start_engines": j.start_engines,
-            "init_properties": j.init_properties,
-            "weather": config.weather,
-            "lat_deg": lat,
-            "lon_deg": lon,
-            "alt_msl_m": alt,
-            "terrain_elev_m": config.home.alt_msl,
-            "clearance_m": j.resolved_ground_clearance_m(),
-            "roll_rad": roll_rad,
-            "pitch_rad": pitch_rad,
-            "yaw_rad": yaw_rad,
-            "vn": vel[0],
-            "ve": vel[1],
-            "vd": vel[2],
-        }));
-    }
-    json!({
-        "dt": config.dt,
-        "vehicles": vehicles,
-    })
 }
 
 pub fn find_bridge_script() -> Result<PathBuf, String> {

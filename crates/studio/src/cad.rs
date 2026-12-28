@@ -1,5 +1,6 @@
 //! Normalize dropped ASCII or binary STL files to binary STL in metres.
 use std::{fs, path::Path};
+use std::{path::PathBuf, process::Command};
 pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, String> {
     let scale: f32 = match unit {
         "mm" => 0.001,
@@ -97,4 +98,38 @@ fn ascii_mm_to_binary_metres() {
     let data = fs::read(tmp.path().join(model)).unwrap();
     assert_eq!(data.len(), 134);
     assert_eq!(f32::from_le_bytes(data[108..112].try_into().unwrap()), 1.);
+}
+pub fn choose() -> Result<Option<PathBuf>, String> {
+    // Fixed scripts only. Paths are returned as UTF-8 data and never interpolated.
+    #[cfg(windows)]
+    let result = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-Command",
+            r#"
+    Add-Type -AssemblyName System.Windows.Forms
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $d = New-Object System.Windows.Forms.OpenFileDialog
+    $d.Filter = 'STL (*.stl)|*.stl'
+    if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.FileName) }
+    "#,
+        ])
+        .output();
+    #[cfg(not(windows))]
+    let result = Command::new("python3")
+        .args([
+            "-c",
+            r#"import tkinter as tk
+from tkinter.filedialog import askopenfilename
+tk.Tk().withdraw()
+print(askopenfilename(filetypes=[("STL", "*.stl *.STL")]))"#,
+        ])
+        .output();
+    let out = result.map_err(|e| format!("可拖放 STL 文件导入 · {e}"))?;
+    if !out.status.success() {
+        return Err("文件选择器不可用，请直接拖放 STL 文件".into());
+    }
+    let path = String::from_utf8(out.stdout).map_err(|e| e.to_string())?;
+    Ok((!path.trim().is_empty()).then(|| PathBuf::from(path.trim())))
 }

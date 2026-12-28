@@ -723,6 +723,33 @@ impl SimConfig {
                     ));
                 }
             }
+            if v.input_mode == InputMode::Direct
+                && matches!(v.jsbsim().control, JsbsimControl::QuadX)
+            {
+                let a = &v.autopilot;
+                if !(0. <= a.mpc_thr_min
+                    && a.mpc_thr_min < a.mpc_thr_hover
+                    && a.mpc_thr_hover < a.mpc_thr_max
+                    && a.mpc_thr_max <= 1.)
+                {
+                    return Err(format!(
+                        "{} · 需要 0 ≤ MPC_THR_MIN < MPC_THR_HOVER < MPC_THR_MAX ≤ 1",
+                        v.name
+                    ));
+                }
+                if !(a.mpc_land_alt1 > a.mpc_land_alt2 && a.mpc_land_alt2 >= 0.) {
+                    return Err(format!(
+                        "{} · 需要 MPC_LAND_ALT1 > MPC_LAND_ALT2 ≥ 0",
+                        v.name
+                    ));
+                }
+                if a.mc_airmode > 2 || !(0. ..=1.).contains(&a.mc_yaw_weight) {
+                    return Err(format!(
+                        "{} · MC_AIRMODE 限 0–2，MC_YAW_WEIGHT 限 0–1",
+                        v.name
+                    ));
+                }
+            }
             if v.autopilot.fw_cruise_airspeed_mps <= v.autopilot.fw_min_airspeed
                 || v.autopilot.fw_min_airspeed <= 0.0
             {
@@ -1085,4 +1112,53 @@ fn director_cuts_are_absolute_and_seekable() {
         slot: 4,
     });
     assert!(d.validate().is_err());
+}
+
+/// Exact initial state shared by native flight and Studio model checks.
+pub fn jsbsim_request(config: &SimConfig) -> serde_json::Value {
+    use crate::math::{quat_from_euler, quat_rotate};
+    use serde_json::json;
+    let mut vehicles = Vec::with_capacity(config.vehicles.len());
+    for v in &config.vehicles {
+        let FdmConfig::Jsbsim(j) = &v.fdm;
+        let init = &v.initial;
+        let roll_rad = init.roll_deg.to_radians();
+        let pitch_rad = init.pitch_deg.to_radians();
+        let yaw_rad = init.yaw_deg.to_radians();
+        let (lat, lon, alt) = config.home.ned_to_geo(init.pos_ned);
+        let q = quat_from_euler(roll_rad, pitch_rad, yaw_rad);
+        let vel = init
+            .vel_ned
+            .unwrap_or_else(|| quat_rotate(q, [init.airspeed_mps, 0.0, 0.0]));
+        let control = match j.control {
+            JsbsimControl::QuadX => "quad_x",
+            JsbsimControl::FixedWing => "fixed_wing",
+        };
+        vehicles.push(json!({
+            "model": j.model,
+            "control": control,
+            "root_dir": j.root_dir,
+            "aircraft_path": j.aircraft_path,
+            "engine_path": j.engine_path,
+            "systems_path": j.systems_path,
+            "start_engines": j.start_engines,
+            "init_properties": j.init_properties,
+            "weather": config.weather,
+            "lat_deg": lat,
+            "lon_deg": lon,
+            "alt_msl_m": alt,
+            "terrain_elev_m": config.home.alt_msl,
+            "clearance_m": j.resolved_ground_clearance_m(),
+            "roll_rad": roll_rad,
+            "pitch_rad": pitch_rad,
+            "yaw_rad": yaw_rad,
+            "vn": vel[0],
+            "ve": vel[1],
+            "vd": vel[2],
+        }));
+    }
+    json!({
+        "dt": config.dt,
+        "vehicles": vehicles,
+    })
 }

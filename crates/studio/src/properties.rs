@@ -13,13 +13,13 @@ pub struct Property {
 
 pub fn load(p: &Project, index: usize) -> Result<Vec<Property>, String> {
     let (_, cfg) = p.draft()?;
-    let data = serde_json::to_value(cfg).map_err(|e| e.to_string())?;
-    let mut spec = data["vehicles"][index]["fdm"].clone();
+    let mut init = kestrel_config::config::jsbsim_request(&cfg);
+    let mut spec = init["vehicles"][index].take();
     spec["init_properties"] = json!({});
-    spec["weather"] = data["weather"].clone();
-    spec["terrain_elev_m"] = data["home"]["alt_msl"].clone();
-    spec["clearance_m"] = spec["ground_clearance_m"].as_f64().unwrap_or(0.2).into();
-    let request = json!({"dt":data["dt"],"vehicles":[spec],"catalog":true});
+    query(json!({"dt":cfg.dt,"vehicles":[spec],"catalog":true}))
+}
+
+fn query(request: Value) -> Result<Vec<Property>, String> {
     let mut proc = Command::new(crate::python())
         .arg(crate::root().join("python/jsbsim_bridge.py"))
         .stdin(Stdio::piped())
@@ -28,7 +28,8 @@ pub fn load(p: &Project, index: usize) -> Result<Vec<Property>, String> {
         .map_err(|e| e.to_string())?;
     writeln!(proc.stdin.take().unwrap(), "{request}").map_err(|e| e.to_string())?;
     let output = proc.wait_with_output().map_err(|e| e.to_string())?;
-    let result: Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+    let result: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| "无法读取 JSBSim，请检查 Python 环境及模型路径")?;
     if let Some(e) = result["error"].as_str() {
         return Err(e.into());
     }
@@ -66,4 +67,163 @@ pub fn apply(p: &mut Project, index: usize, key: &str, s: Option<&str>) -> Resul
         serde_json::to_string(&values).map_err(|e| e.to_string())?,
     );
     Ok(())
+}
+
+pub struct Report {
+    pub count: usize,
+    pub writable: usize,
+    pub checked: usize,
+    pub issues: Vec<String>,
+    pub initial: Vec<(&'static str, String)>,
+    pub metrics: Vec<(&'static str, String)>,
+}
+
+pub fn check(p: &Project, index: usize) -> Result<Report, String> {
+    let (_, cfg) = p.draft()?;
+    let mut init = kestrel_config::config::jsbsim_request(&cfg);
+    let mut spec = init["vehicles"][index].take();
+    let overrides = &cfg.vehicles[index].jsbsim().init_properties;
+    let baseline = load(p, index)?;
+    let mut issues = vec![];
+    // Check names against the original catalog first. JSBSim may create
+    // arbitrary unknown nodes when setting a property by name.
+    let mut accepted = serde_json::Map::new();
+    for (key, value) in overrides {
+        match baseline.iter().find(|x| x.name == *key) {
+            None => issues.push(format!("{key} · 未在模型中找到")),
+            Some(x) if !x.access.contains('W') => issues.push(format!("{key} · 只读")),
+            Some(x) if !x.access.contains('R') => issues.push(format!("{key} · 只写，无法回读")),
+            _ => {
+                accepted.insert(key.clone(), json!(value));
+            }
+        }
+    }
+    let count = baseline.len();
+    let writable = baseline.iter().filter(|x| x.access.contains('W')).count();
+    let rows = if accepted.is_empty() {
+        baseline
+    } else {
+        spec["init_properties"] = Value::Object(accepted.clone());
+        query(json!({"dt":cfg.dt,"vehicles":[spec],"catalog":true}))?
+    };
+    let read = |name: &str| rows.iter().find(|x| x.name == name).and_then(|x| x.value);
+    let mut checked = 0;
+    for (key, value) in accepted {
+        let want = value.as_f64().unwrap();
+        match read(&key) {
+            Some(v) if (v - want).abs() <= 1e-7 * want.abs().max(1.) => checked += 1,
+            Some(v) => issues.push(format!("{key} · 请求 {want}，回读 {v}")),
+            None => issues.push(format!("{key} · 回读失败")),
+        }
+    }
+    let initial = [
+        (
+            "纬度 / 经度 ° · 海拔 m",
+            [
+                "position/lat-geod-deg",
+                "position/long-gc-deg",
+                "position/h-sl-ft",
+            ],
+            [1., 1., 0.3048],
+        ),
+        (
+            "Vn / Ve / Vd   m/s",
+            [
+                "velocities/v-north-fps",
+                "velocities/v-east-fps",
+                "velocities/v-down-fps",
+            ],
+            [0.3048; 3],
+        ),
+        (
+            "横滚 / 俯仰 / 航向 °",
+            ["attitude/phi-deg", "attitude/theta-deg", "attitude/psi-deg"],
+            [1.; 3],
+        ),
+    ]
+    .into_iter()
+    .map(|(label, keys, scales)| {
+        let values = keys
+            .into_iter()
+            .zip(scales)
+            .map(|(key, factor)| {
+                let digits = if key.ends_with("geod-deg") || key.ends_with("gc-deg") {
+                    7
+                } else {
+                    3
+                };
+                read(key)
+                    .map(|v| format!("{:.*}", digits, v * factor))
+                    .unwrap_or_else(|| "—".into())
+            })
+            .collect::<Vec<_>>()
+            .join("      ");
+        (label, values)
+    })
+    .collect();
+    let metrics = [
+        ("质量   kg", "mass-slugs", 14.59390294),
+        ("重心 X   m", "cg-x-in", 0.0254),
+        ("重心 Y   m", "cg-y-in", 0.0254),
+        ("重心 Z   m", "cg-z-in", 0.0254),
+        ("Ixx   kg·m²", "ixx-slugs_ft2", 1.355817948),
+        ("Iyy   kg·m²", "iyy-slugs_ft2", 1.355817948),
+        ("Izz   kg·m²", "izz-slugs_ft2", 1.355817948),
+    ]
+    .into_iter()
+    .map(|(label, key, scale)| {
+        (
+            label,
+            read(&format!("inertia/{key}"))
+                .map(|x| format!("{:.5}", x * scale))
+                .unwrap_or_else(|| "—".into()),
+        )
+    })
+    .collect();
+    Ok(Report {
+        count,
+        writable,
+        checked,
+        issues,
+        initial,
+        metrics,
+    })
+}
+
+#[test]
+#[ignore = "requires Python with JSBSim and F450"]
+fn verify_real_initial_state_and_access() {
+    let mut p = Project::open(crate::root().join("config/box60.json")).unwrap();
+    crate::snapshot::Sample {
+        pos: [85.716, 0., -60.],
+        vel: [5., -1.2, 0.3],
+        angles: [2., -3., 12.],
+        skew: 0,
+    }
+    .apply(&mut p, 0);
+    let rows = load(&p, 0).unwrap();
+    for (key, want) in [
+        ("position/h-sl-ft", 79. / 0.3048),
+        ("position/lat-geod-deg", 48.55691),
+        ("position/long-gc-deg", -123.38194),
+        ("velocities/v-north-fps", 5. / 0.3048),
+        ("velocities/v-east-fps", -1.2 / 0.3048),
+        ("velocities/v-down-fps", 0.3 / 0.3048),
+        ("attitude/phi-deg", 2.),
+        ("attitude/theta-deg", -3.),
+        ("attitude/psi-deg", 12.),
+    ] {
+        let v = rows
+            .iter()
+            .find(|r| r.name == key)
+            .and_then(|r| r.value)
+            .expect(key);
+        assert!((v - want).abs() < 1e-5, "{key} {v} != {want}");
+    }
+    for key in ["metrics/Sw-sqft", "inertia/mass-slugs", "missing/test"] {
+        apply(&mut p, 0, key, Some("0.25")).unwrap();
+    }
+    let r = check(&p, 0).unwrap();
+    assert_eq!(r.checked, 1, "{:?}", r.issues);
+    assert_eq!(r.issues.len(), 2);
 }

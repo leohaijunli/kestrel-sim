@@ -17,19 +17,25 @@ pub fn preview(tarot: bool) -> Handle {
             Handle::from_rgba(
                 W as u32,
                 H as u32,
-                render(bytes, if tarot { 880. } else { 1190. }),
+                render(bytes, if tarot { 880. } else { 1190. }, [0.; 3], 0),
             )
         })
         .clone()
 }
 
-fn render(bytes: &[u8], scale: f32) -> Vec<u8> {
+fn render(bytes: &[u8], scale: f32, center: [f32; 3], view: usize) -> Vec<u8> {
     let mut rgba = vec![0; W * H * 4];
     let mut depth = vec![f32::NEG_INFINITY; W * H];
     for tri in bytes[84..].chunks_exact(50) {
         let f = |i: usize| f32::from_le_bytes(tri[i * 4..i * 4 + 4].try_into().unwrap());
         let project = |i| {
-            let (x, y, z) = (f(i), f(i + 1), f(i + 2));
+            let (x, y, z) = (f(i) - center[0], f(i + 1) - center[1], f(i + 2) - center[2]);
+            if view == 1 {
+                return [400. + scale * x, 230. - scale * y, z];
+            }
+            if view == 2 {
+                return [400. + scale * x, 230. - scale * z, -y];
+            }
             let d = 0.4 * x - 0.9165 * y;
             [
                 400. + scale * (0.9165 * x + 0.4 * y),
@@ -72,27 +78,62 @@ fn both_previews_have_visible_geometry() {
         include_bytes!("../../../assets/aircraft/tarot650.stl").as_slice(),
         include_bytes!("../../../assets/aircraft/iris.stl").as_slice(),
     ] {
-        let pixels = render(bytes, 880.);
+        let pixels = render(bytes, 880., [0.; 3], 0);
         assert!(pixels.chunks_exact(4).filter(|p| p[3] > 0).count() > 5000);
     }
 }
 
-pub fn custom(path: &std::path::Path) -> Option<Handle> {
+pub struct Drawing {
+    pub handle: Handle,
+    pub size: [f32; 3],
+    pub count: usize,
+}
+pub fn inspect(path: &std::path::Path, view: usize) -> Option<Drawing> {
+    if std::fs::metadata(path).ok()?.len() > 100_000_000 {
+        return None;
+    }
     let b = std::fs::read(path).ok()?;
-    if b.len() < 134
-        || b.len() > 100_000_000
-        || b.len() != 84 + 50 * u32::from_le_bytes(b[80..84].try_into().ok()?) as usize
+    if b.len() < 134 || b.len() != 84 + 50 * u32::from_le_bytes(b[80..84].try_into().ok()?) as usize
     {
         return None;
     }
-    let radius = b[84..]
-        .chunks_exact(50)
-        .flat_map(|f| f[12..48].chunks_exact(4))
-        .map(|v| f32::from_le_bytes(v.try_into().unwrap()).abs())
-        .fold(0.001, f32::max);
-    Some(Handle::from_rgba(
-        W as u32,
-        H as u32,
-        render(&b, 165. / radius),
-    ))
+    let mut lo = [f32::INFINITY; 3];
+    let mut hi = [f32::NEG_INFINITY; 3];
+    for f in b[84..].chunks_exact(50) {
+        for v in f[12..48].chunks_exact(12) {
+            for i in 0..3 {
+                let x = f32::from_le_bytes(v[i * 4..i * 4 + 4].try_into().ok()?);
+                if !x.is_finite() || x.abs() > 1000. {
+                    return None;
+                }
+                lo[i] = lo[i].min(x);
+                hi[i] = hi[i].max(x);
+            }
+        }
+    }
+    let size = std::array::from_fn(|i| hi[i] - lo[i]);
+    let center = std::array::from_fn(|i| (lo[i] + hi[i]) * 0.5);
+    let [x, y, z] = size;
+    let (w, h) = match view {
+        1 => (x, y),
+        2 => (x, z),
+        _ => (
+            0.917 * x + 0.4 * y,
+            0.48 * (0.4 * x + 0.917 * y) + 0.878 * z,
+        ),
+    };
+    let scale = (744. / w.max(1e-6)).min(405. / h.max(1e-6));
+    Some(Drawing {
+        handle: Handle::from_rgba(W as u32, H as u32, render(&b, scale, center, view)),
+        size,
+        count: (b.len() - 84) / 50,
+    })
+}
+#[test]
+fn inspect_all_projections() {
+    let path = crate::root().join("assets/aircraft/tarot650.stl");
+    for i in 0..3 {
+        let drawing = inspect(&path, i).unwrap();
+        assert!(drawing.count > 1000 && drawing.size.iter().all(|v| *v > 0.));
+    }
 }

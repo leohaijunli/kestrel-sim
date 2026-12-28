@@ -4557,6 +4557,7 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "kestrel-config",
+ "mavlink",
  "serde_json",
  "tempfile",
 ]
