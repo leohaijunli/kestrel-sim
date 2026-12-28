@@ -61,3 +61,23 @@ Linux / Xvfb. Preview JPEGs from native 1280 px PNG captures. Box60 terrain imag
 ## 净画面 · 切镜后
 
 ![净画面 · 切镜后](Cut1.jpg)
+
+## v0.6 四路监看 · 地面跟踪自动变焦
+
+![v0.6 四路监看 · 地面跟踪自动变焦](DirectorZoom.jpg)
+
+## 固定跟踪自动变焦
+
+![固定跟踪自动变焦](Panel-11.jpg)
+
+## 晴天 · 48 s
+
+![晴天 · 48 s](Clear.jpg)
+
+## 低太阳高度 · 48 s
+
+![低太阳高度 · 48 s](Sunset.jpg)
+
+## 雨天 · 48 s
+
+![雨天 · 48 s](Rain.jpg)
