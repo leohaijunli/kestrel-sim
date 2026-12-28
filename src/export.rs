@@ -16,14 +16,14 @@ pub struct Capture {
     index: u32,
     warmup: u32,
     busy: bool,
-    blank_retries:u8,
+    blank_retries: u8,
 }
 fn tick(start: u32, stride: f64, index: u32) -> u32 {
     start + (stride * f64::from(index)).round() as u32
 }
 impl Capture {
-    pub fn timestamp(&self)->f64 {
-        f64::from(tick(self.start,self.stride,self.index))*self.dt
+    pub fn timestamp(&self) -> f64 {
+        f64::from(tick(self.start, self.stride, self.index)) * self.dt
     }
     pub fn setup(dt: f64, commands: &mut Commands) -> Option<u32> {
         let directory = PathBuf::from(std::env::var_os("KESTREL_FRAMES")?);
@@ -40,8 +40,11 @@ impl Capture {
                 && start as f64 + stride * (count as f64) < u32::MAX as f64
         );
         std::fs::create_dir_all(&directory).expect("create frames folder");
-        let index=std::env::var("KESTREL_FIRST_FRAME").ok().map(|s|s.parse::<u32>().expect("first frame")).unwrap_or(0);
-        assert!(index<count);
+        let index = std::env::var("KESTREL_FIRST_FRAME")
+            .ok()
+            .map(|s| s.parse::<u32>().expect("first frame"))
+            .unwrap_or(0);
+        assert!(index < count);
         commands.insert_resource(Self {
             directory,
             start,
@@ -51,9 +54,9 @@ impl Capture {
             index,
             warmup: 10,
             busy: false,
-            blank_retries:0,
+            blank_retries: 0,
         });
-        Some(tick(start,stride,index))
+        Some(tick(start, stride, index))
     }
 }
 pub fn request(
@@ -94,20 +97,23 @@ fn saved(
         .into_rgb8();
     // Pipeline compilation and the first texture upload may still be pending
     // after the terrain entity exists. Retry at the same tick, never skip it.
-    let mut samples=rgb.pixels().step_by(97);
-    if let Some(first)=samples.next(){
-        if samples.all(|pixel|pixel==first) {
-            assert!(job.blank_retries<12,"renderer returned repeated blank images");
-            job.blank_retries+=1;
-            job.warmup=3;
-            job.busy=false;
+    let mut samples = rgb.pixels().step_by(97);
+    if let Some(first) = samples.next() {
+        if samples.all(|pixel| pixel == first) {
+            assert!(
+                job.blank_retries < 12,
+                "renderer returned repeated blank images"
+            );
+            job.blank_retries += 1;
+            job.warmup = 3;
+            job.busy = false;
             return;
         }
     }
-    job.blank_retries=0;
-    let part=path.with_extension("part.png");
+    job.blank_retries = 0;
+    let part = path.with_extension("part.png");
     rgb.save(&part).expect("write native frame");
-    std::fs::rename(part,path).expect("publish complete frame");
+    std::fs::rename(part, path).expect("publish complete frame");
     let previous = tick(job.start, job.stride, job.index);
     job.index += 1;
     eprintln!(
@@ -119,10 +125,11 @@ fn saved(
         return;
     }
     let delta = tick(job.start, job.stride, job.index) - previous;
-    if let Some(control)=control {
-        control.tx
-        .send(SimCommand::Step(delta))
-        .expect("simulation stopped");
+    if let Some(control) = control {
+        control
+            .tx
+            .send(SimCommand::Step(delta))
+            .expect("simulation stopped");
     }
     // The next frame must pass through sync_aircraft_from_sim before capture.
     job.warmup = 1;

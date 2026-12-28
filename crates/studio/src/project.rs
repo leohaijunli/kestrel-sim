@@ -136,32 +136,45 @@ mod tests {
         (d, Project::open(p).unwrap())
     }
     #[test]
-    fn sparse_scene_persists_independent_camera_slots(){
-        let (_dir,mut project)=sample();
-        project.edits.insert("/director/enabled".into(),"true".into());
-        project.edits.insert("/director/names/1".into(),"East".into());
-        project.edits.insert("/director/cameras/1/mode".into(),"locked".into());
-        project.edits.insert("/director/cameras/1/east_m".into(),"12.5".into());
-        project.edits.insert("/director/cuts".into(),r#"[{"time_s":0,"slot":0},{"time_s":8,"slot":1}]"#.into());
+    fn sparse_scene_persists_independent_camera_slots() {
+        let (_dir, mut project) = sample();
+        project
+            .edits
+            .insert("/director/enabled".into(), "true".into());
+        project
+            .edits
+            .insert("/director/names/1".into(), "East".into());
+        project
+            .edits
+            .insert("/director/cameras/1/mode".into(), "locked".into());
+        project
+            .edits
+            .insert("/director/cameras/1/east_m".into(), "12.5".into());
+        project.edits.insert(
+            "/director/cuts".into(),
+            r#"[{"time_s":0,"slot":0},{"time_s":8,"slot":1}]"#.into(),
+        );
         project.save().unwrap();
-        let (_,cfg)=Project::open(project.path).unwrap().draft().unwrap();
+        let (_, cfg) = Project::open(project.path).unwrap().draft().unwrap();
         assert!(cfg.director.enabled);
-        assert_eq!(cfg.director.names[1],"East");
-        assert_eq!(cfg.director.cameras[0].mode,"chase");
-        assert_eq!(cfg.director.cameras[1].east_m,12.5);
-        assert_eq!(cfg.director.active(8.),1);
+        assert_eq!(cfg.director.names[1], "East");
+        assert_eq!(cfg.director.cameras[0].mode, "chase");
+        assert_eq!(cfg.director.cameras[1].east_m, 12.5);
+        assert_eq!(cfg.director.active(8.), 1);
     }
     #[test]
     fn camera_and_weather_survive_archiving() {
-        let (_dir,mut project)=sample();
-        project.edits.insert("/camera/mode".into(),"follow".into());
-        project.edits.insert("/weather/rain_mm_h".into(),"12".into());
+        let (_dir, mut project) = sample();
+        project.edits.insert("/camera/mode".into(), "follow".into());
+        project
+            .edits
+            .insert("/weather/rain_mm_h".into(), "12".into());
         project.save().unwrap();
-        let archived=Project::open(crate::runs::prepare(&project).unwrap()).unwrap();
-        let (_,cfg)=archived.draft().unwrap();
-        assert_eq!(cfg.camera.mode,"follow");
-        assert_eq!(cfg.weather.rain_mm_h,12.);
-        project.edits.insert("/camera/fov_deg".into(),"0".into());
+        let archived = Project::open(crate::runs::prepare(&project).unwrap()).unwrap();
+        let (_, cfg) = archived.draft().unwrap();
+        assert_eq!(cfg.camera.mode, "follow");
+        assert_eq!(cfg.weather.rain_mm_h, 12.);
+        project.edits.insert("/camera/fov_deg".into(), "0".into());
         assert!(project.save().is_err());
     }
     #[test]

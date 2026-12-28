@@ -94,9 +94,19 @@ pub fn populate(
                 roof,
             );
             // Gutters, corner downpipes and window mullions.
-            part(Vec3::new(side*(w*0.5+0.21),h-0.17,0.),Vec3::new(0.14,0.13,l+0.75),0.,2);
-            for end in [-1.,1.]{
-                part(Vec3::new(side*(w*0.5+0.08),h*0.49,end*(l*0.5-0.18)),Vec3::new(0.10,h,0.10),0.,2);
+            part(
+                Vec3::new(side * (w * 0.5 + 0.21), h - 0.17, 0.),
+                Vec3::new(0.14, 0.13, l + 0.75),
+                0.,
+                2,
+            );
+            for end in [-1., 1.] {
+                part(
+                    Vec3::new(side * (w * 0.5 + 0.08), h * 0.49, end * (l * 0.5 - 0.18)),
+                    Vec3::new(0.10, h, 0.10),
+                    0.,
+                    2,
+                );
             }
             let count = (l / 3.) as usize;
             for j in 0..count {
@@ -106,8 +116,18 @@ pub fn populate(
                     l * ((j as f32 + 0.5) / count as f32 - 0.5),
                 );
                 part(p, Vec3::new(0.13, 1.42, 1.64), 0., 5);
-                part(p+Vec3::X*side*0.12, Vec3::new(0.04,1.24,0.06),0.,5);
-                part(p+Vec3::X*side*0.12-Vec3::Y*0.70, Vec3::new(0.18,0.07,1.76),0.,5);
+                part(
+                    p + Vec3::X * side * 0.12,
+                    Vec3::new(0.04, 1.24, 0.06),
+                    0.,
+                    5,
+                );
+                part(
+                    p + Vec3::X * side * 0.12 - Vec3::Y * 0.70,
+                    Vec3::new(0.18, 0.07, 1.76),
+                    0.,
+                    5,
+                );
                 part(
                     p + Vec3::X * side * 0.07,
                     Vec3::new(0.08, 1.21, 1.42),
@@ -163,16 +183,16 @@ pub fn populate(
         (-390., -202., 143., 8., 8000),
         (-373., -290., 6., 64., 4500),
     ] {
-        type Cell = (Vec<[f32;3]>,Vec<[f32;4]>);
-        let mut cells=std::collections::BTreeMap::<(i32,i32),Cell>::new();
+        type Cell = (Vec<[f32; 3]>, Vec<[f32; 4]>);
+        let mut cells = std::collections::BTreeMap::<(i32, i32), Cell>::new();
         for _ in 0..n {
             let a: f32 = x + w * rand();
             let b = z + d * rand();
             if a.hypot(b) < 6. {
                 continue;
             }
-            let cell=((a/24.).floor() as i32,(b/24.).floor() as i32);
-            let (pos,color)=cells.entry(cell).or_default();
+            let cell = ((a / 24.).floor() as i32, (b / 24.).floor() as i32);
+            let (pos, color) = cells.entry(cell).or_default();
             let y = elevation(a, b) - 0.03;
             let height = (0.1 + 0.28 * rand()) * if d < 10. { 1.5 } else { 0.7 };
             let tint = 0.55 + rand() * 0.7;
@@ -195,7 +215,7 @@ pub fn populate(
                 ]);
             }
         }
-        for (pos,color) in cells.into_values(){
+        for (pos, color) in cells.into_values() {
             let mut mesh = Mesh::new(
                 bevy::render::render_resource::PrimitiveTopology::TriangleList,
                 bevy::asset::RenderAssetUsages::RENDER_WORLD,
@@ -208,9 +228,9 @@ pub fn populate(
                 MeshMaterial3d(grass.clone()),
                 bevy::light::NotShadowCaster,
                 bevy::camera::visibility::VisibilityRange {
-                    start_margin:0.0..0.0,
-                    end_margin:65.0..105.0,
-                    use_aabb:true,
+                    start_margin: 0.0..0.0,
+                    end_margin: 65.0..105.0,
+                    use_aabb: true,
                 },
             ));
         }

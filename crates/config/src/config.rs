@@ -871,7 +871,9 @@ mod tests {
     }
 }
 
-pub const SHOTS: [&str; 10] = ["chase","front","side","high","top","orbit","auto","follow","fixed","locked"];
+pub const SHOTS: [&str; 10] = [
+    "chase", "front", "side", "high", "top", "orbit", "auto", "follow", "fixed", "locked",
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -887,25 +889,46 @@ pub struct CameraConfig {
     pub pitch_deg: f32,
     pub fov_deg: f32,
     pub orbit_period_s: f32,
-    pub auto_frame:bool,
+    pub auto_frame: bool,
 }
 impl Default for CameraConfig {
     fn default() -> Self {
-        Self { mode: "chase".into(), distance_m:5., azimuth_deg:30., elevation_deg:15.,
-            north_m:-8., east_m:0., height_m:2., heading_deg:0., pitch_deg:10.,
-            fov_deg:34., orbit_period_s:32., auto_frame:false }
+        Self {
+            mode: "chase".into(),
+            distance_m: 5.,
+            azimuth_deg: 30.,
+            elevation_deg: 15.,
+            north_m: -8.,
+            east_m: 0.,
+            height_m: 2.,
+            heading_deg: 0.,
+            pitch_deg: 10.,
+            fov_deg: 34.,
+            orbit_period_s: 32.,
+            auto_frame: false,
+        }
     }
 }
 impl CameraConfig {
-    pub fn validate(&self)->Result<(),String> {
-        if !SHOTS.contains(&self.mode.as_str()) { return Err("未知摄像机模式".into()) }
-        for (key,v,min,max) in [
-            ("距离",self.distance_m,1.3,6000.),("方位",self.azimuth_deg,-180.,180.),
-            ("俯角",self.elevation_deg,0.,89.),("北",self.north_m,-6000.,6000.),
-            ("东",self.east_m,-6000.,6000.),("高度",self.height_m,0.,6000.),
-            ("朝向",self.heading_deg,0.,360.),("镜头俯角",self.pitch_deg,-89.,89.),
-            ("视场角",self.fov_deg,5.,120.),("环绕周期",self.orbit_period_s,2.,600.)] {
-            if !(min..=max).contains(&v) {return Err(format!("摄像机{key}范围 {min} – {max}"))}
+    pub fn validate(&self) -> Result<(), String> {
+        if !SHOTS.contains(&self.mode.as_str()) {
+            return Err("未知摄像机模式".into());
+        }
+        for (key, v, min, max) in [
+            ("距离", self.distance_m, 1.3, 6000.),
+            ("方位", self.azimuth_deg, -180., 180.),
+            ("俯角", self.elevation_deg, 0., 89.),
+            ("北", self.north_m, -6000., 6000.),
+            ("东", self.east_m, -6000., 6000.),
+            ("高度", self.height_m, 0., 6000.),
+            ("朝向", self.heading_deg, 0., 360.),
+            ("镜头俯角", self.pitch_deg, -89., 89.),
+            ("视场角", self.fov_deg, 5., 120.),
+            ("环绕周期", self.orbit_period_s, 2., 600.),
+        ] {
+            if !(min..=max).contains(&v) {
+                return Err(format!("摄像机{key}范围 {min} – {max}"));
+            }
         }
         Ok(())
     }
@@ -913,28 +936,52 @@ impl CameraConfig {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Weather {
-    pub temperature_c:f32, pub pressure_hpa:f32, pub humidity_pct:f32,
-    pub gust_mps:f32, pub turbulence_mps:f32, pub seed:u32,
-    pub sun_azimuth_deg:f32, pub sun_elevation_deg:f32,
-    pub cloud_pct:f32, pub visibility_km:f32, pub rain_mm_h:f32,
+    pub temperature_c: f32,
+    pub pressure_hpa: f32,
+    pub humidity_pct: f32,
+    pub gust_mps: f32,
+    pub turbulence_mps: f32,
+    pub seed: u32,
+    pub sun_azimuth_deg: f32,
+    pub sun_elevation_deg: f32,
+    pub cloud_pct: f32,
+    pub visibility_km: f32,
+    pub rain_mm_h: f32,
 }
 impl Default for Weather {
-    fn default()->Self {
-        Self { temperature_c:15., pressure_hpa:1013.25, humidity_pct:0.,
-            sun_azimuth_deg:235., sun_elevation_deg:32.,
-            gust_mps:0., turbulence_mps:0., seed:42, cloud_pct:10.,
-            visibility_km:30., rain_mm_h:0. }
+    fn default() -> Self {
+        Self {
+            temperature_c: 15.,
+            pressure_hpa: 1013.25,
+            humidity_pct: 0.,
+            sun_azimuth_deg: 235.,
+            sun_elevation_deg: 32.,
+            gust_mps: 0.,
+            turbulence_mps: 0.,
+            seed: 42,
+            cloud_pct: 10.,
+            visibility_km: 30.,
+            rain_mm_h: 0.,
+        }
     }
 }
 impl Weather {
-    pub fn validate(&self)->Result<(),String> {
-        for (name,v,a,b) in [
-            ("太阳方位",self.sun_azimuth_deg,0.,360.), ("太阳高度",self.sun_elevation_deg,1.,90.),
-            ("温度", self.temperature_c,-60.,55.), ("气压",self.pressure_hpa,850.,1100.),
-            ("湿度",self.humidity_pct,0.,100.), ("阵风",self.gust_mps,0.,50.),
-            ("湍流",self.turbulence_mps,0.,20.), ("云量",self.cloud_pct,0.,100.),
-            ("能见度",self.visibility_km,0.05,100.), ("降雨",self.rain_mm_h,0.,150.)] {
-            if !(a..=b).contains(&v) { return Err(format!("{name}范围 {a} – {b}")) }
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, v, a, b) in [
+            ("太阳方位", self.sun_azimuth_deg, 0., 360.),
+            ("太阳高度", self.sun_elevation_deg, 1., 90.),
+            ("温度", self.temperature_c, -60., 55.),
+            ("气压", self.pressure_hpa, 850., 1100.),
+            ("湿度", self.humidity_pct, 0., 100.),
+            ("阵风", self.gust_mps, 0., 50.),
+            ("湍流", self.turbulence_mps, 0., 20.),
+            ("云量", self.cloud_pct, 0., 100.),
+            ("能见度", self.visibility_km, 0.05, 100.),
+            ("降雨", self.rain_mm_h, 0., 150.),
+        ] {
+            if !(a..=b).contains(&v) {
+                return Err(format!("{name}范围 {a} – {b}"));
+            }
         }
         Ok(())
     }
@@ -942,68 +989,100 @@ impl Weather {
 #[test]
 fn flight_settings_ranges() {
     for mode in SHOTS {
-        assert!(CameraConfig{mode:mode.into(),..Default::default()}.validate().is_ok());
+        assert!(CameraConfig {
+            mode: mode.into(),
+            ..Default::default()
+        }
+        .validate()
+        .is_ok());
     }
-    assert!(CameraConfig{fov_deg:0.,..Default::default()}.validate().is_err());
-    assert!(Weather{visibility_km:f32::NAN,..Default::default()}.validate().is_err());
+    assert!(CameraConfig {
+        fov_deg: 0.,
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
+    assert!(Weather {
+        visibility_km: f32::NAN,
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
 }
 
-#[derive(Clone,Debug,Serialize,Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Cut {
     pub time_s: f64,
     pub slot: usize,
 }
 
-#[derive(Clone,Debug,Serialize,Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Director {
     pub enabled: bool,
-    pub names: [String;4],
-    pub cameras: [CameraConfig;4],
+    pub names: [String; 4],
+    pub cameras: [CameraConfig; 4],
     pub cuts: Vec<Cut>,
 }
 impl Default for Director {
-    fn default()->Self{
-        Self{
-            enabled:false,
-            names:["Chase","Side","Ground","Aerial"].map(String::from),
-            cameras:["chase","side","fixed","high"].map(|mode| CameraConfig{mode:mode.into(),auto_frame:mode=="fixed",..Default::default()}),
-            cuts:vec![Cut{time_s:0.,slot:0}],
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            names: ["Chase", "Side", "Ground", "Aerial"].map(String::from),
+            cameras: ["chase", "side", "fixed", "high"].map(|mode| CameraConfig {
+                mode: mode.into(),
+                auto_frame: mode == "fixed",
+                ..Default::default()
+            }),
+            cuts: vec![Cut {
+                time_s: 0.,
+                slot: 0,
+            }],
         }
     }
 }
 impl Director {
-    pub fn validate(&self)->Result<(),String>{
-        for (i,cam) in self.cameras.iter().enumerate(){
-            if self.names[i].trim().is_empty() || self.names[i].chars().count()>32{
-                return Err(format!("机位 {} 名称长度应为 1 至 32 字",i+1));
+    pub fn validate(&self) -> Result<(), String> {
+        for (i, cam) in self.cameras.iter().enumerate() {
+            if self.names[i].trim().is_empty() || self.names[i].chars().count() > 32 {
+                return Err(format!("机位 {} 名称长度应为 1 至 32 字", i + 1));
             }
-            cam.validate().map_err(|e|format!("机位 {}  {e}",i+1))?;
+            cam.validate().map_err(|e| format!("机位 {}  {e}", i + 1))?;
         }
-        if self.cuts.len()>256 || self.cuts.first().is_none_or(|c|c.time_s!=0.){
+        if self.cuts.len() > 256 || self.cuts.first().is_none_or(|c| c.time_s != 0.) {
             return Err("时间轴须从 0 秒开始，最多 256 个镜头".into());
         }
-        let mut last=-1.;
+        let mut last = -1.;
         for cut in &self.cuts {
-            if !cut.time_s.is_finite() || cut.time_s<=last || cut.slot>=4{
+            if !cut.time_s.is_finite() || cut.time_s <= last || cut.slot >= 4 {
                 return Err("切镜时间须严格递增，机位索引为 0 至 3".into());
             }
-            last=cut.time_s;
+            last = cut.time_s;
         }
         Ok(())
     }
-    pub fn active(&self,t:f64)->usize{
-        self.cuts[self.cuts.partition_point(|cut|cut.time_s<=t).saturating_sub(1)].slot
+    pub fn active(&self, t: f64) -> usize {
+        self.cuts[self
+            .cuts
+            .partition_point(|cut| cut.time_s <= t)
+            .saturating_sub(1)]
+        .slot
     }
 }
 #[test]
-fn director_cuts_are_absolute_and_seekable(){
-    let mut d=Director::default();
-    d.cuts.push(Cut{time_s:2.5,slot:2});
+fn director_cuts_are_absolute_and_seekable() {
+    let mut d = Director::default();
+    d.cuts.push(Cut {
+        time_s: 2.5,
+        slot: 2,
+    });
     assert!(d.validate().is_ok());
-    assert_eq!(d.active(99.),2);
-    assert_eq!(d.active(2.499),0);
-    assert_eq!(d.active(2.5),2);
-    d.cuts.push(Cut{time_s:2.5,slot:4});
+    assert_eq!(d.active(99.), 2);
+    assert_eq!(d.active(2.499), 0);
+    assert_eq!(d.active(2.5), 2);
+    d.cuts.push(Cut {
+        time_s: 2.5,
+        slot: 4,
+    });
     assert!(d.validate().is_err());
 }

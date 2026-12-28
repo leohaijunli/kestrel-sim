@@ -1,13 +1,38 @@
+mod cad;
 mod diagram;
 mod project;
-mod runs;
-mod cad;
 mod properties;
-fn root()->PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..") }
-fn python()->std::ffi::OsString { std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(||if cfg!(windows){"python".into()}else{"python3".into()}) }
-const LENSES:[&str;10]=["远距跟拍","前侧迎拍","侧向跟拍","高位斜俯","垂直俯视","环绕拍摄","自动切镜","自定义跟拍","固定机位 · 锁定飞机","固定机位 · 固定朝向"];
-fn lens(mode:&str)->&'static str{
-    kestrel_config::config::SHOTS.iter().position(|s|*s==mode).map(|i|LENSES[i]).unwrap_or("未知")
+mod runs;
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+fn python() -> std::ffi::OsString {
+    std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(|| {
+        if cfg!(windows) {
+            "python".into()
+        } else {
+            "python3".into()
+        }
+    })
+}
+const LENSES: [&str; 10] = [
+    "远距跟拍",
+    "前侧迎拍",
+    "侧向跟拍",
+    "高位斜俯",
+    "垂直俯视",
+    "环绕拍摄",
+    "自动切镜",
+    "自定义跟拍",
+    "固定机位 · 锁定飞机",
+    "固定机位 · 固定朝向",
+];
+fn lens(mode: &str) -> &'static str {
+    kestrel_config::config::SHOTS
+        .iter()
+        .position(|s| *s == mode)
+        .map(|i| LENSES[i])
+        .unwrap_or("未知")
 }
 use iced::{
     widget::{
@@ -34,15 +59,41 @@ const PAGES: [&str; 13] = [
     "传感器",
     "飞行控制",
     "MAVLink 通信",
-    "飞行任务","天气与风场","飞行记录与回放","摄像机","多机位导演",
+    "飞行任务",
+    "天气与风场",
+    "飞行记录与回放",
+    "摄像机",
+    "多机位导演",
 ];
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
 enum Msg {
-    Grid,Slot(usize),CutAt(String),ChooseCut(String,usize),AddCut,RemoveCut(usize),BoxCuts,CopyCamera,
-    Search(String),Changed(bool),Catalog,Filter(String),Select(String),Number(String),Apply(bool),
-    Run(String),Archive(bool),Clean(bool),Start(String),Duration(String),Play(bool),
-    Fps(&'static str),Speed(&'static str),Unit(&'static str),Drop(PathBuf),Preset(usize),
+    Grid,
+    Slot(usize),
+    CutAt(String),
+    ChooseCut(String, usize),
+    AddCut,
+    RemoveCut(usize),
+    BoxCuts,
+    CopyCamera,
+    Search(String),
+    Changed(bool),
+    Catalog,
+    Filter(String),
+    Select(String),
+    Number(String),
+    Apply(bool),
+    Run(String),
+    Archive(bool),
+    Clean(bool),
+    Start(String),
+    Duration(String),
+    Play(bool),
+    Fps(&'static str),
+    Speed(&'static str),
+    Unit(&'static str),
+    Drop(PathBuf),
+    Preset(usize),
     Page(usize),
     Tab(usize),
     Vehicle(usize),
@@ -61,11 +112,23 @@ enum Msg {
     Compact(bool),
 }
 struct Studio {
-    slot:usize,cut_at:String,
-    search:String,changed:bool,props:Vec<properties::Property>,filter:String,selected:Option<String>,number:String,
-    run:Option<String>, archive:bool, clean:bool, start:String,duration:String,
-    fps:&'static str,speed:&'static str,unit:&'static str,
-    model:std::cell::RefCell<Option<(PathBuf,Option<image::Handle>)>>,
+    slot: usize,
+    cut_at: String,
+    search: String,
+    changed: bool,
+    props: Vec<properties::Property>,
+    filter: String,
+    selected: Option<String>,
+    number: String,
+    run: Option<String>,
+    archive: bool,
+    clean: bool,
+    start: String,
+    duration: String,
+    fps: &'static str,
+    speed: &'static str,
+    unit: &'static str,
+    model: std::cell::RefCell<Option<(PathBuf, Option<image::Handle>)>>,
     project: Project,
     page: usize,
     tab: usize,
@@ -120,9 +183,11 @@ fn main() -> iced::Result {
         })
         .subscription(|s| {
             let close = iced::Subscription::batch([
-                iced::event::listen_with(|event,_,_|match event {
-                    iced::Event::Window(iced::window::Event::FileDropped(path))=>Some(Msg::Drop(path)),
-                    _=>None
+                iced::event::listen_with(|event, _, _| match event {
+                    iced::Event::Window(iced::window::Event::FileDropped(path)) => {
+                        Some(Msg::Drop(path))
+                    }
+                    _ => None,
                 }),
                 iced::window::close_requests().map(|_| Msg::Close),
                 iced::window::resize_events()
@@ -141,10 +206,28 @@ fn main() -> iced::Result {
             (
                 Studio {
                     project,
-                    slot:0,cut_at:"0".into(),
-                    search:String::new(),changed:false,props:vec![],filter:String::new(),selected:None,number:String::new(),
-                    page:std::env::var("KESTREL_STUDIO_PAGE").ok().and_then(|s|s.parse().ok()).filter(|i:&usize|*i<PAGES.len()).unwrap_or(3),
-                    run:None,archive:true,clean:false,start:"0".into(),duration:String::new(),fps:"24",speed:"1",unit:"mm",model:Default::default(),
+                    slot: 0,
+                    cut_at: "0".into(),
+                    search: String::new(),
+                    changed: false,
+                    props: vec![],
+                    filter: String::new(),
+                    selected: None,
+                    number: String::new(),
+                    page: std::env::var("KESTREL_STUDIO_PAGE")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .filter(|i: &usize| *i < PAGES.len())
+                        .unwrap_or(3),
+                    run: None,
+                    archive: true,
+                    clean: false,
+                    start: "0".into(),
+                    duration: String::new(),
+                    fps: "24",
+                    speed: "1",
+                    unit: "mm",
+                    model: Default::default(),
                     tab: 0,
                     vehicle: 0,
                     status: String::new(),
@@ -167,111 +250,247 @@ fn main() -> iced::Result {
         })
 }
 impl Studio {
-    fn launch(&mut self, replay:bool, video:bool, grid:bool)->Result<(),String>{
-        if self.child.is_some(){return Err("已有任务运行中".into())}
-        let (_,cfg)=self.project.draft()?;
-        let headless=self.headless && !replay;
-        let name=if headless {"kestrel_headless"}else{"kestrel-sim"};
-        let bin=std::env::current_exe().map_err(|e|e.to_string())?.with_file_name(format!("{name}{}",std::env::consts::EXE_SUFFIX));
-        let config=if replay{
-            let id=self.run.clone().or_else(||runs::list(&self.project).into_iter().next()).ok_or("没有可回放记录")?;
-            let path=runs::root(&self.project).join(id);
-            if !path.join("flight.csv").is_file(){return Err("记录已移动".into())}
-            if !self.start.parse::<f64>().is_ok_and(|n|n.is_finite()&&n>=0.){return Err("请输入非负开始时间".into())}
+    fn launch(&mut self, replay: bool, video: bool, grid: bool) -> Result<(), String> {
+        if self.child.is_some() {
+            return Err("已有任务运行中".into());
+        }
+        let (_, cfg) = self.project.draft()?;
+        let headless = self.headless && !replay;
+        let name = if headless {
+            "kestrel_headless"
+        } else {
+            "kestrel-sim"
+        };
+        let bin = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        let config = if replay {
+            let id = self
+                .run
+                .clone()
+                .or_else(|| runs::list(&self.project).into_iter().next())
+                .ok_or("没有可回放记录")?;
+            let path = runs::root(&self.project).join(id);
+            if !path.join("flight.csv").is_file() {
+                return Err("记录已移动".into());
+            }
+            if !self
+                .start
+                .parse::<f64>()
+                .is_ok_and(|n| n.is_finite() && n >= 0.)
+            {
+                return Err("请输入非负开始时间".into());
+            }
             path.join("config.json")
-        }else{
+        } else {
             for v in &cfg.vehicles {
-                if !v.cad_stl.is_empty() && !self.project.path.parent().unwrap().join(&v.cad_stl).is_file(){return Err(format!("找不到 {}",v.cad_stl))}
+                if !v.cad_stl.is_empty()
+                    && !self
+                        .project
+                        .path
+                        .parent()
+                        .unwrap()
+                        .join(&v.cad_stl)
+                        .is_file()
+                {
+                    return Err(format!("找不到 {}", v.cad_stl));
+                }
             }
             self.project.save()?;
-            if self.archive {self.run=None;runs::prepare(&self.project)?}else{self.project.path.clone()}
+            if self.archive {
+                self.run = None;
+                runs::prepare(&self.project)?
+            } else {
+                self.project.path.clone()
+            }
         };
-        let csv=config.with_file_name("flight.csv");
-        let mut cmd=if video {
-            let mut c=Command::new(python());
-            let out=config.with_file_name(format!("render-{}.mp4",runs::stamp()));
-            c.arg(root().join("tools/native_video.py")).arg(&out).arg("--binary").arg(&bin)
-                .arg("--replay").arg(&csv).arg("--config").arg(&config)
-                .args(["--start",&self.start,"--fps",self.fps,"--speed",self.speed]);
-            if !self.duration.is_empty(){c.arg("--seconds").arg(&self.duration);}
-            c.stderr(std::fs::File::create(out.with_extension("log")).map_err(|e|e.to_string())?);
+        let csv = config.with_file_name("flight.csv");
+        let mut cmd = if video {
+            let mut c = Command::new(python());
+            let out = config.with_file_name(format!("render-{}.mp4", runs::stamp()));
+            c.arg(root().join("tools/native_video.py"))
+                .arg(&out)
+                .arg("--binary")
+                .arg(&bin)
+                .arg("--replay")
+                .arg(&csv)
+                .arg("--config")
+                .arg(&config)
+                .args([
+                    "--start",
+                    &self.start,
+                    "--fps",
+                    self.fps,
+                    "--speed",
+                    self.speed,
+                ]);
+            if !self.duration.is_empty() {
+                c.arg("--seconds").arg(&self.duration);
+            }
+            c.stderr(std::fs::File::create(out.with_extension("log")).map_err(|e| e.to_string())?);
             c
-        }else{Command::new(&bin)};
+        } else {
+            Command::new(&bin)
+        };
         cmd.stdin(std::process::Stdio::piped())
-            .env("KESTREL_STUDIO_PIPE","1").env("KESTREL_SIM_CONFIG",config)
-            .env_remove("KESTREL_REPLAY_CSV").env_remove("KESTREL_FRAMES")
-            .env_remove("KESTREL_SHOT").env_remove("KESTREL_CAMERA_DISTANCE")
-            .env("KESTREL_CAMERA_JSON",serde_json::to_string(&cfg.camera).unwrap())
-            .env("KESTREL_DIRECTOR_JSON",serde_json::to_string(&cfg.director).unwrap())
-            .env("KESTREL_GRID",if grid{"1"}else{"0"})
-            .env("KESTREL_CLEAN",if self.clean{"1"}else{"0"})
-            .env("KESTREL_RESOLUTION",&self.resolution).env("KESTREL_MSAA",&self.samples)
-            .env("KESTREL_SHADOWS",if self.shadows{"1"}else{"0"});
-        if replay{cmd.env("KESTREL_REPLAY_CSV",csv).env("KESTREL_START_SEC",&self.start);}
-        if headless{cmd.arg("--realtime");}
-        self.child=Some(cmd.spawn().map_err(|e|e.to_string())?);
+            .env("KESTREL_STUDIO_PIPE", "1")
+            .env("KESTREL_SIM_CONFIG", config)
+            .env_remove("KESTREL_REPLAY_CSV")
+            .env_remove("KESTREL_FRAMES")
+            .env_remove("KESTREL_SHOT")
+            .env_remove("KESTREL_CAMERA_DISTANCE")
+            .env(
+                "KESTREL_CAMERA_JSON",
+                serde_json::to_string(&cfg.camera).unwrap(),
+            )
+            .env(
+                "KESTREL_DIRECTOR_JSON",
+                serde_json::to_string(&cfg.director).unwrap(),
+            )
+            .env("KESTREL_GRID", if grid { "1" } else { "0" })
+            .env("KESTREL_CLEAN", if self.clean { "1" } else { "0" })
+            .env("KESTREL_RESOLUTION", &self.resolution)
+            .env("KESTREL_MSAA", &self.samples)
+            .env("KESTREL_SHADOWS", if self.shadows { "1" } else { "0" });
+        if replay {
+            cmd.env("KESTREL_REPLAY_CSV", csv)
+                .env("KESTREL_START_SEC", &self.start);
+        }
+        if headless {
+            cmd.arg("--realtime");
+        }
+        self.child = Some(cmd.spawn().map_err(|e| e.to_string())?);
         Ok(())
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
-            Msg::Grid=>self.status=self.launch(true,false,true).err().unwrap_or_default(),
-            Msg::Slot(i)=>self.slot=i,
-            Msg::CutAt(t)=>self.cut_at=t,
-            Msg::ChooseCut(t,i)=>{self.slot=i;self.start=t.clone();self.cut_at=t;}
-            Msg::CopyCamera=>{
-                match self.project.draft(){
-                    Ok((_,cfg))=>{
-                        let camera=serde_json::to_value(cfg.camera).unwrap();
-                        for (k,v) in camera.as_object().unwrap(){
-                            let s=if let Some(s)=v.as_str(){s.into()}else{v.to_string()};
-                            self.project.edits.insert(format!("/director/cameras/{}/{k}",self.slot),s);
-                        }
-                        self.status.clear();
-                    }
-                    Err(e)=>self.status=e,
-                }
+            Msg::Grid => self.status = self.launch(true, false, true).err().unwrap_or_default(),
+            Msg::Slot(i) => self.slot = i,
+            Msg::CutAt(t) => self.cut_at = t,
+            Msg::ChooseCut(t, i) => {
+                self.slot = i;
+                self.start = t.clone();
+                self.cut_at = t;
             }
-            Msg::AddCut|Msg::RemoveCut(_)|Msg::BoxCuts=>{
-                use kestrel_config::config::Cut;
-                let key="/director/cuts";
-                if let Ok(mut cuts)=serde_json::from_str::<Vec<Cut>>(&self.project.value(key)){
-                    match msg{
-                        Msg::AddCut=>{
-                            let Ok(t)=self.cut_at.parse::<f64>() else { self.status="请输入切镜秒数".into();return Task::none();};
-                            if !t.is_finite()||t<0.{self.status="切镜时间须为非负数".into();return Task::none();}
-                            cuts.retain(|c|c.time_s!=t);
-                            cuts.push(Cut{time_s:t,slot:self.slot});
-                            cuts.sort_by(|a,b|a.time_s.total_cmp(&b.time_s));
-                        }
-                        Msg::RemoveCut(i) if i>0 && i<cuts.len()=>{cuts.remove(i);}
-                        Msg::BoxCuts=>cuts=[(0.,2),(6.,1),(20.,0),(40.,3),(65.,1),(83.,0),(100.,3),(125.,1),(155.,0),(190.,2)]
-                            .into_iter().map(|(time_s,slot)|Cut{time_s,slot}).collect(),
-                        _=>{}
+            Msg::CopyCamera => match self.project.draft() {
+                Ok((_, cfg)) => {
+                    let camera = serde_json::to_value(cfg.camera).unwrap();
+                    for (k, v) in camera.as_object().unwrap() {
+                        let s = if let Some(s) = v.as_str() {
+                            s.into()
+                        } else {
+                            v.to_string()
+                        };
+                        self.project
+                            .edits
+                            .insert(format!("/director/cameras/{}/{k}", self.slot), s);
                     }
-                    self.project.edits.insert(key.into(),serde_json::to_string(&cuts).unwrap());
-                    self.project.edits.insert("/director/enabled".into(),"true".into());
+                    self.status.clear();
+                }
+                Err(e) => self.status = e,
+            },
+            Msg::AddCut | Msg::RemoveCut(_) | Msg::BoxCuts => {
+                use kestrel_config::config::Cut;
+                let key = "/director/cuts";
+                if let Ok(mut cuts) = serde_json::from_str::<Vec<Cut>>(&self.project.value(key)) {
+                    match msg {
+                        Msg::AddCut => {
+                            let Ok(t) = self.cut_at.parse::<f64>() else {
+                                self.status = "请输入切镜秒数".into();
+                                return Task::none();
+                            };
+                            if !t.is_finite() || t < 0. {
+                                self.status = "切镜时间须为非负数".into();
+                                return Task::none();
+                            }
+                            cuts.retain(|c| c.time_s != t);
+                            cuts.push(Cut {
+                                time_s: t,
+                                slot: self.slot,
+                            });
+                            cuts.sort_by(|a, b| a.time_s.total_cmp(&b.time_s));
+                        }
+                        Msg::RemoveCut(i) if i > 0 && i < cuts.len() => {
+                            cuts.remove(i);
+                        }
+                        Msg::BoxCuts => {
+                            cuts = [
+                                (0., 2),
+                                (6., 1),
+                                (20., 0),
+                                (40., 3),
+                                (65., 1),
+                                (83., 0),
+                                (100., 3),
+                                (125., 1),
+                                (155., 0),
+                                (190., 2),
+                            ]
+                            .into_iter()
+                            .map(|(time_s, slot)| Cut { time_s, slot })
+                            .collect()
+                        }
+                        _ => {}
+                    }
+                    self.project
+                        .edits
+                        .insert(key.into(), serde_json::to_string(&cuts).unwrap());
+                    self.project
+                        .edits
+                        .insert("/director/enabled".into(), "true".into());
                     self.status.clear();
                 }
             }
 
-            Msg::Run(v)=>self.run=Some(v), Msg::Archive(v)=>self.archive=v, Msg::Clean(v)=>self.clean=v,
-            Msg::Start(v)=>self.start=v, Msg::Duration(v)=>self.duration=v,
-            Msg::Fps(v)=>self.fps=v,Msg::Speed(v)=>self.speed=v,Msg::Unit(v)=>self.unit=v,
-            Msg::Play(video)=>self.status=self.launch(true,video,false).err().unwrap_or_default(),
-            Msg::Drop(src)=>{
-                if self.page==3 {
-                    match cad::import(&src,&self.project.path,self.unit){
-                        Ok(file)=>{self.project.edits.insert(format!("/vehicles/{}/cad_stl",self.vehicle),file);self.status.clear();}
-                        Err(e)=>self.status=e
+            Msg::Run(v) => self.run = Some(v),
+            Msg::Archive(v) => self.archive = v,
+            Msg::Clean(v) => self.clean = v,
+            Msg::Start(v) => self.start = v,
+            Msg::Duration(v) => self.duration = v,
+            Msg::Fps(v) => self.fps = v,
+            Msg::Speed(v) => self.speed = v,
+            Msg::Unit(v) => self.unit = v,
+            Msg::Play(video) => {
+                self.status = self.launch(true, video, false).err().unwrap_or_default()
+            }
+            Msg::Drop(src) => {
+                if self.page == 3 {
+                    match cad::import(&src, &self.project.path, self.unit) {
+                        Ok(file) => {
+                            self.project
+                                .edits
+                                .insert(format!("/vehicles/{}/cad_stl", self.vehicle), file);
+                            self.status.clear();
+                        }
+                        Err(e) => self.status = e,
                     }
                 }
             }
-            Msg::Preset(i)=>{
-                self.props.clear();self.selected=None;
-                let values=[[20.,1013.,45.,0.,0.,8.,35.,0.],[16.,1008.,75.,1.,0.2,90.,12.,0.],
-                    [11.,1005.,96.,0.,0.1,85.,0.6,0.],[14.,998.,95.,2.,0.4,98.,3.,18.]][i];
-                for (key,v) in ["temperature_c","pressure_hpa","humidity_pct","gust_mps","turbulence_mps","cloud_pct","visibility_km","rain_mm_h"].iter().zip(values){
-                    self.project.edits.insert(format!("/weather/{key}"),v.to_string());
+            Msg::Preset(i) => {
+                self.props.clear();
+                self.selected = None;
+                let values = [
+                    [20., 1013., 45., 0., 0., 8., 35., 0.],
+                    [16., 1008., 75., 1., 0.2, 90., 12., 0.],
+                    [11., 1005., 96., 0., 0.1, 85., 0.6, 0.],
+                    [14., 998., 95., 2., 0.4, 98., 3., 18.],
+                ][i];
+                for (key, v) in [
+                    "temperature_c",
+                    "pressure_hpa",
+                    "humidity_pct",
+                    "gust_mps",
+                    "turbulence_mps",
+                    "cloud_pct",
+                    "visibility_km",
+                    "rain_mm_h",
+                ]
+                .iter()
+                .zip(values)
+                {
+                    self.project
+                        .edits
+                        .insert(format!("/weather/{key}"), v.to_string());
                 }
             }
             Msg::Close if !self.project.edits.is_empty() => self.closing = true,
@@ -281,42 +500,70 @@ impl Studio {
                 self.closing = false
             }
             Msg::Tab(i) => self.tab = i,
-            Msg::Vehicle(i)=>{self.vehicle=i-1;self.props.clear();self.selected=None;}
-            Msg::Search(q)=>self.search=q,
-            Msg::Changed(v)=>self.changed=v,
-            Msg::Catalog=>{
-                self.selected=None;
+            Msg::Vehicle(i) => {
+                self.vehicle = i - 1;
                 self.props.clear();
-                match properties::load(&self.project,self.vehicle){
-                    Ok(rows)=>{self.props=rows;self.status.clear();}
-                    Err(e)=>self.status=e,
+                self.selected = None;
+            }
+            Msg::Search(q) => self.search = q,
+            Msg::Changed(v) => self.changed = v,
+            Msg::Catalog => {
+                self.selected = None;
+                self.props.clear();
+                match properties::load(&self.project, self.vehicle) {
+                    Ok(rows) => {
+                        self.props = rows;
+                        self.status.clear();
+                    }
+                    Err(e) => self.status = e,
                 }
             }
-            Msg::Filter(q)=>{self.filter=q;self.selected=None;}
-            Msg::Select(k)=>{
-                let path=format!("/vehicles/{}/fdm/init_properties",self.vehicle);
-                self.number=serde_json::from_str::<serde_json::Value>(&self.project.value(&path)).ok()
-                    .and_then(|v|v[&k].as_f64()).map(|v|v.to_string()).unwrap_or_default();
-                self.selected=Some(k);
+            Msg::Filter(q) => {
+                self.filter = q;
+                self.selected = None;
             }
-            Msg::Number(n)=>self.number=n,
-            Msg::Apply(set)=>{
-                if let Some(key)=&self.selected {
-                    if self.props.iter().any(|p|p.name==*key && p.access.contains('W')){
-                        self.status=properties::apply(&mut self.project,self.vehicle,key,set.then_some(self.number.as_str())).err().unwrap_or_default();
-                        if !set {self.number.clear();}
+            Msg::Select(k) => {
+                let path = format!("/vehicles/{}/fdm/init_properties", self.vehicle);
+                self.number = serde_json::from_str::<serde_json::Value>(&self.project.value(&path))
+                    .ok()
+                    .and_then(|v| v[&k].as_f64())
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
+                self.selected = Some(k);
+            }
+            Msg::Number(n) => self.number = n,
+            Msg::Apply(set) => {
+                if let Some(key) = &self.selected {
+                    if self
+                        .props
+                        .iter()
+                        .any(|p| p.name == *key && p.access.contains('W'))
+                    {
+                        self.status = properties::apply(
+                            &mut self.project,
+                            self.vehicle,
+                            key,
+                            set.then_some(self.number.as_str()),
+                        )
+                        .err()
+                        .unwrap_or_default();
+                        if !set {
+                            self.number.clear();
+                        }
                     }
                 }
             }
             Msg::Edit(k, v) => {
-                if k.contains("/fdm/")||k.starts_with("/weather/")||k.starts_with("/home/"){
-                    self.props.clear();self.selected=None;
+                if k.contains("/fdm/") || k.starts_with("/weather/") || k.starts_with("/home/") {
+                    self.props.clear();
+                    self.selected = None;
                 }
                 self.project.edits.insert(k, v);
                 self.status.clear();
             }
             Msg::Undo => {
-                self.props.clear();self.selected=None;
+                self.props.clear();
+                self.selected = None;
                 self.project.edits.clear();
                 self.closing = false;
                 self.status.clear()
@@ -331,7 +578,7 @@ impl Studio {
                     self.status = "正在停止仿真".into();
                 }
             }
-            Msg::Launch => self.status = self.launch(false,false,false).err().unwrap_or_default(),
+            Msg::Launch => self.status = self.launch(false, false, false).err().unwrap_or_default(),
             Msg::Tick => {
                 if let Some(child) = &mut self.child {
                     match child.try_wait() {
@@ -461,13 +708,27 @@ impl Studio {
         .spacing(16)
         .padding(14);
         let mut nav = column![].spacing(6).padding(14);
-        for (title,pages) in [
-            ("01   项目",&[0,1,10,12][..]),("02   仿真环境",&[2,9,11][..]),
-            ("03   飞行器",&[3,4,5][..]),("04   控制与任务",&[6,7,8][..])] {
-            nav=nav.push(text(title).size(14).color(BLUE)).push(horizontal_rule(1));
+        for (title, pages) in [
+            ("01   项目", &[0, 1, 10, 12][..]),
+            ("02   仿真环境", &[2, 9, 11][..]),
+            ("03   飞行器", &[3, 4, 5][..]),
+            ("04   控制与任务", &[6, 7, 8][..]),
+        ] {
+            nav = nav
+                .push(text(title).size(14).color(BLUE))
+                .push(horizontal_rule(1));
             for &i in pages {
-                nav=nav.push(button(text(PAGES[i]).size(15)).padding([7,15]).width(Fill)
-                    .style(if self.page==i {button::primary}else{button::text}).on_press(Msg::Page(i)));
+                nav = nav.push(
+                    button(text(PAGES[i]).size(15))
+                        .padding([7, 15])
+                        .width(Fill)
+                        .style(if self.page == i {
+                            button::primary
+                        } else {
+                            button::text
+                        })
+                        .on_press(Msg::Page(i)),
+                );
             }
         }
         let prefix = format!("/vehicles/{}/", self.vehicle);
@@ -537,7 +798,13 @@ impl Studio {
                         .push(row![
                             text("窗口分辨率").width(175),
                             pick_list(
-                                ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"],
+                                [
+                                    "1280x720",
+                                    "1600x900",
+                                    "1920x1080",
+                                    "2560x1440",
+                                    "3840x2160"
+                                ],
                                 Some(self.resolution.as_str()),
                                 |s| Msg::Resolution(s.into())
                             )
@@ -563,138 +830,296 @@ impl Studio {
                 ("向东风速  m/s", "/wind_ned_mps/1"),
                 ("向下风速  m/s", "/wind_ned_mps/2"),
             ],
-            12=>{
-                let i=self.slot;
-                let base=format!("/director/cameras/{i}");
-                let mode=p.value(&format!("{base}/mode"));
-                let mut tabs=row![].spacing(8);
+            12 => {
+                let i = self.slot;
+                let base = format!("/director/cameras/{i}");
+                let mode = p.value(&format!("{base}/mode"));
+                let mut tabs = row![].spacing(8);
                 for j in 0..4 {
-                    tabs=tabs.push(button(text(format!("{:02}  {}",j+1,p.value(&format!("/director/names/{j}")))).size(14))
-                        .width(Fill).on_press(Msg::Slot(j)).style(if j==i {button::primary}else{button::secondary}));
+                    tabs = tabs.push(
+                        button(
+                            text(format!(
+                                "{:02}  {}",
+                                j + 1,
+                                p.value(&format!("/director/names/{j}"))
+                            ))
+                            .size(14),
+                        )
+                        .width(Fill)
+                        .on_press(Msg::Slot(j))
+                        .style(if j == i {
+                            button::primary
+                        } else {
+                            button::secondary
+                        }),
+                    );
                 }
-                body=body.push(self.field("按时间轴播放和导出","/director/enabled"))
-                    .push(row![button("四画面预览").on_press_maybe(self.child.is_none().then_some(Msg::Grid)),
-                        button("选择记录 / 导出").on_press(Msg::Page(10)),button("载入 Box60 切镜").on_press(Msg::BoxCuts)].spacing(10))
-                    .push(horizontal_rule(1)).push(tabs)
-                    .push(self.field("机位名称",&format!("/director/names/{i}")))
-                    .push(row![pick_list(LENSES.to_vec(),Some(lens(&mode)),move|label|{
-                        let index=LENSES.iter().position(|name|*name==label).unwrap();
-                        Msg::Edit(format!("/director/cameras/{i}/mode"),kestrel_config::config::SHOTS[index].into())
-                    }).width(Fill),button("从主镜头复制").on_press(Msg::CopyCamera)].spacing(8));
-                let mut fields=vec![("垂直视场角  °","fov_deg")];
-                if mode=="fixed"{
-                    body=body.push(self.field("自动变焦",&format!("{base}/auto_frame")));
+                body = body
+                    .push(self.field("按时间轴播放和导出", "/director/enabled"))
+                    .push(
+                        row![
+                            button("四画面预览")
+                                .on_press_maybe(self.child.is_none().then_some(Msg::Grid)),
+                            button("选择记录 / 导出").on_press(Msg::Page(10)),
+                            button("载入 Box60 切镜").on_press(Msg::BoxCuts)
+                        ]
+                        .spacing(10),
+                    )
+                    .push(horizontal_rule(1))
+                    .push(tabs)
+                    .push(self.field("机位名称", &format!("/director/names/{i}")))
+                    .push(
+                        row![
+                            pick_list(LENSES.to_vec(), Some(lens(&mode)), move |label| {
+                                let index = LENSES.iter().position(|name| *name == label).unwrap();
+                                Msg::Edit(
+                                    format!("/director/cameras/{i}/mode"),
+                                    kestrel_config::config::SHOTS[index].into(),
+                                )
+                            })
+                            .width(Fill),
+                            button("从主镜头复制").on_press(Msg::CopyCamera)
+                        ]
+                        .spacing(8),
+                    );
+                let mut fields = vec![("垂直视场角  °", "fov_deg")];
+                if mode == "fixed" {
+                    body = body.push(self.field("自动变焦", &format!("{base}/auto_frame")));
                 }
-                if mode=="fixed"||mode=="locked"{
-                    fields.extend([("向北  m","north_m"),("向东  m","east_m"),("高度  m","height_m")]);
-                    if mode=="locked"{fields.extend([("朝向  °","heading_deg"),("俯角  °","pitch_deg")]);}
-                }else{
-                    fields.push(("基准距离  m","distance_m"));
-                    if mode=="follow"{fields.extend([("方位角  °","azimuth_deg"),("俯角  °","elevation_deg")]);}
-                    if mode=="orbit"||mode=="auto"{fields.push(("环绕周期  s","orbit_period_s"));}
+                if mode == "fixed" || mode == "locked" {
+                    fields.extend([
+                        ("向北  m", "north_m"),
+                        ("向东  m", "east_m"),
+                        ("高度  m", "height_m"),
+                    ]);
+                    if mode == "locked" {
+                        fields.extend([("朝向  °", "heading_deg"), ("俯角  °", "pitch_deg")]);
+                    }
+                } else {
+                    fields.push(("基准距离  m", "distance_m"));
+                    if mode == "follow" {
+                        fields.extend([("方位角  °", "azimuth_deg"), ("俯角  °", "elevation_deg")]);
+                    }
+                    if mode == "orbit" || mode == "auto" {
+                        fields.push(("环绕周期  s", "orbit_period_s"));
+                    }
                 }
-                for (label,key) in fields{body=body.push(self.field(label,&format!("{base}/{key}")));}
-                body=body.push(horizontal_rule(1)).push(text("切镜时间轴    /    飞行时间").color(BLUE))
-                    .push(row![text_input("秒",&self.cut_at).on_input(Msg::CutAt).padding(7),
-                        button(text(format!("切至 CAM {:02}",i+1))).on_press(Msg::AddCut)]
-                        .align_y(iced::Center).spacing(12));
-                if let Ok(cuts)=serde_json::from_str::<Vec<kestrel_config::config::Cut>>(&p.value("/director/cuts")){
-                    for (index,c) in cuts.iter().enumerate(){
-                        body=body.push(row![
-                            button(text(format!("{:08.3} s",c.time_s))).on_press(Msg::ChooseCut(c.time_s.to_string(),c.slot)),
-                            text(format!("CAM {:02}    {}",c.slot+1,p.value(&format!("/director/names/{}",c.slot)))).width(Fill),
-                            button("删除").on_press_maybe((index>0).then_some(Msg::RemoveCut(index)))
-                        ].spacing(12).align_y(iced::Center));
+                for (label, key) in fields {
+                    body = body.push(self.field(label, &format!("{base}/{key}")));
+                }
+                body = body
+                    .push(horizontal_rule(1))
+                    .push(text("切镜时间轴    /    飞行时间").color(BLUE))
+                    .push(
+                        row![
+                            text_input("秒", &self.cut_at)
+                                .on_input(Msg::CutAt)
+                                .padding(7),
+                            button(text(format!("切至 CAM {:02}", i + 1))).on_press(Msg::AddCut)
+                        ]
+                        .align_y(iced::Center)
+                        .spacing(12),
+                    );
+                if let Ok(cuts) = serde_json::from_str::<Vec<kestrel_config::config::Cut>>(
+                    &p.value("/director/cuts"),
+                ) {
+                    for (index, c) in cuts.iter().enumerate() {
+                        body = body.push(
+                            row![
+                                button(text(format!("{:08.3} s", c.time_s)))
+                                    .on_press(Msg::ChooseCut(c.time_s.to_string(), c.slot)),
+                                text(format!(
+                                    "CAM {:02}    {}",
+                                    c.slot + 1,
+                                    p.value(&format!("/director/names/{}", c.slot))
+                                ))
+                                .width(Fill),
+                                button("删除")
+                                    .on_press_maybe((index > 0).then_some(Msg::RemoveCut(index)))
+                            ]
+                            .spacing(12)
+                            .align_y(iced::Center),
+                        );
                     }
                 }
                 &[]
             }
-            9=>{
-                let mut presets=row![].spacing(8);
-                for (i,name) in ["晴朗","阴天","薄雾","降雨"].iter().enumerate(){
-                    presets=presets.push(button(*name).on_press(Msg::Preset(i)));
+            9 => {
+                let mut presets = row![].spacing(8);
+                for (i, name) in ["晴朗", "阴天", "薄雾", "降雨"].iter().enumerate() {
+                    presets = presets.push(button(*name).on_press(Msg::Preset(i)));
                 }
-                body=body.push(presets).push(text("大气与风场   /   平均风速在环境与地形中配置").color(BLUE));
-                &[("海平面气温  °C","/weather/temperature_c"),("海平面气压  hPa","/weather/pressure_hpa"),
-                  ("相对湿度  %","/weather/humidity_pct"),("北向阵风  m/s","/weather/gust_mps"),
-                  ("湍流强度  m/s","/weather/turbulence_mps"),("随机种子","/weather/seed"),
-                  ("云量  %","/weather/cloud_pct"),("能见度  km","/weather/visibility_km"),("降雨  mm/h","/weather/rain_mm_h"),
-                  ("太阳方位  °","/weather/sun_azimuth_deg"),("太阳高度  °","/weather/sun_elevation_deg")]
+                body = body
+                    .push(presets)
+                    .push(text("大气与风场   /   平均风速在环境与地形中配置").color(BLUE));
+                &[
+                    ("海平面气温  °C", "/weather/temperature_c"),
+                    ("海平面气压  hPa", "/weather/pressure_hpa"),
+                    ("相对湿度  %", "/weather/humidity_pct"),
+                    ("北向阵风  m/s", "/weather/gust_mps"),
+                    ("湍流强度  m/s", "/weather/turbulence_mps"),
+                    ("随机种子", "/weather/seed"),
+                    ("云量  %", "/weather/cloud_pct"),
+                    ("能见度  km", "/weather/visibility_km"),
+                    ("降雨  mm/h", "/weather/rain_mm_h"),
+                    ("太阳方位  °", "/weather/sun_azimuth_deg"),
+                    ("太阳高度  °", "/weather/sun_elevation_deg"),
+                ]
             }
-            10=>{
-                let entries=runs::list(p);
-                let chosen=self.run.clone().or_else(||entries.first().cloned());
-                let ready=chosen.is_some()&&self.child.is_none();
-                body=body.push(checkbox("每次启动时单独保存飞行记录",self.archive).on_toggle(Msg::Archive))
-                    .push(text(runs::root(p).display().to_string()).color(MUTED).size(13))
-                    .push(pick_list(entries,chosen,Msg::Run).placeholder("启动一次仿真后选择记录").width(Fill))
-                    .push(row![text(if p.value("/director/enabled")=="true"{"导演时间轴"}else{lens(&p.value("/camera/mode"))}),button("设置摄像机").on_press(Msg::Page(11)),button("导演").on_press(Msg::Page(12))].spacing(14).align_y(iced::Center))
-                    .push(row![text("起始时间  s").width(128),text_input("0",&self.start).on_input(Msg::Start)].align_y(iced::Center))
-                    .push(checkbox("隐藏 HUD",self.clean).on_toggle(Msg::Clean))
+            10 => {
+                let entries = runs::list(p);
+                let chosen = self.run.clone().or_else(|| entries.first().cloned());
+                let ready = chosen.is_some() && self.child.is_none();
+                body = body
+                    .push(
+                        checkbox("每次启动时单独保存飞行记录", self.archive)
+                            .on_toggle(Msg::Archive),
+                    )
+                    .push(
+                        text(runs::root(p).display().to_string())
+                            .color(MUTED)
+                            .size(13),
+                    )
+                    .push(
+                        pick_list(entries, chosen, Msg::Run)
+                            .placeholder("启动一次仿真后选择记录")
+                            .width(Fill),
+                    )
+                    .push(
+                        row![
+                            text(if p.value("/director/enabled") == "true" {
+                                "导演时间轴"
+                            } else {
+                                lens(&p.value("/camera/mode"))
+                            }),
+                            button("设置摄像机").on_press(Msg::Page(11)),
+                            button("导演").on_press(Msg::Page(12))
+                        ]
+                        .spacing(14)
+                        .align_y(iced::Center),
+                    )
+                    .push(
+                        row![
+                            text("起始时间  s").width(128),
+                            text_input("0", &self.start).on_input(Msg::Start)
+                        ]
+                        .align_y(iced::Center),
+                    )
+                    .push(checkbox("隐藏 HUD", self.clean).on_toggle(Msg::Clean))
                     .push(button("播放记录").on_press_maybe(ready.then_some(Msg::Play(false))))
-                    .push(text("空格暂停或继续     ← / → 跳转 5 秒     Home 回到起点").size(14).color(MUTED))
-                    .push(horizontal_rule(1)).push(text("原生视频   /   MP4").color(BLUE))
-                    .push(row![text("仿真时长  s").width(128),text_input("到末尾",&self.duration).on_input(Msg::Duration),
-                        text("帧率"),pick_list(["24","25","30","60"],Some(self.fps),Msg::Fps),
-                        text("倍速"),pick_list(["1","2","4","8"],Some(self.speed),Msg::Speed)].spacing(8).align_y(iced::Center))
-                    .push(button("导出到记录目录").on_press_maybe(ready.then_some(Msg::Play(true))));
+                    .push(
+                        text("空格暂停或继续     ← / → 跳转 5 秒     Home 回到起点")
+                            .size(14)
+                            .color(MUTED),
+                    )
+                    .push(horizontal_rule(1))
+                    .push(text("原生视频   /   MP4").color(BLUE))
+                    .push(
+                        row![
+                            text("仿真时长  s").width(128),
+                            text_input("到末尾", &self.duration).on_input(Msg::Duration),
+                            text("帧率"),
+                            pick_list(["24", "25", "30", "60"], Some(self.fps), Msg::Fps),
+                            text("倍速"),
+                            pick_list(["1", "2", "4", "8"], Some(self.speed), Msg::Speed)
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Center),
+                    )
+                    .push(
+                        button("导出到记录目录").on_press_maybe(ready.then_some(Msg::Play(true))),
+                    );
                 &[]
             }
-            11=>{
-                let mode=p.value("/camera/mode");
-                body=body.push(text("主镜头    /    仿真、回放与导出").color(BLUE))
-                    .push(pick_list(LENSES.to_vec(),Some(lens(&mode)),|name|{
-                        let i=LENSES.iter().position(|v|*v==name).unwrap();
-                        Msg::Edit("/camera/mode".into(),kestrel_config::config::SHOTS[i].into())
-                    }).padding(9).width(Fill))
-                    .push(self.field("垂直视场角  °","/camera/fov_deg")).push(horizontal_rule(1));
-                if matches!(mode.as_str(),"fixed"|"locked"){
-                    body=body.push(text("固定机位    /    相对场景原点").color(BLUE))
-                        .push(self.field("向北  m","/camera/north_m")).push(self.field("向东  m","/camera/east_m"))
-                        .push(self.field("高度  m","/camera/height_m"));
-                    if mode=="locked"{
-                        body=body.push(self.field("朝向  °","/camera/heading_deg")).push(self.field("俯角  °","/camera/pitch_deg"))
-                            .push(text("朝向以正北为 0°，顺时针增加。负俯角为仰拍。").size(14).color(MUTED));
-                    }else{
+            11 => {
+                let mode = p.value("/camera/mode");
+                body = body
+                    .push(text("主镜头    /    仿真、回放与导出").color(BLUE))
+                    .push(
+                        pick_list(LENSES.to_vec(), Some(lens(&mode)), |name| {
+                            let i = LENSES.iter().position(|v| *v == name).unwrap();
+                            Msg::Edit(
+                                "/camera/mode".into(),
+                                kestrel_config::config::SHOTS[i].into(),
+                            )
+                        })
+                        .padding(9)
+                        .width(Fill),
+                    )
+                    .push(self.field("垂直视场角  °", "/camera/fov_deg"))
+                    .push(horizontal_rule(1));
+                if matches!(mode.as_str(), "fixed" | "locked") {
+                    body = body
+                        .push(text("固定机位    /    相对场景原点").color(BLUE))
+                        .push(self.field("向北  m", "/camera/north_m"))
+                        .push(self.field("向东  m", "/camera/east_m"))
+                        .push(self.field("高度  m", "/camera/height_m"));
+                    if mode == "locked" {
+                        body = body
+                            .push(self.field("朝向  °", "/camera/heading_deg"))
+                            .push(self.field("俯角  °", "/camera/pitch_deg"))
+                            .push(
+                                text("朝向以正北为 0°，顺时针增加。负俯角为仰拍。")
+                                    .size(14)
+                                    .color(MUTED),
+                            );
+                    } else {
                         body=body.push(self.field("自动变焦","/camera/auto_frame"))
                             .push(text("镜头跟踪首架飞机。开启自动变焦后以约 3 m 高的范围取景，视场角为广角上限。").size(14).color(MUTED));
                     }
-                }else{
-                    body=body.push(self.field("基准距离  m","/camera/distance_m"));
-                    if mode=="follow"{
-                        body=body.push(self.field("方位角  °","/camera/azimuth_deg")).push(self.field("俯角  °","/camera/elevation_deg"))
+                } else {
+                    body = body.push(self.field("基准距离  m", "/camera/distance_m"));
+                    if mode == "follow" {
+                        body = body
+                            .push(self.field("方位角  °", "/camera/azimuth_deg"))
+                            .push(self.field("俯角  °", "/camera/elevation_deg"))
                             .push(text("机尾为 0°，右侧为 +90°。").color(MUTED));
                     }
-                    if mode=="auto"||mode=="orbit"{body=body.push(self.field("环绕周期  s","/camera/orbit_period_s"));}
-                    if mode=="auto"{body=body.push(text("按飞行时间每 8 秒切换 F1 至 F6。").color(MUTED));}
+                    if mode == "auto" || mode == "orbit" {
+                        body = body.push(self.field("环绕周期  s", "/camera/orbit_period_s"));
+                    }
+                    if mode == "auto" {
+                        body = body.push(text("按飞行时间每 8 秒切换 F1 至 F6。").color(MUTED));
+                    }
                 }
-                body=body.push(button("选择飞行记录与导出").on_press(Msg::Page(10)));
+                body = body.push(button("选择飞行记录与导出").on_press(Msg::Page(10)));
                 &[]
             }
             3 => {
-                let file=val("cad_stl");
-                body=body.push(row![text("3D CAD   /   拖入 STL 导入或更新").color(BLUE),horizontal_space(),
-                    text("单位"),pick_list(["mm","cm","m"],Some(self.unit),Msg::Unit)].spacing(8).align_y(iced::Center));
-                if !file.is_empty(){
-                    let path=p.path.parent().unwrap().join(&file);
-                    let mut cached=self.model.borrow_mut();
-                    if cached.as_ref().is_none_or(|(key,_)|key!=&path){
-                        *cached=Some((path.clone(),diagram::custom(&path)));
+                let file = val("cad_stl");
+                body = body.push(
+                    row![
+                        text("3D CAD   /   拖入 STL 导入或更新").color(BLUE),
+                        horizontal_space(),
+                        text("单位"),
+                        pick_list(["mm", "cm", "m"], Some(self.unit), Msg::Unit)
+                    ]
+                    .spacing(8)
+                    .align_y(iced::Center),
+                );
+                if !file.is_empty() {
+                    let path = p.path.parent().unwrap().join(&file);
+                    let mut cached = self.model.borrow_mut();
+                    if cached.as_ref().is_none_or(|(key, _)| key != &path) {
+                        *cached = Some((path.clone(), diagram::custom(&path)));
                     }
-                    if let Some((_,Some(handle)))=cached.as_ref(){
-                        body=body.push(image(handle.clone()).height(200).width(Fill));
-                    }else{body=body.push(text("无法读取外部模型，请重新拖入 STL"));}
-                    body=body.push(text(file).size(14).color(MUTED)).push(button("恢复内置模型").on_press(Msg::Edit(format!("{prefix}cad_stl"),String::new())));
-                }else{
-                body = body
-                    .push(
+                    if let Some((_, Some(handle))) = cached.as_ref() {
+                        body = body.push(image(handle.clone()).height(200).width(Fill));
+                    } else {
+                        body = body.push(text("无法读取外部模型，请重新拖入 STL"));
+                    }
+                    body = body.push(text(file).size(14).color(MUTED)).push(
+                        button("恢复内置模型")
+                            .on_press(Msg::Edit(format!("{prefix}cad_stl"), String::new())),
+                    );
+                } else {
+                    body = body.push(
                         image(diagram::preview(val("visual_model") == "tarot650"))
                             .width(Fill)
                             .height(if self.compact { 150 } else { 282 }),
-                    )
-                    ;
+                    );
                 }
-                body=body.push(text("初始状态  ·  NED").color(BLUE));
+                body = body.push(text("初始状态  ·  NED").color(BLUE));
                 &[
                     ("名称", "name"),
                     ("外观模型", "visual_model"),
@@ -738,24 +1163,59 @@ impl Studio {
                         ("通道索引  JSON", "hil_channels"),
                     ],
                     2 => {
-                        body=body.push(button("读取模型属性").on_press(Msg::Catalog));
-                        if !self.props.is_empty(){
-                            let query=self.filter.to_lowercase();
-                            let names:Vec<_>=self.props.iter().filter(|p|p.name.to_lowercase().contains(&query)).map(|p|p.name.clone()).collect();
-                            body=body.push(text(format!("匹配 {} / {} 项",names.len(),self.props.len())).color(BLUE))
-                                .push(text_input("搜索属性路径",&self.filter).on_input(Msg::Filter).padding(8))
-                                .push(pick_list(names,self.selected.clone(),Msg::Select).placeholder("选择属性").width(Fill));
-                            if let Some(prop)=self.props.iter().find(|p|Some(&p.name)==self.selected.as_ref()){
-                                body=body.push(text(format!("权限  {}     模型基准值  {}",prop.access,prop.value.map(|v|v.to_string()).unwrap_or_else(||"—".into()))));
-                                if prop.access.contains('W'){
-                                    body=body.push(row![text_input("初始化数值",&self.number).on_input(Msg::Number).padding(7),
-                                        button("写入草稿").on_press(Msg::Apply(true)),button("移除覆盖").on_press(Msg::Apply(false))]
-                                        .align_y(iced::Center).spacing(10));
+                        body = body.push(button("读取模型属性").on_press(Msg::Catalog));
+                        if !self.props.is_empty() {
+                            let query = self.filter.to_lowercase();
+                            let names: Vec<_> = self
+                                .props
+                                .iter()
+                                .filter(|p| p.name.to_lowercase().contains(&query))
+                                .map(|p| p.name.clone())
+                                .collect();
+                            body = body
+                                .push(
+                                    text(format!("匹配 {} / {} 项", names.len(), self.props.len()))
+                                        .color(BLUE),
+                                )
+                                .push(
+                                    text_input("搜索属性路径", &self.filter)
+                                        .on_input(Msg::Filter)
+                                        .padding(8),
+                                )
+                                .push(
+                                    pick_list(names, self.selected.clone(), Msg::Select)
+                                        .placeholder("选择属性")
+                                        .width(Fill),
+                                );
+                            if let Some(prop) = self
+                                .props
+                                .iter()
+                                .find(|p| Some(&p.name) == self.selected.as_ref())
+                            {
+                                body = body.push(text(format!(
+                                    "权限  {}     模型基准值  {}",
+                                    prop.access,
+                                    prop.value
+                                        .map(|v| v.to_string())
+                                        .unwrap_or_else(|| "—".into())
+                                )));
+                                if prop.access.contains('W') {
+                                    body = body.push(
+                                        row![
+                                            text_input("初始化数值", &self.number)
+                                                .on_input(Msg::Number)
+                                                .padding(7),
+                                            button("写入草稿").on_press(Msg::Apply(true)),
+                                            button("移除覆盖").on_press(Msg::Apply(false))
+                                        ]
+                                        .align_y(iced::Center)
+                                        .spacing(10),
+                                    );
                                 }
                             }
                         }
                         &[("属性表  JSON", "fdm/init_properties")]
-                    },
+                    }
                     _ => {
                         body = body.push(text(
                             "检查配置格式与参数范围。模型文件由 JSBSim 启动时加载。",
@@ -803,15 +1263,29 @@ impl Studio {
                     );
                 }
                 let base = format!("{prefix}autopilot");
-                let defaults=serde_json::to_value(kestrel_config::config::AutopilotConfig::default()).unwrap();
-                body=body.push(row![text_input("搜索飞控参数",&self.search).on_input(Msg::Search).padding(8),
-                    checkbox("只看非默认值",self.changed).on_toggle(Msg::Changed)].spacing(12).align_y(iced::Center));
+                let defaults =
+                    serde_json::to_value(kestrel_config::config::AutopilotConfig::default())
+                        .unwrap();
+                body = body.push(
+                    row![
+                        text_input("搜索飞控参数", &self.search)
+                            .on_input(Msg::Search)
+                            .padding(8),
+                        checkbox("只看非默认值", self.changed).on_toggle(Msg::Changed)
+                    ]
+                    .spacing(12)
+                    .align_y(iced::Center),
+                );
                 let mut last = "";
                 for key in p.data.pointer(&base).unwrap().as_object().unwrap().keys() {
-                    let path=format!("{base}/{key}");
-                    let value=defaults[key].to_string();
-                    let changed=p.value(&path)!=value && (defaults[key].as_f64().is_none() || p.value(&path).parse::<f64>().ok()!=defaults[key].as_f64());
-                    if !key.contains(&self.search.to_lowercase()) || (self.changed&&!changed){continue;}
+                    let path = format!("{base}/{key}");
+                    let value = defaults[key].to_string();
+                    let changed = p.value(&path) != value
+                        && (defaults[key].as_f64().is_none()
+                            || p.value(&path).parse::<f64>().ok() != defaults[key].as_f64());
+                    if !key.contains(&self.search.to_lowercase()) || (self.changed && !changed) {
+                        continue;
+                    }
                     let group = key.split('_').next().unwrap();
                     if (!fixed && group == "fw") || (fixed && matches!(group, "mc" | "mpc")) {
                         continue;
@@ -827,9 +1301,15 @@ impl Studio {
                         body = body.push(text(title).color(BLUE));
                         last = group;
                     }
-                    body=body.push(row![self.field(&key.to_uppercase(),&path),
-                        button(text(format!("默认 {value}")).size(12)).on_press_maybe(changed.then_some(Msg::Edit(path,value)))]
-                        .spacing(8).align_y(iced::Center));
+                    body = body.push(
+                        row![
+                            self.field(&key.to_uppercase(), &path),
+                            button(text(format!("默认 {value}")).size(12))
+                                .on_press_maybe(changed.then_some(Msg::Edit(path, value)))
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Center),
+                    );
                 }
                 &[]
             }
@@ -923,7 +1403,7 @@ impl Studio {
             ]
             .spacing(12),
         );
-        if self.page==12 {
+        if self.page == 12 {
             info=column![text("导演监看").size(18),text("G   四画面 / 单画面").color(BLUE),
                 text("单击画面切换到该机位，Enter 恢复时间轴。").size(14).color(MUTED),
                 horizontal_rule(1),text("剪辑").size(18),
@@ -931,10 +1411,19 @@ impl Studio {
                 text("载入 Box60 会替换切镜列表。保存前可撤销全部修改。").size(14).color(MUTED),
                 text("启用时间轴后，回放和视频导出共用切镜表。").size(14).color(BLUE)].spacing(14).padding(18);
         }
-        if self.page==11{
-            info=column![text("运行时切换").size(18),text("不改变已保存配置").color(MUTED).size(14),horizontal_rule(1)].spacing(12).padding(18);
-            for (i,label) in LENSES.iter().enumerate(){
-                info=info.push(row![text(format!("F{}",i+1)).width(44).color(BLUE),text(*label).size(14)]);
+        if self.page == 11 {
+            info = column![
+                text("运行时切换").size(18),
+                text("不改变已保存配置").color(MUTED).size(14),
+                horizontal_rule(1)
+            ]
+            .spacing(12)
+            .padding(18);
+            for (i, label) in LENSES.iter().enumerate() {
+                info = info.push(row![
+                    text(format!("F{}", i + 1)).width(44).color(BLUE),
+                    text(*label).size(14)
+                ]);
             }
         }
         if self.page == 1 {

@@ -193,10 +193,13 @@ class Vehicle:
         if self.weather:
             fdm["atmosphere/P-sl-psf"] = self.weather["pressure_hpa"] * 2.088543423
             fdm["atmosphere/delta-T"] = (self.weather["temperature_c"] - 15.0) * 1.8
-            fdm["atmosphere/relative-humidity"] = self.weather["humidity_pct"]
         ok = fdm.run_ic()
         if ok is False:
             raise RuntimeError("run_ic() failed for model '%s'" % self.model)
+
+        # RH depends on the initialized local temperature and pressure.
+        if self.weather:
+            fdm["atmosphere/RH"] = self.weather["humidity_pct"]
 
         # Post-IC configuration (these properties only take effect on the next run()).
         if self.kind == "quad_x":

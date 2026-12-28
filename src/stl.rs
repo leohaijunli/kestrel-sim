@@ -40,14 +40,21 @@ pub fn load_stl_mesh(path: &std::path::Path) -> Result<Mesh, String> {
             })
             .collect();
         let nrm = [f32s[0], f32s[1], f32s[2]];
-        let (v0, v1, v2) = ([f32s[3], f32s[4], f32s[5]], [f32s[6], f32s[7], f32s[8]], [f32s[9], f32s[10], f32s[11]]);
+        let (v0, v1, v2) = (
+            [f32s[3], f32s[4], f32s[5]],
+            [f32s[6], f32s[7], f32s[8]],
+            [f32s[9], f32s[10], f32s[11]],
+        );
         let base = (t * 3) as u32;
         positions.extend([v0, v1, v2]);
         normals.extend([nrm, nrm, nrm]);
         indices.extend([base, base + 1, base + 2]);
     }
 
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
     mesh.insert_indices(Indices::U32(indices));

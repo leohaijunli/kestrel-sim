@@ -39,7 +39,7 @@ pub fn spawn_aircraft(
             0.33,
         ),
     };
-    let mesh = load_stl_mesh(&custom.clone().unwrap_or_else(||manifest.join(file))).map_err(|e| {
+    let mesh = load_stl_mesh(&custom.clone().unwrap_or_else(|| manifest.join(file))).map_err(|e| {
         warn!("{e}; falling back to a placeholder box");
     });
     let mesh_handle = match mesh {
@@ -61,7 +61,9 @@ pub fn spawn_aircraft(
         ))
         .with_children(|b| {
             b.spawn((Mesh3d(mesh_handle), MeshMaterial3d(mat.clone())));
-            if custom.is_some() { return; }
+            if custom.is_some() {
+                return;
+            }
             let alloy = materials.add(StandardMaterial {
                 base_color: Color::srgb(0.68, 0.71, 0.74),
                 metallic: 0.78,
@@ -135,7 +137,7 @@ pub fn spawn_aircraft(
                         0.003,
                     )),
                     PropBlade {
-                        vehicle:index,
+                        vehicle: index,
                         base_rot: Quat::IDENTITY,
                         phase: 0.0,
                         motor,
@@ -205,7 +207,7 @@ pub fn spawn_nose_camera(commands: &mut Commands, aircraft_root: Entity, target:
 /// world space.
 #[derive(Component)]
 pub struct PropBlade {
-    pub vehicle:usize,
+    pub vehicle: usize,
     pub base_rot: Quat,
     pub phase: f32,
     /// Motor index (0..4) this blade belongs to.
@@ -219,19 +221,20 @@ pub struct PropBlade {
 /// zero means stopped: the blade keeps its current angle instead of idling.
 pub fn animate_props_with(
     dt: f32,
-    snapshots:&[kestrel_sim::main_types::VehicleSnapshot],
-    playback:Option<&crate::replay::Replay>,
+    snapshots: &[kestrel_sim::main_types::VehicleSnapshot],
+    playback: Option<&crate::replay::Replay>,
     mut q: Query<(&mut PropBlade, &mut Transform)>,
 ) {
     for (mut blade, mut tf) in &mut q {
-        let cmd = snapshots[blade.vehicle].motors
+        let cmd = snapshots[blade.vehicle]
+            .motors
             .get(blade.motor)
             .copied()
             .unwrap_or(0.0)
             .clamp(0.0, 1.0);
-        if let Some(record)=playback{
-            blade.phase=record.angle(blade.vehicle,blade.motor);
-        }else if cmd > 0.005 {
+        if let Some(record) = playback {
+            blade.phase = record.angle(blade.vehicle, blade.motor);
+        } else if cmd > 0.005 {
             // Visually readable spin rate (rad/s) proportional to motor command.
             let omega = 4.0 + 32.0 * cmd;
             blade.phase = (blade.phase + dt * omega) % std::f32::consts::TAU;

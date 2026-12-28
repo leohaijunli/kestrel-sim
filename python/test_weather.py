@@ -18,6 +18,13 @@ class WeatherTests(unittest.TestCase):
         self.assertTrue(data.get("ok"), data.get("error"))
         self.assertGreater(len(data["catalog"]), 50)
 
+    def test_humidity_after_initialization(self):
+        import jsbsim
+        weather = dict(pressure_hpa=1000., temperature_c=20., humidity_pct=65.)
+        vehicle = Vehicle(jsbsim, dict(model="F450", weather=weather), .004)
+        self.assertTrue(vehicle.fdm.run())
+        self.assertAlmostEqual(vehicle.fdm["atmosphere/RH"], 65., places=4)
+
     def test_wind(self):
         def run(seed, turbulence):
             v = Vehicle.__new__(Vehicle)
