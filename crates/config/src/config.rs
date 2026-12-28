@@ -871,8 +871,8 @@ mod tests {
     }
 }
 
-pub const SHOTS: [&str; 10] = [
-    "chase", "front", "side", "high", "top", "orbit", "auto", "follow", "fixed", "locked",
+pub const SHOTS: [&str; 11] = [
+    "chase", "front", "side", "high", "top", "orbit", "auto", "follow", "fixed", "locked", "crane",
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

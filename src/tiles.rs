@@ -115,3 +115,44 @@ fn bundled_tiles_reference_local_glbs() {
     assert!(count > 0);
     assert_eq!(count, total);
 }
+
+// Only the surveyed tree assets use this leaf treatment. Aircraft decals
+// and other imported glTF materials retain their original cutoffs.
+pub fn foliage(
+    mut events: MessageReader<AssetEvent<StandardMaterial>>,
+    server: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    for event in events.read() {
+        let AssetEvent::Added { id } = *event else {
+            continue;
+        };
+        let Some(path) = server.get_path(id) else {
+            continue;
+        };
+        let Some(i) = [
+            "tiles/tree0.glb",
+            "tiles/tree1.glb",
+            "tiles/tree2.glb",
+            "tiles/tree3.glb",
+        ]
+        .iter()
+        .position(|s| path.path() == Path::new(s)) else {
+            continue;
+        };
+        let Some(mut mat) = materials.get_mut(id) else {
+            continue;
+        };
+        if matches!(mat.alpha_mode, AlphaMode::Mask(_)) {
+            mat.alpha_mode = AlphaMode::AlphaToCoverage;
+            mat.perceptual_roughness = 0.86;
+            let [r, g, b] = [
+                [0.68, 0.83, 0.73],
+                [0.85, 0.94, 0.79],
+                [1.0, 0.97, 0.74],
+                [0.85, 0.97, 0.84],
+            ][i];
+            mat.base_color = Color::linear_rgb(r, g, b);
+        }
+    }
+}

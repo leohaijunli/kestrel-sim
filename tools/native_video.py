@@ -21,7 +21,7 @@ def main():
     )
     parser.add_argument("--config", type=Path, default=Path("config/box60.json"))
     parser.add_argument("--replay", type=Path)
-    parser.add_argument("--shot", choices="chase front side high top orbit auto follow fixed locked".split())
+    parser.add_argument("--shot", choices="chase front side high top orbit auto follow fixed locked crane".split())
     parser.add_argument("--distance", type=float)
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--start", type=float, default=0)

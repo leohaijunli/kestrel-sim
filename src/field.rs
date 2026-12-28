@@ -236,3 +236,69 @@ pub fn populate(
         }
     }
 }
+
+// Build the turf pyramid once per load. Repeated UVs must be continuous
+// across tile boundaries for hardware derivatives to select a stable LOD.
+pub fn turf() -> Image {
+    use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    // Prepare the complete image before creating the ground material so its
+    // bind group never captures the default clamped single-level sampler.
+    let pixels = image::load_from_memory(include_bytes!("../assets/field/grass.jpg"))
+        .expect("bundled turf")
+        .into_rgba8();
+    let n = pixels.width();
+    assert!(n.is_power_of_two() && n == pixels.height());
+    let mut img = Image::new(
+        Extent3d {
+            width: n,
+            height: n,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels.into_raw(),
+        TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    );
+    mip_chain(img.data.as_mut().unwrap(), n as usize);
+    img.texture_descriptor.mip_level_count = n.ilog2() + 1;
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        anisotropy_clamp: 4,
+        ..ImageSamplerDescriptor::linear()
+    });
+    img
+}
+fn mip_chain(data: &mut Vec<u8>, mut n: usize) {
+    let mut start = 0;
+    while n > 1 {
+        let next = data.len();
+        for y in (0..n).step_by(2) {
+            for x in (0..n).step_by(2) {
+                let i = start + 4 * (y * n + x);
+                for c in 0..4 {
+                    let a = i + c;
+                    let b = a + n * 4;
+                    data.push(
+                        ((data[a] as u16
+                            + data[a + 4] as u16
+                            + data[b] as u16
+                            + data[b + 4] as u16
+                            + 2)
+                            / 4) as u8,
+                    );
+                }
+            }
+        }
+        start = next;
+        n /= 2;
+    }
+}
+#[test]
+fn mip_levels_are_contiguous() {
+    let mut data: Vec<u8> = (0..16).flat_map(|i| [i * 4, 0, 0, 255]).collect();
+    mip_chain(&mut data, 4);
+    assert_eq!(data.len(), 84);
+    assert_eq!(&data[80..], &[30, 0, 0, 255]);
+}

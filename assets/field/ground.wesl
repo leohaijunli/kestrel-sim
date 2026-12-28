@@ -15,16 +15,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let base = p.material.base_color.rgb;
     // A colour mask leaves roofs, water, roads and bare soil alone.
     let mask = smoothstep(-0.009,0.03,base.g - max(base.b,base.r*0.88));
-    let fine = textureSampleLevel(turf,turf_sampler,fract(xy/4.8),0.0).g;
-    let coarse = textureSampleLevel(turf,turf_sampler,fract(vec2(xy.x+xy.y,xy.y-xy.x)/25.0),0.0).g;
-    let grain = (fine-0.119)*7.8*(1.0-smoothstep(0.035,0.24,footprint))
-              + (coarse-0.119)*5.6*(1.0-smoothstep(0.15,0.95,footprint));
-    // Keep crop rows out of the distance field and break up repeated turf.
-    let meadow = textureSampleLevel(turf,turf_sampler,fract(vec2(xy.x*0.8-xy.y*0.6,xy.x*0.6+xy.y*0.8)/84.0),0.0).g;
-    let broad = clamp((meadow-0.119)*1.25,-0.14,0.14);
-    let tracks = 0.035*sin(xy.x*2.65+sin(xy.y*0.034)*0.27)*(1.0-smoothstep(0.12,0.65,footprint));
-    let strength = mask*(1.0-smoothstep(0.42,1.2,footprint));
-    p.material.base_color = vec4(base*mix(vec3(1.0),vec3(0.98,1.02,0.86)*clamp(1.0+0.78*grain+tracks+broad,0.55,1.58),strength),1.0);
+    // Unwrapped coordinates give the sampler a continuous pixel footprint.
+    let rot = vec2(xy.x*0.8-xy.y*0.6,xy.x*0.6+xy.y*0.8);
+    let fine = textureSample(turf,turf_sampler,xy/9.5).g;
+    let coarse = textureSample(turf,turf_sampler,rot/38.0).g;
+    let meadow = textureSample(turf,turf_sampler,vec2(xy.y,-xy.x)/117.0).g;
+    let warp = sin(xy.y*0.052)+0.35*sin(xy.x*0.17+xy.y*0.08);
+    let rows = sin(3.4*xy.x+warp)*0.075*(1.0-smoothstep(0.09,0.61,footprint));
+    let detail = (fine-0.119)*8.0 + (coarse-0.119)*4.6 + (meadow-0.119)*1.9;
+    let strength = mask*(1.0-smoothstep(0.48,1.9,footprint));
+    let variation = clamp(detail+rows,-0.44,0.46);
+    let tint = mix(vec3(0.81,0.93,0.83),vec3(1.06,1.02,0.72),smoothstep(0.06,0.19,meadow));
+    p.material.base_color = vec4(base*mix(vec3(1.0),tint*(1.0+variation),strength),1.0);
+    // Restrained micro relief fades with distance to avoid specular sparkle.
+    let slope = clamp(vec2(fine-coarse,coarse-meadow),vec2(-0.065),vec2(0.065));
+    p.N = normalize(p.N + vec3(slope.x,0.0,slope.y)*strength*1.75);
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));
     return out;

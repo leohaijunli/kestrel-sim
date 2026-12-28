@@ -6,7 +6,7 @@ use kestrel_sim::config::{CameraConfig, SHOTS};
 #[derive(Resource)]
 pub struct Settings(pub CameraConfig);
 
-pub const KEYS: [KeyCode; 10] = [
+pub const KEYS: [KeyCode; 11] = [
     KeyCode::F1,
     KeyCode::F2,
     KeyCode::F3,
@@ -17,7 +17,22 @@ pub const KEYS: [KeyCode; 10] = [
     KeyCode::F8,
     KeyCode::F9,
     KeyCode::F10,
+    KeyCode::F12,
 ];
+
+// Absolute simulation time keeps seeks, multi-view and resumed exports identical.
+// A world-space boom ignores abrupt changes in vehicle yaw during Box turns.
+fn crane(cfg: &CameraConfig, t: f64) -> (f32, f32, f32) {
+    let phase = (t.rem_euclid(cfg.orbit_period_s as f64) / cfg.orbit_period_s as f64
+        * std::f64::consts::TAU) as f32;
+    let (arc, lift) = phase.sin_cos();
+    let elevation = cfg.elevation_deg.clamp(6., 73.);
+    (
+        cfg.azimuth_deg + 42. * arc,
+        elevation + 9. * (1. - lift) * 0.5,
+        1.18 + 0.26 * lift,
+    )
+}
 
 pub fn pose(
     cfg: &CameraConfig,
@@ -63,11 +78,17 @@ pub fn pose(
             19.,
             1.15,
         ),
+        "crane" => crane(cfg, t),
         "follow" => (cfg.azimuth_deg, cfg.elevation_deg, 1.),
         _ => (14., 8., 1.),
     };
     let heading = kestrel_sim::math::quat_to_euler(s.quat).2 as f32;
-    let a = az.to_radians() - if mode == "orbit" { 0. } else { heading };
+    let a = az.to_radians()
+        - if matches!(mode, "orbit" | "crane") {
+            0.
+        } else {
+            heading
+        };
     let b = el.to_radians();
     let dir = Vec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos());
     Transform::from_translation(focus + dir * (distance * scale).clamp(1.3, 6000.))
@@ -95,4 +116,18 @@ fn telephoto_is_limited_to_tracking_and_does_not_change_wide_limit() {
     assert!((f("fixed", 1.) - 34.).abs() < 0.01);
     assert!((f("locked", 60.) - 34.).abs() < 0.01);
     assert!((f("fixed", 1000.) - 1.25).abs() < 0.01);
+}
+
+#[test]
+fn boom_wraps_smoothly_and_seeks_exactly() {
+    let cfg = CameraConfig::default();
+    let period = cfg.orbit_period_s as f64;
+    assert_eq!(crane(&cfg, 5.), crane(&cfg, period + 5.));
+    let point = |t| {
+        let (a, b, c) = crane(&cfg, t);
+        Vec3::new(a, b, c)
+    };
+    let l = point(period) - point(period - 0.01);
+    let r = point(0.01) - point(0.);
+    assert!((l - r).length() < 0.001);
 }

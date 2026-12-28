@@ -110,6 +110,7 @@ fn main() {
             Update,
             (
                 spawn_terrain_when_ready,
+                tiles::foliage,
                 sync_aircraft_from_sim,
                 toggle_inset,
                 animate_props_from_sim,
@@ -590,6 +591,7 @@ fn setup(
             ..default()
         }),
         Tonemapping::Linear,
+        bevy::anti_alias::fxaa::Fxaa::default(),
         // 4x MSAA: cheap, immediate win on the aerial texture's sharp edges
         // and the terrain mesh silhouette against the sky.
         match std::env::var("KESTREL_MSAA").as_deref() {
@@ -718,7 +720,7 @@ fn spawn_terrain_when_ready(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    images: Res<Assets<Image>>,
+    mut images: ResMut<Assets<Image>>,
     mut handles: ResMut<TerrainHandles>,
     spec: Res<TerrainSpec>,
 ) {
@@ -734,7 +736,7 @@ fn spawn_terrain_when_ready(
         &mut commands,
         &mut meshes,
         &mut materials,
-        &images,
+        &mut images,
         &h,
         &a,
         &nmap,

@@ -239,7 +239,7 @@ pub fn spawn_terrain_if_ready(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    images: &Assets<Image>,
+    images: &mut Assets<Image>,
     height: &Handle<Image>,
     albedo: &Handle<Image>,
     normal: &Handle<Image>,
@@ -405,7 +405,7 @@ pub fn spawn_terrain_if_ready(
         commands.spawn((surface, MeshMaterial3d(materials.add(mat))));
     } else {
         let extension = crate::field::Grass {
-            texture: assets.load("field/grass.jpg"),
+            texture: images.add(crate::field::turf()),
         };
         commands.spawn((
             surface,

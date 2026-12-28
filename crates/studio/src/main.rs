@@ -15,7 +15,7 @@ fn python() -> std::ffi::OsString {
         }
     })
 }
-const LENSES: [&str; 10] = [
+const LENSES: [&str; 11] = [
     "远距跟拍",
     "前侧迎拍",
     "侧向跟拍",
@@ -26,6 +26,7 @@ const LENSES: [&str; 10] = [
     "自定义跟拍",
     "固定机位 · 锁定飞机",
     "固定机位 · 固定朝向",
+    "电影运镜 · 摇臂推拉",
 ];
 fn lens(mode: &str) -> &'static str {
     kestrel_config::config::SHOTS
@@ -897,11 +898,18 @@ impl Studio {
                     }
                 } else {
                     fields.push(("基准距离  m", "distance_m"));
-                    if mode == "follow" {
+                    if mode == "follow" || mode == "crane" {
                         fields.extend([("方位角  °", "azimuth_deg"), ("俯角  °", "elevation_deg")]);
                     }
-                    if mode == "orbit" || mode == "auto" {
-                        fields.push(("环绕周期  s", "orbit_period_s"));
+                    if matches!(mode.as_str(), "orbit" | "auto" | "crane") {
+                        fields.push((
+                            if mode == "crane" {
+                                "运镜周期  s"
+                            } else {
+                                "环绕周期  s"
+                            },
+                            "orbit_period_s",
+                        ));
                     }
                 }
                 for (label, key) in fields {
@@ -1069,14 +1077,28 @@ impl Studio {
                     }
                 } else {
                     body = body.push(self.field("基准距离  m", "/camera/distance_m"));
-                    if mode == "follow" {
+                    if mode == "follow" || mode == "crane" {
                         body = body
                             .push(self.field("方位角  °", "/camera/azimuth_deg"))
                             .push(self.field("俯角  °", "/camera/elevation_deg"))
-                            .push(text("机尾为 0°，右侧为 +90°。").color(MUTED));
+                            .push(
+                                text(if mode == "crane" {
+                                    "以正南为 0°，向东为 +90°。俯角基准限制在 6° 至 73°。"
+                                } else {
+                                    "机尾为 0°，右侧为 +90°。"
+                                })
+                                .color(MUTED),
+                            );
                     }
-                    if mode == "auto" || mode == "orbit" {
-                        body = body.push(self.field("环绕周期  s", "/camera/orbit_period_s"));
+                    if matches!(mode.as_str(), "orbit" | "auto" | "crane") {
+                        body = body.push(self.field(
+                            if mode == "crane" {
+                                "运镜周期  s"
+                            } else {
+                                "环绕周期  s"
+                            },
+                            "/camera/orbit_period_s",
+                        ));
                     }
                     if mode == "auto" {
                         body = body.push(text("按飞行时间每 8 秒切换 F1 至 F6。").color(MUTED));
@@ -1421,7 +1443,9 @@ impl Studio {
             .padding(18);
             for (i, label) in LENSES.iter().enumerate() {
                 info = info.push(row![
-                    text(format!("F{}", i + 1)).width(44).color(BLUE),
+                    text(format!("F{}", if i == 10 { 12 } else { i + 1 }))
+                        .width(44)
+                        .color(BLUE),
                     text(*label).size(14)
                 ]);
             }
