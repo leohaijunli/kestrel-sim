@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>X500 旋翼动力学验证 · 0.2.2</title>
+<style>
+@page{size:A4;margin:14mm 15mm 16mm;@bottom-left{content:"KESTRELSIM    /    X500     •     V&V 0.2.2";font:8pt sans-serif;color:#526982}@bottom-right{content:counter(page);font:9pt sans-serif}}
+body{font:10pt/1.55 "Noto Sans CJK SC",sans-serif;margin:0;color:#18334c}
+section{break-after:page}section:last-child{break-after:auto}h1{font-size:22pt;margin:5pt 0 13pt}h2{font-size:14pt;margin:13pt 0 5pt}
+b{color:#036e73}small{letter-spacing:1px;color:#45647e;font-weight:bold}
+table{border-collapse:collapse;width:100%;font-size:9pt}td,th{text-align:right;padding:4pt 5pt;border-bottom:1px solid #dbe5ec}
+td:first-child,th:first-child{text-align:left}th{background:#e8f0f5}img{width:100%;display:block}
+p{margin:7pt 0}a{color:#135889;text-decoration:none}.box{background:#e9f7f4;padding:9pt 12pt}
+@media screen{body{background:#e7eef3}section{max-width:930px;margin:18px auto;background:white;padding:34px}}
+</style>
+<section id="top"><small>KESTRELSIM　 /　 VERIFICATION &amp; VALIDATION　 /　 0.2.2</small>
+<h1>X500 旋翼动力学对照</h1>
+<p class="box"><b>{{r.passed_checks}} / {{r.total_checks}} 项响应判据通过　 ·　 {{r.alignment_matches}} 项原装参数匹配</b><br>
+Gazebo Harmonic {{m.packages['gz-sim8']}}　 /　 DART {{m.dart}}　 /　 JSBSim {{m.jsbsim}}　 /　 250 Hz</p>
+<p>每端 {{r.samples}} 步，共 {{'%.2f'|format(r.samples*p.dt_s)}} 仿真秒。逐拍对齐四路目标转速，直接比较原始数据。案例独立初始化于 60 m。未接入 PX4、传感器和图形界面。{% if r.repeat is defined %}复测 {{r.repeat.sha256_match.values()|select|list|length}} / {{r.repeat.sha256_match|length}} 份 CSV 逐字节一致。{% endif %}</p>
+<table><tr><th>工况与详细曲线</th><th>步数</th><th>主要观察量</th><th>误差</th><th>判据通过</th></tr>
+{% for id,it in r.cases.items() %}
+{% set ch=['thrust','thrust','dh','dp','dq','dr','vn','ve','q','p','dp','dp','ve','thrust','dr'][loop.index0] %}
+<tr><td><a href="#{{id}}">{{id}}　{{p.cases[id].name}}</a></td><td>{{it.steps}}</td><td>{{labels[ch][0]}}</td>
+<td>{% if id=='D03' %}{{'%.3f'|format(it.stats.dh.rmse*100)}} cm{% else %}{{'%.4f'|format(it.stats[ch].nrmse_pct)}}%{% endif %}</td>
+<td>{{it.gates|selectattr('passed')|list|length}} / {{it.gates|length}}</td></tr>{% endfor %}</table>
+<p>误差列采用计分窗口内 RMSE 除以 Gazebo 峰峰值，D03 为高度 RMSE。D01、D02 的整段推力差含切换瞬态，验收另用稳态与时差。D07、D08 验收使用平均减速度。完整明细见 gates.csv。</p>
+<h2>适用范围</h2><p>结果支持这些输入下的模型间一致性。低气压工况中两端均使用固定推力系数。能量来自转速和力矩重构。实机精度、电池续航及实时吞吐量仍需独立验证。</p></section>
+<section><small>02　 /　 MODEL REVIEW</small><h1>版本对照与物理边界</h1>
+{% if rows %}<p>使用 0.2.2 回放入口调用两个旧版桥接程序，对照同一组 Gazebo 输出。新增工况为回溯试验。表中均为 NRMSE，单位为 %。</p>
+<table><tr><th>测量通道</th><th>0.2 · 9fd9d2b</th><th>0.2.1 · 6bdfec3</th><th>0.2.2</th></tr>
+{% for key,ch in [('D04','dp'),('D05','dq'),('D06','dr'),('D09','q'),('D10','p'),('D11','dp'),('D12','dp'),('D13','ve')] %}
+<tr><td>{{key}}　{{labels[ch][0]}}</td>{% for rev in ['9fd9d2b','6bdfec3'] %}<td>{% for row in rows if row.case==key and row.channel==ch and row.revision==rev %}{{'%.4f'|format(row.old_pct)}}{% endfor %}</td>{% endfor %}<td>{{'%.4f'|format(r.cases[key].stats[ch].nrmse_pct)}}</td></tr>{% endfor %}</table>{% endif %}
+<h2>三轴角动量</h2>
+<p>以刚体固定惯量为基准，加入桨叶相位引起的惯量增量、惯量变化率和旋翼自旋角动量。JSBSim 积分机体运动。原装轴速采用 Gazebo 关节减速比 10。自定义桨叶按轴对称直驱处理，锁定状态的整机惯量须已包含桨叶。</p>
+<p>D09 观察滚转与偏航共同激励下的俯仰响应，D10 反向观察滚转响应。D11 使用 570、760、910 rad/s 三档。D12 加载 180 g，位置相对原质心向前 65、向右 40、向下 32 mm。按机体矩阵条目转换 JSBSim 的 Ixy 与 Iyz 符号。</p>
+<h2>环境与能量</h2>
+<p>D13 东向风按 0、6、−4、0 m/s 切换。D14 与 D02 指令一致。Gazebo 大气组件压力由 {{press[0]}} 降至 {{press[1]}} Pa，JSBSim 初始密度由 {{'%.3f'|format(rho[0])}} 降至 {{'%.3f'|format(rho[1])}} kg/m³。两端各自的最大推力变化为 {{diff[0]}} 和 {{diff[1]}} N。固定推力系数未体现空气密度影响。</p>
+<p>D15 单桨惯量 3.1×10⁻⁵ kg·m²，累计阻力功按各桨 0.016 × 推力 × 转速积分。两端分别为 {{'%.3f'|format(r.cases.D15.stats.work.k_end)}} 和 {{'%.3f'|format(r.cases.D15.stats.work.g_end)}} J。两端均使用理想速度指令，未测电源输入功，无法闭合电机与电池能量平衡。</p>
+<p>所有曲线下方为同拍 Kestrel − Gazebo 差值。图示全程，误差统计采用各工况预设的计分窗口。旧版细点线只覆盖已回放的状态通道。</p></section>
+{% for key,keys in plots.items() %}{% set it=r.cases[key] %}
+<section id="{{key}}"><small><a href="#top">X500　 /　 {{key}}　 /　 返回汇总</a></small>
+<h1>{{p.cases[key].name}}</h1>
+<p>计分范围为第 {{it.first_scored_step}} 至 {{it.steps}} 步。{{it.gates|selectattr('passed')|list|length}} / {{it.gates|length}} 项判据通过。</p>
+<img src="{{images[key]}}">
+<table><tr><th>通道</th><th>RMSE</th><th>峰值绝对差</th><th>峰值时刻 / s</th><th>NRMSE</th></tr>
+{% for ch in keys %}{% set s=it.stats[ch] %}<tr><td>{{labels[ch][0]}} / {{labels[ch][1]}}</td><td>{{'%.5g'|format(s.rmse)}}</td><td>{{'%.5g'|format(s.peak)}}</td><td>{{'%.3f'|format(s.peak_s)}}</td><td>{{'%.4g%%'|format(s.nrmse_pct) if s.nrmse_pct!=none else '—'}}</td></tr>{% endfor %}</table>
+<p>原始输入与真值保存在 raw/{{key}}，对齐序列见 traces/{{key}}.csv。</p></section>{% endfor %}</html>

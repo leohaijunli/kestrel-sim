@@ -27,17 +27,13 @@ def xml(name, p):
     i,j,k=p['inertia']
     # JSBSim structural axes are aft/right/up. Inertia is already in body FRD.
     cx,cy,cz=p.get('cg',(0,0,0))
+    # FGMassBalance (negated_crossproduct_inertia=true) builds the
+    # body matrix with entries -ixy, +ixz, -iyz. Config stores FRD entries.
     xy,xz,yz=p.get('cross',(0,0,0))
-    spin = ""
-    if "rotor_izz" in p:
-        # JSBSim evaluates the motor-to-body reaction in lb ft. Signed
-        # angular acceleration is opposite the relative FRD shaft spin.
-        spin = f"""<property value="0">x500/shaft-alpha-rad-sec2</property>
-        <moment name="shaft" frame="BODY">
-          <direction><x>0</x><y>0</y><z>1</z></direction>
-          <function><product><value>{p['rotor_izz']/p['slowdown']/1.355817948}</value>
-            <property>x500/shaft-alpha-rad-sec2</property></product></function>
-        </moment>"""
+    spin = "".join(
+        f'<moment name="shaft{axis}" frame="BODY"><direction>'
+        f'<x>{int(axis=="x")}</x><y>{int(axis=="y")}</y><z>{int(axis=="z")}</z>'
+        f'</direction></moment>' for axis in "xyz")
     feet=[]
     motors=[]
     for n,(a,b) in enumerate(LAYOUT):
@@ -64,7 +60,7 @@ def xml(name, p):
     <chord unit="M">0.1</chord></metrics>
     <mass_balance negated_crossproduct_inertia="true"><emptywt unit="KG">{p['mass']}</emptywt>
     <location name="CG" unit="M"><x>{-cx}</x><y>{cy}</y><z>{-cz}</z></location>
-    <ixy unit="KG*M2">{xy}</ixy><ixz unit="KG*M2">{xz}</ixz><iyz unit="KG*M2">{yz}</iyz>
+    <ixy unit="KG*M2">{-xy}</ixy><ixz unit="KG*M2">{xz}</ixz><iyz unit="KG*M2">{-yz}</iyz>
     <ixx unit="KG*M2">{i}</ixx><iyy unit="KG*M2">{j}</iyy><izz unit="KG*M2">{k}</izz></mass_balance>
     <ground_reactions>{''.join(feet)}</ground_reactions>
     <external_reactions>{spin}{''.join(motors)}
@@ -113,13 +109,6 @@ class Quad:
     def __init__(self, name, fdm, physics=None):
         self.p=p=dict(PROFILES.get(name,dict(xy=(.1591,.1591),height=.15)))
         if physics:
-            # Studio serializes a full motor list even for a payload-only edit.
-            # Retain stock X500 shaft dynamics unless a different propulsion
-            # kit is selected. Its rotor inertia is currently unspecified.
-            if name == 'X500' and any(
-                    m['k'] != p['k'] or m['omega'] != p['max_w'] or m['arm'] != p['torque']
-                    for m in physics['motors']):
-                p.pop('rotor_izz')
             body=physics['body']
             p.update(mass=body['mass'], cg=body['cg'], inertia=body['inertia'][:3],
                      cross=body['inertia'][3:], motors=physics['motors'])
@@ -129,6 +118,8 @@ class Quad:
                               omega=p['max_w'],k=p['k'],arm=p['torque'],
                               rise=p['up'],fall=p['down'])
                          for i,(a,b) in enumerate(LAYOUT)]
+        from rotor_dynamics import Rotors
+        self.rotors = Rotors(p)
         power = (physics or {}).get('power') or {}
         self.battery = Battery(power) if power.get('enabled') else None
         self.contacts = ["contact/unit/compression-ft"] + [
@@ -163,10 +154,7 @@ class Quad:
             fdm[f'external_reactions/rolling{axis}/magnitude-lbsft'] = value/1.355817948
 
     def update(self,fdm,u,dt):
-        # FRD: CCW rotors have negative spin. DART joints rotate at 1/10
-        # of the reported motor speed. Exchange angular momentum with the
-        # body this tick, separately from aerodynamic torque (previous rpm).
-        signed_delta = 0.
+        old = self.speed.copy()
         reaction=0.0
         watts=0.
         scale=self.battery.scale() if self.battery else 1.
@@ -176,25 +164,27 @@ class Quad:
             target=max(0,min(1,v))*p['omega']*scale
             tau=p['rise'] if target>self.speed[i] else p['fall']
             delta = (target-self.speed[i])*(-math.expm1(-dt/tau))
-            signed_delta += delta if p['ccw'] else -delta
             self.speed[i] += delta
             self.force[i]=p['k']*self.speed[i]**2
             watts+=self.force[i]*p['arm']*self.speed[i]
             reaction+=self.force[i]*p['arm']*(1 if p['ccw'] else -1)
-        alpha = signed_delta / dt
-        if 'rotor_izz' in self.p and abs(alpha) > 1e-7 and not fdm['forces/hold-down']:
-            # JSBSim propagates with the last evaluated accelerations.
-            # Refresh them without advancing time, retaining the previous
-            # aerodynamic loads. The normal run below consumes the impulse.
-            key = 'x500/shaft-alpha-rad-sec2'
-            fdm[key] = alpha
-            fdm.suspend_integration()
-            try:
-                if not fdm.run():
-                    raise RuntimeError("X500 spin force refresh failed")
-            finally:
-                fdm.resume_integration()
-                fdm[key] = 0.
+        if self.rotors.enabled and not fdm['forces/hold-down']:
+            rates = [fdm[f'velocities/{c}-rad_sec'] for c in 'pqr']
+            accel = [fdm[f'accelerations/{c}dot-rad_sec2'] for c in 'pqr']
+            correction = self.rotors.correction(old, self.speed, dt, rates, accel)
+            if max(map(abs, correction)) > 1e-12:
+                # Refresh accelerations without advancing the JSBSim clock.
+                keys = [f'external_reactions/shaft{c}/magnitude-lbsft' for c in 'xyz']
+                for key, torque in zip(keys, correction):
+                    fdm[key] = torque/1.355817948
+                fdm.suspend_integration()
+                try:
+                    if not fdm.run():
+                        raise RuntimeError("Rotor acceleration refresh failed")
+                finally:
+                    fdm.resume_integration()
+                    for key in keys:
+                        fdm[key] = 0.
         for i, force in enumerate(self.force):
             fdm[f'external_reactions/motor{i}/magnitude']=force/4.44822161526
         if self.p.get("drag"):

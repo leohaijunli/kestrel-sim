@@ -34,6 +34,14 @@ PLOTS = {
 }
 
 
+EXTENDED = {
+    "D09": ["p","q","r","dq"], "D10": ["q","p","r","dp"],
+    "D11": ["p","dp","mx"], "D12": ["p","q","dp","dq"],
+    "D13": ["fy","ve","p"], "D14": ["w0","thrust"],
+    "D15": ["r","dr","thrust","energy","work"],
+}
+
+
 def verify(out):
     manifest = load(out / "manifest.json")
     raw = out / "raw"
@@ -43,7 +51,8 @@ def verify(out):
     if bad or hashes.get("plan.json") != manifest["plan_sha256"]:
         raise ValueError(f"Raw evidence changed or missing: {bad or ['plan.json']}")
     plan, audit = load_plan(raw / "plan.json"), load(raw / "alignment.json")
-    if set(plan["cases"]) != set(PLOTS) or set(manifest["cases"]) != set(PLOTS):
+    expected = set(PLOTS) | (set(EXTENDED) if plan["version"] == "0.2.2" else set())
+    if set(plan["cases"]) != expected or set(manifest["cases"]) != expected:
         raise ValueError("Expected the complete 250 Hz V&V 0.2 plan")
     if (not audit["pinned"] or audit["revision"] != manifest["model_revision"]
             or audit["matched"] != len(audit["checks"]) or audit["matched"] != (49 if plan["version"] == "0.2" else 57)
@@ -448,7 +457,7 @@ def score(out, repeat=None):
     dest = out / "traces"
     dest.mkdir(exist_ok=True)
     pairs, rows, decisions = {}, [], []
-    for name in PLOTS:
+    for name in plan["cases"]:
         case = plan["cases"][name]
         k, g, delta = pair(raw / name, plan, case)
         pairs[name] = k, g
@@ -461,8 +470,17 @@ def score(out, repeat=None):
         item = dict(steps=n, first_scored_step=start+1, stats={})
         for d in (k, g):
             derive(d, plan, case)
+        channels = dict(CHANNELS)
+        if name == "D15":
+            # Rigid, direct drive propellers. Work is a reconstruction from
+            # measured loads and speeds, independent of battery efficiency.
+            channels.update(energy=("四桨旋转动能","J"), work=("气动阻力累计功","J"))
+            for d in (k,g):
+                d["energy"] = .5*case["prop_izz"]*sum(d[f"w{i}"]**2 for i in range(4))
+                power = sum(.016*d[f"t{i}"]*d[f"w{i}"] for i in range(4))
+                d["work"] = np.cumsum(power)*plan["dt_s"]
         data = {s: k[s] for s in TIME + COMMAND}
-        for ch, (_, unit) in CHANNELS.items():
+        for ch, (_, unit) in channels.items():
             data.update({f"k_{ch}": k[ch], f"g_{ch}": g[ch], f"err_{ch}": k[ch]-g[ch]})
             st = stats(k[ch][start:], g[ch][start:], g["time_s"][start:])
             item["stats"][ch] = st
@@ -480,7 +498,7 @@ def score(out, repeat=None):
         else:
             gates = [gate(ch, item["stats"][ch]["nrmse_pct"], plan["limits"]["axis_nrmse_pct"])
                      for ch in case.get("gates", [])]
-        if plan["version"] == "0.2.1":
+        if plan["version"] != "0.2":
             if name == "D03":
                 for key in ("rmse", "peak"):
                     gates.append(gate("height_"+key, item["stats"]["dh"][key],
@@ -508,8 +526,12 @@ def score(out, repeat=None):
 def analyze(out, repeat=None, metrics_only=False, require_repeat=False):
     results, manifest, plan, pairs = score(out, repeat)
     if not metrics_only:
-        from report import render
-        render(out, results, manifest, plan, pairs, CHANNELS, PLOTS)
+        if plan["version"] == "0.2.2":
+            from report22 import render
+            render(out, results, manifest, plan, pairs, CHANNELS, PLOTS | EXTENDED)
+        else:
+            from report import render
+            render(out, results, manifest, plan, pairs, CHANNELS, PLOTS)
     if require_repeat and not (results.get("repeat", {}).get("identical") and results["repeat"]["same_sources"]):
         print("Strict repeat failed: missing repeat, different CSVs or collection sources")
         return False

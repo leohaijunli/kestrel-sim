@@ -1,0 +1,402 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <world name="x500_vv">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <atmosphere type="adiabatic" />
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg> 8.546163739800146</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
+    <plugin filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-physics-system.so.8.16.0" name="gz::sim::systems::Physics">
+      <engine filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7.9.0" />
+    </plugin>
+    <model name="x500">
+      <pose>0 0 60.000697361989914 0 0 1.5707963267948966</pose>
+      <self_collide>false</self_collide>
+      <static>false</static>
+      <link name="base_link">
+        <inertial>
+          <mass>2.18</mass>
+          <inertia>
+            <ixx>0.02208081021511575</ixx>
+            <ixy>0.0004293577981651376</ixy>
+            <ixz>0.0003234230890724632</ixz>
+            <iyy>0.02251429645364786</iyy>
+            <iyz>-0.000199029593275362</iyz>
+            <izz>0.040961926605504594</izz>
+          </inertia>
+          <pose>0.00536697247706422 -0.0033027522935779813 -0.0024878699159420247 0 0 0</pose>
+        </inertial>
+        <gravity>true</gravity>
+        <velocity_decay />
+        <collision name="base_link_collision_0">
+          <pose>0 0 .007 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.35355339059327373 0.35355339059327373 0.05</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+        <collision name="base_link_collision_1">
+          <pose>0 -0.098 -.123 -0.35 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.015 0.015 0.21</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+        <collision name="base_link_collision_2">
+          <pose>0 0.098 -.123 0.35 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.015 0.015 0.21</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+        <collision name="base_link_collision_3">
+          <pose>0 -0.132 -.2195 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.25 0.015 0.015</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+        <collision name="base_link_collision_4">
+          <pose>0 0.132 -.2195 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.25 0.015 0.015</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+      </link>
+      <link name="rotor_0">
+        <gravity>true</gravity>
+        <self_collide>false</self_collide>
+        <velocity_decay />
+        <pose>0.174 -0.174 0.06 0 0 0</pose>
+        <inertial>
+          <mass>0.016076923076923075</mass>
+          <inertia>
+            <ixx>3.8464910483993325e-07</ixx>
+            <iyy>2.6115851691700804e-05</iyy>
+            <izz>2.649858234714004e-05</izz>
+          </inertia>
+        </inertial>
+        <collision name="rotor_0_collision">
+          <pose>0 0 0 0 0 0 </pose>
+          <geometry>
+            <box>
+              <size>0.2792307692307692 0.016923076923076923 0.0008461538461538462</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+      </link>
+      <joint name="rotor_0_joint" type="revolute">
+        <parent>base_link</parent>
+        <child>rotor_0</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit>
+            <lower>-1e+16</lower>
+            <upper>1e+16</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <link name="rotor_1">
+        <gravity>true</gravity>
+        <self_collide>false</self_collide>
+        <velocity_decay />
+        <pose>-0.174 0.174 0.06 0 0 0</pose>
+        <inertial>
+          <mass>0.016076923076923075</mass>
+          <inertia>
+            <ixx>3.8464910483993325e-07</ixx>
+            <iyy>2.6115851691700804e-05</iyy>
+            <izz>2.649858234714004e-05</izz>
+          </inertia>
+        </inertial>
+        <collision name="rotor_1_collision">
+          <pose>0 0 0 0 0 0 </pose>
+          <geometry>
+            <box>
+              <size>0.2792307692307692 0.016923076923076923 0.0008461538461538462</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+      </link>
+      <joint name="rotor_1_joint" type="revolute">
+        <parent>base_link</parent>
+        <child>rotor_1</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit>
+            <lower>-1e+16</lower>
+            <upper>1e+16</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <link name="rotor_2">
+        <gravity>true</gravity>
+        <self_collide>false</self_collide>
+        <velocity_decay />
+        <pose>0.174 0.174 0.06 0 0 0</pose>
+        <inertial>
+          <mass>0.016076923076923075</mass>
+          <inertia>
+            <ixx>3.8464910483993325e-07</ixx>
+            <iyy>2.6115851691700804e-05</iyy>
+            <izz>2.649858234714004e-05</izz>
+          </inertia>
+        </inertial>
+        <collision name="rotor_2_collision">
+          <pose>0 0 0 0 0 0 </pose>
+          <geometry>
+            <box>
+              <size>0.2792307692307692 0.016923076923076923 0.0008461538461538462</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+      </link>
+      <joint name="rotor_2_joint" type="revolute">
+        <parent>base_link</parent>
+        <child>rotor_2</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit>
+            <lower>-1e+16</lower>
+            <upper>1e+16</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <link name="rotor_3">
+        <gravity>true</gravity>
+        <self_collide>false</self_collide>
+        <velocity_decay />
+        <pose>-0.174 -0.174 0.06 0 0 0</pose>
+        <inertial>
+          <mass>0.016076923076923075</mass>
+          <inertia>
+            <ixx>3.8464910483993325e-07</ixx>
+            <iyy>2.6115851691700804e-05</iyy>
+            <izz>2.649858234714004e-05</izz>
+          </inertia>
+        </inertial>
+        <collision name="rotor_3_collision">
+          <pose>0 0 0 0 0 0 </pose>
+          <geometry>
+            <box>
+              <size>0.2792307692307692 0.016923076923076923 0.0008461538461538462</size>
+            </box>
+          </geometry>
+          <surface>
+            <contact>
+              <ode>
+                <min_depth>0.001</min_depth>
+                <max_vel>0</max_vel>
+              </ode>
+            </contact>
+            <friction>
+              <ode />
+            </friction>
+          </surface>
+        </collision>
+      </link>
+      <joint name="rotor_3_joint" type="revolute">
+        <parent>base_link</parent>
+        <child>rotor_3</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit>
+            <lower>-1e+16</lower>
+            <upper>1e+16</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <plugin name="kestrel::OpenLoop" filename="libX500OpenLoop.so">
+        <cg_x>0.005213188922401974</cg_x>
+        <cg_y>-0.003208116259939676</cg_y>
+        <cg_z>-0.0006973619899162664</cg_z>
+        <slowdown>10.0</slowdown>
+        <vn>0</vn>
+        <ve>0</ve>
+      </plugin>
+      <plugin filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-multicopter-motor-model-system.so.8.16.0" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>rotor_0_joint</jointName>
+        <linkName>rotor_0</linkName>
+        <turningDirection>ccw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>1000.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic>
+        <motorNumber>0</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-multicopter-motor-model-system.so.8.16.0" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>rotor_1_joint</jointName>
+        <linkName>rotor_1</linkName>
+        <turningDirection>ccw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>1000.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic>
+        <motorNumber>1</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-multicopter-motor-model-system.so.8.16.0" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>rotor_2_joint</jointName>
+        <linkName>rotor_2</linkName>
+        <turningDirection>cw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>1000.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic>
+        <motorNumber>2</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+      <plugin filename="/tmp/gz/r/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-multicopter-motor-model-system.so.8.16.0" name="gz::sim::systems::MulticopterMotorModel">
+        <jointName>rotor_3_joint</jointName>
+        <linkName>rotor_3</linkName>
+        <turningDirection>cw</turningDirection>
+        <timeConstantUp>0.0125</timeConstantUp>
+        <timeConstantDown>0.025</timeConstantDown>
+        <maxRotVelocity>1000.0</maxRotVelocity>
+        <motorConstant>8.54858e-06</motorConstant>
+        <momentConstant>0.016</momentConstant>
+        <commandSubTopic>command/motor_speed</commandSubTopic>
+        <motorNumber>3</motorNumber>
+        <rotorDragCoefficient>8.06428e-05</rotorDragCoefficient>
+        <rollingMomentCoefficient>1e-06</rollingMomentCoefficient>
+        <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
+        <motorType>velocity</motorType>
+      </plugin>
+    </model>
+  </world>
+</sdf>

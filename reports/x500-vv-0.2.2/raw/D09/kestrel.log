@@ -1,0 +1,4 @@
+
+--- stderr ---
+Kestrel FDM: X500 via JSBSim, dt=0.004 s
+Completed 261 open-loop steps, backend shut down.

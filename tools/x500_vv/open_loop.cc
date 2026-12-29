@@ -11,6 +11,9 @@
 #include <gz/sim/components/JointVelocity.hh>
 #include <gz/sim/components/LinearVelocityCmd.hh>
 
+#include <gz/sim/components/Atmosphere.hh>
+#include <gz/sim/components/Wind.hh>
+#include <gz/sim/components/LinearVelocity.hh>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -41,6 +44,8 @@ class OpenLoop final : public System, public ISystemConfigure,
     base = Link(x500.LinkByName(ecm, "base_link"));
     if (!base.Valid(ecm)) throw std::runtime_error("Missing base_link");
     base.EnableVelocityChecks(ecm);
+    cg.X(sdf->Get<double>("cg_x"));
+    cg.Y(sdf->Get<double>("cg_y"));
     cg.Z(sdf->Get<double>("cg_z"));
     initial.Set(sdf->Get<double>("vn"), -sdf->Get<double>("ve"), 0);
     slowdown = sdf->Get<double>("slowdown");
@@ -68,6 +73,14 @@ class OpenLoop final : public System, public ISystemConfigure,
     uint64_t step;
     if (!(row >> step) || step != info.iterations)
       throw std::runtime_error("Command / iteration mismatch");
+    if (wind.is_open()) {
+      double east;
+      if (!(wind >> east)) throw std::runtime_error("Missing wind sample");
+      auto entity = ecm.EntityByComponents(comp::Wind());
+      auto velocity = ecm.Component<comp::WorldLinearVelocity>(entity);
+      if (!velocity) throw std::runtime_error("Missing world wind");
+      velocity->Data().Set(east, 0, 0);
+    }
     auto &msg = ecm.Component<comp::Actuators>(model)->Data();
     msg.clear_velocity();
     for (int i = 0; i < 4; ++i) {
@@ -111,6 +124,11 @@ class OpenLoop final : public System, public ISystemConfigure,
     if (info.paused) return;
     if (info.iterations == 1) {
       // Package-manager versions may differ from a locally loaded Harmonic.
+      ecm.Each<comp::Atmosphere>([](const Entity &, const comp::Atmosphere *atm) {
+        std::ofstream("atmosphere.txt") << std::setprecision(17)
+            << atm->Data().Pressure() << " " << atm->Data().Temperature().Kelvin() << "\n";
+        return false;
+      });
       std::ofstream libs("libraries.txt");
       dl_iterate_phdr([](dl_phdr_info *lib, size_t, void *file) {
         const std::string path(lib->dlpi_name);
@@ -154,6 +172,7 @@ class OpenLoop final : public System, public ISystemConfigure,
   std::array<Link, 4> hubs;
   std::array<Entity, 4> joints;
   std::array<double, 4> thrust{};
+  std::ifstream wind{"wind.txt"};
   Vec initial, cg, force, moment;
   double slowdown{}, reaction{};
 };

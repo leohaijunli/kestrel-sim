@@ -380,6 +380,10 @@ impl Studio {
                         .push(field("推力系数   /   N·s²/rad²", &format!("{path}/k")))
                         .push(field("反扭矩与推力之比   /   m", &format!("{path}/arm")));
                 }
+                right = right.push(field(
+                    "桨叶轴向惯量 / kg·m²（0 使用预设）",
+                    &format!("{path}/prop_izz"),
+                ));
                 right = right.push(
                     row![
                         field("加速时间常数   /   s", &format!("{path}/rise")),

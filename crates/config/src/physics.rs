@@ -16,6 +16,9 @@ pub struct Motor {
     pub arm: f64,
     pub rise: f64,
     pub fall: f64,
+    /// Physical propeller polar inertia in kg m². Zero uses the profile.
+    #[serde(default)]
+    pub prop_izz: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -190,6 +193,7 @@ impl Physics {
                 arm,
                 rise,
                 fall,
+                prop_izz: 0.,
             }),
             loads: std::array::from_fn(|_| Load {
                 mass: 0.,
@@ -232,7 +236,7 @@ impl Physics {
         }
         let mut thrust = 0.;
         for m in &self.resolved_motors()? {
-            if !valid(m.pos)
+            if !valid(m.pos) || !(0.0..=1.0).contains(&m.prop_izz)
                 || ![m.omega, m.k, m.arm, m.rise, m.fall]
                     .into_iter()
                     .all(|v| v > 0. && v <= 1e5)

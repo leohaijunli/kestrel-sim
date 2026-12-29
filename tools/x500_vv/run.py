@@ -74,6 +74,27 @@ def make_world(folder, raw, plan, case, cg, paths):
     ET.SubElement(physics, "engine").set("filename", paths["gz-physics-dartsim-plugin"])
     base = ET.parse(raw / "models/x500_base/model.sdf").find("model")
     base.set("name", "x500")
+    dx = dy = 0.
+    if "load" in case:
+        # Point load measured from original composite CG in body FRD.
+        # Merge into base inertial frame in FLU; rotors remain independent.
+        m = case["load"]["mass"]
+        x,y,z = case["load"]["pos"]
+        pos = (x,-y,cg-z)
+        ratio = m/(PROFILES["X500"]["mass"]+m)
+        dx,dy,cg = x*ratio,-y*ratio,cg-z*ratio
+        body = base.find("link/inertial")
+        body.find("mass").text = str(2+m)
+        ET.SubElement(body,"pose").text = " ".join(str(v*m/(2+m)) for v in pos)+" 0 0 0"
+        for i,a in enumerate("xyz"):
+            for j,b in enumerate("xyz"):
+                if j < i:
+                    continue
+                field = body.find("inertia/i"+a+b)
+                delta = (sum(v*v for v in pos) if i==j else 0.) - pos[i]*pos[j]
+                field.text = str(float(field.text)+2*m/(2+m)*delta)
+    if "pressure_hpa" in case:
+        ET.SubElement(world.find("atmosphere"),"pressure").text = str(case["pressure_hpa"]*100)
     base.find("pose").text = f"0 0 {plan['height_m'] - cg} 0 0 {math.pi/2}"
     for link in base.findall("link"):
         for skip in link.findall("visual") + link.findall("sensor"):
@@ -86,9 +107,15 @@ def make_world(folder, raw, plan, case, cg, paths):
     motors = quad.findall("plugin[motorNumber]")
     for motor in motors:
         motor.set("filename", paths[motor.get("filename")])
+        if "prop_izz" in case:
+            motor.find("rotorVelocitySlowdownSim").text = "1"
+            iz = case["prop_izz"]
+            link = base.find("link[@name='%s']" % motor.findtext("linkName"))
+            for axis in "xyz":
+                link.find(f"inertial/inertia/i{axis}{axis}").text = str(iz if axis=="z" else iz/2)
     slowdown, = {float(m.findtext("rotorVelocitySlowdownSim")) for m in motors}
     probe = ET.SubElement(base, "plugin", name="kestrel::OpenLoop", filename="libX500OpenLoop.so")
-    for name, value in dict(cg_z=cg, slowdown=slowdown, vn=case.get("vn", 0), ve=case.get("ve", 0)).items():
+    for name, value in dict(cg_x=dx, cg_y=dy, cg_z=cg, slowdown=slowdown, vn=case.get("vn", 0), ve=case.get("ve", 0)).items():
         ET.SubElement(probe, name).text = str(value)
     base.extend(motors)
     world.append(base)
@@ -108,6 +135,16 @@ def prepare(folder, raw, plan, case, cg, paths):
                               vel_ned=[case.get("vn", 0), case.get("ve", 0), 0])
     if case.get("fixed"):
         vehicle["fdm"]["init_properties"] = {"forces/hold-down": 1}
+    if "load" in case or "prop_izz" in case:
+        save(folder / "variant.json", {k:case[k] for k in ("load","prop_izz") if k in case})
+    if "wind_east" in case:
+        wind = [w for n,w in case["wind_east"] for _ in range(n)]
+        if len(wind) != len(commands(case)):
+            raise ValueError("Invalid wind duration")
+        save(folder/"wind.json", wind)
+        (folder/"wind.txt").write_text("".join(f"{w}\n" for w in wind))
+    if "pressure_hpa" in case:
+        scenario["weather"] = dict(pressure_hpa=case["pressure_hpa"])
     save(folder / "scenario.json", scenario)
     make_world(folder, raw, plan, case, cg[2], paths)
     with (folder / "commands.csv").open("w", newline="") as stream:
@@ -127,9 +164,10 @@ def read_forces(folder):
     spec, = request["vehicles"]
     v = Vehicle(jsbsim, spec, dt)
     fdm = v.fdm
-    if (spec["model"] != "X500" or spec["physics"] or spec["weather"]["gust_mps"]
+    if (spec["model"] != "X500" or bool(spec["physics"]) != (folder/"variant.json").exists() or spec["weather"]["gust_mps"]
             or spec["weather"]["turbulence_mps"] or not v.quad or v.quad.battery):
         raise ValueError("Unexpected Kestrel physics or wind overrides")
+    wind = load(folder/"wind.json") if (folder/"wind.json").exists() else None
     keys = ["forces/hold-down", "simulation/gravity-model", "accelerations/gravity-ft_sec2",
             "atmosphere/rho-slugs_ft3", "inertia/mass-slugs"]
     keys += [f"simulation/integrator/{a}/{b}" for a in ("position", "rate")
@@ -141,7 +179,7 @@ def read_forces(folder):
         writer.writerow(TIME + COMMAND + MOTORS + STATE + WRENCH)
         for row in csv.DictReader(stream):
             u = [float(row[key]) / PROFILES["X500"]["max_w"] for key in COMMAND]
-            v.apply_wind([0., 0., 0.])
+            v.apply_wind([0., wind[int(row["step"])-1] if wind else 0., 0.])
             v.apply_controls(u)
             if not fdm.run():
                 raise RuntimeError("JSBSim force replay failed")
@@ -220,7 +258,7 @@ def collect(out, models, work):
     sources = [ROOT / name for name in ("Cargo.lock", "Cargo.toml", "crates/config/Cargo.toml",
                "src/lib.rs", "crates/config/src/lib.rs", "crates/config/src/fdm.rs", "crates/config/src/config.rs",
                "crates/config/src/physics.rs", "crates/config/src/math.rs", "src/fdm/mod.rs", "src/fdm/jsbsim.rs",
-               "examples/x500_open_loop.rs", "python/jsbsim_bridge.py", "python/quad_profiles.py",
+               "examples/x500_open_loop.rs", "python/jsbsim_bridge.py", "python/quad_profiles.py", "python/rotor_dynamics.py",
                "tools/x500_alignment.py", "tools/x500_vv/open_loop.cc", "tools/x500_vv/common.py",
                "tools/x500_vv/run.py")] + [SCENARIO]
     source_hashes = {str(p.relative_to(ROOT)): digest(p) for p in sources}
@@ -258,7 +296,7 @@ def collect(out, models, work):
     manifest["finished_utc"] = datetime.now(timezone.utc).isoformat()
     manifest["raw_sha256"] = {str(p.relative_to(raw)): digest(p) for p in sorted(raw.rglob("*")) if p.is_file()}
     save(out / "manifest.json", manifest)
-    print(f"Validated all 8 pairs. Raw data: {raw}")
+    print(f"Validated all {len(manifest['cases'])} pairs. Raw data: {raw}")
 
 
 def main():

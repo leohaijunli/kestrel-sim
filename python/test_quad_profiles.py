@@ -9,7 +9,7 @@ class ProfileTest(unittest.TestCase):
             v = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60), .004)
             v.apply_controls([a, a, b, b])
             self.assertEqual(v.fdm.get_sim_time(), 0.)
-            self.assertEqual(v.fdm['x500/shaft-alpha-rad-sec2'], 0.)
+            self.assertEqual(v.fdm['external_reactions/shaftz/magnitude-lbsft'], 0.)
             self.assertTrue(v.fdm.run())
             self.assertAlmostEqual(v.fdm.get_sim_time(), .004)
             izz = v.fdm["inertia/izz-slugs_ft2"] * 1.355817948
@@ -37,10 +37,21 @@ class ProfileTest(unittest.TestCase):
         v = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60,
                     physics=dict(body=body, motors=stock.quad.p["motors"])), .004)
         for axis, target in zip(("xx","yy","zz","xy","xz","yz"), body["inertia"]):
-            self.assertAlmostEqual(v.fdm[f"inertia/i{axis}-slugs_ft2"] * 1.355817948,
+            scale = -1 if axis in ("xy","yz") else 1
+            self.assertAlmostEqual(scale*v.fdm[f"inertia/i{axis}-slugs_ft2"] * 1.355817948,
                                    target, delta=abs(target)*.0001)
         for axis, target in zip("xyz", (-.03,.02,.01)):
             self.assertAlmostEqual(v.fdm[f"inertia/cg-{axis}-in"]*.0254, target, places=6)
+
+        # Apply a known pure moment and test actual acceleration. JSBSim
+        # property getters alone cannot detect an inverted product of inertia.
+        for axis in "xyz":
+            v.fdm[f"external_reactions/shaft{axis}/magnitude-lbsft"] = .01/1.355817948
+        v.fdm.run()
+        acc = [v.fdm[f"accelerations/{axis}dot-rad_sec2"] for axis in "pqr"]
+        a,b,c,d,e,f = body["inertia"]
+        for row in [(a,d,e),(d,b,f),(e,f,c)]:
+            self.assertAlmostEqual(sum(x*y for x,y in zip(row,acc)), .01, delta=2e-6)
 
     def test_rotor_drag_algebra(self):
         quad = object.__new__(Quad)

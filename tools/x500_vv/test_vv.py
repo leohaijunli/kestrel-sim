@@ -160,7 +160,7 @@ class EvidenceTest(unittest.TestCase):
         self.root = Path(temp.name)
 
     def test_frozen_plan_and_invalid_commands(self):
-        self.assertEqual(sum(len(commands(c)) for c in PLAN["cases"].values()), 3340)
+        self.assertEqual(sum(len(commands(c)) for c in PLAN["cases"].values()), 5310)
         path = self.root / "plan.json"
         save(path, PLAN | {"dt_s": .008})
         with self.assertRaisesRegex(ValueError, "frozen"):

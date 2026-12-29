@@ -1,0 +1,17 @@
+{
+  "forces/hold-down": 0.0,
+  "simulation/gravity-model": 1.0,
+  "accelerations/gravity-ft_sec2": 32.23034139258554,
+  "atmosphere/rho-slugs_ft3": 0.002363237849999574,
+  "inertia/mass-slugs": 0.15378392408275257,
+  "simulation/integrator/position/translational": 4.0,
+  "simulation/integrator/position/rotational": 1.0,
+  "simulation/integrator/rate/translational": 3.0,
+  "simulation/integrator/rate/rotational": 1.0,
+  "inertia/ixx-slugs_ft2": 0.017901912504066513,
+  "inertia/iyy-slugs_ft2": 0.018298337815673298,
+  "inertia/izz-slugs_ft2": 0.033161025536935056,
+  "inertia/ixy-slugs_ft2": 0.0003174661413917325,
+  "inertia/ixz-slugs_ft2": -0.00025397291311338605,
+  "inertia/iyz-slugs_ft2": 0.00015629102345439142
+}

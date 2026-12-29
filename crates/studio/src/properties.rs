@@ -169,9 +169,9 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
         ("Ixx   kg·m²", "ixx-slugs_ft2", 1.355817948),
         ("Iyy   kg·m²", "iyy-slugs_ft2", 1.355817948),
         ("Izz   kg·m²", "izz-slugs_ft2", 1.355817948),
-        ("Ixy   kg·m²", "ixy-slugs_ft2", 1.355817948),
+        ("Ixy   kg·m²", "ixy-slugs_ft2", -1.355817948),
         ("Ixz   kg·m²", "ixz-slugs_ft2", 1.355817948),
-        ("Iyz   kg·m²", "iyz-slugs_ft2", 1.355817948),
+        ("Iyz   kg·m²", "iyz-slugs_ft2", -1.355817948),
     ];
     if let Some(p) = &cfg.vehicles[index].jsbsim().physics {
         let a = p.assemble()?;
@@ -271,6 +271,7 @@ fn physical_draft_round_trip() {
             ("loads/1/pos/1", "0.053"),
             ("loads/1/pos/2", "0.07"),
             ("motors/0/omega", "905"),
+            ("motors/0/prop_izz", "0.000031"),
             ("motors/1/ccw", "false"),
         ] {
             p.edits.insert(format!("{root}/physics/{k}"), v.into());
@@ -280,6 +281,7 @@ fn physical_draft_round_trip() {
         let cfg = p.draft().unwrap().1;
         let phy = cfg.vehicles[0].jsbsim().physics.as_ref().unwrap();
         assert_eq!(phy.motors[0].omega, 905.);
+        assert_eq!(phy.motors[0].prop_izz, 0.000031);
         assert!(!phy.motors[1].ccw);
         let r = check(&p, 0).unwrap();
         assert!(r.issues.is_empty(), "{:?} {:?}", r.issues, r.metrics);
