@@ -113,3 +113,33 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Optional Quixel Megascans for native rendering
+
+The local farm scene (48.55614, −123.38194, 3001 × 3001 surface) can use
+two separately licensed [Fab Standard License](https://www.fab.com/eula)
+packs. Obtain the **medium glTF** ZIPs from the listing's download dialog.
+Choose the filenames ending in `_ue_mid.zip`.
+
+- [Grass Clumps](https://www.fab.com/listings/3818b256-85ec-4c6c-9dcd-596f9ae56bbd)
+- [Nordic Mossy Ground](https://www.fab.com/listings/ec83e70d-1c43-4530-a541-cff3e621b96a)
+
+From the project root with Python 3.9+ run
+
+```
+python tools/import_megascans.py --grass grass_clumps_rbptq_ue_mid.zip --moss nordic_mossy_ground_vi2ldcomw_ue_mid.zip
+```
+
+Either option can be omitted. Restart the viewer after installation.
+The normal terrain setup including the local aerial mosaic is still required.
+Set `KESTREL_NO_MEGASCANS=1` to compare with the procedural version.
+Missing packs are skipped independently. The high-detail field also requires
+tiles, detail and the high-resolution surface to be enabled. The video
+resume manifest fingerprints both local packs and the override.
+
+The installer selects the standard alpha-masked grass material and separates
+the variants and levels of detail. Placement uses a fixed seed and distance
+from the launch point, independent of replay time or camera. Decorative
+meshes do not change collisions, the DEM, or JSBSim. Do not commit the
+downloaded ZIPs, distribute the standalone files, or include the ignored
+`assets/megascans/` directory in source archives.

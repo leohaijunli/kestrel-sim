@@ -29,6 +29,7 @@ pub fn populate(
     assets: &AssetServer,
     elevation: impl Fn(f32, f32) -> f32,
 ) {
+    scans(cover, commands, assets, &elevation);
     let mut seed = 431u32;
     let mut rand = || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -417,4 +418,81 @@ fn cover_does_not_bleed_or_accumulate() {
     assert!(c.pixels[centre + 4] < 255 && c.pixels[centre + 4] > 0);
     c.stamp(Vec2::new(-512., 511.), 6.);
     assert_eq!(c.pixels[0], 0);
+}
+
+// Coordinates in the surveyed field (east, south). Keep placement independent
+// of the procedural foliage seed, so toggling the scans leaves other props fixed.
+fn scans(
+    cover: &mut Cover,
+    commands: &mut Commands,
+    assets: &AssetServer,
+    height: &impl Fn(f32, f32) -> f32,
+) {
+    if std::env::var_os("KESTREL_NO_MEGASCANS").is_some() {
+        return;
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut seed = 7421u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.
+    };
+    let moss = "megascans/moss/scene.gltf";
+    if root.join(moss).is_file() {
+        let scene = assets.load(GltfAssetLabel::Scene(0).from_asset(moss));
+        for (x, z, scale) in [
+            (-4.8, 1.4, 0.58),
+            (4.7, 2.3, 0.59),
+            (-3.8, -4.7, 0.61),
+            (2.1, -5.6, 0.57),
+            (8.2, -4.2, 0.81),
+            (-10., -8., 0.94),
+            (-7.4, 7.3, 0.82),
+            (3., 9., 0.96),
+            (0., -14., 0.92),
+        ] {
+            // Bury the scan skirt. Only the uneven top of the ~10 cm mesh
+            // should protrude through the flat pad, with a soft contact shadow.
+            cover.stamp(Vec2::new(x, z), scale * 5.2);
+            commands.spawn((
+                WorldAssetRoot(scene.clone()),
+                Transform::from_xyz(x, height(x, z) - 0.073, z)
+                    .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU))
+                    .with_scale(Vec3::new(scale, 1., scale)),
+            ));
+        }
+    }
+    let grass = "megascans/grass/scene.gltf";
+    if !root.join(grass).is_file() {
+        return;
+    }
+    let variants: Vec<_> = (0..6)
+        .map(|i| assets.load(GltfAssetLabel::Scene(i).from_asset(grass)))
+        .collect();
+    // Taper the cut grass near the pad. Use cheaper meshes for distant stands.
+    for (cx, cz, w, d, n) in [
+        (0., 0., 21., 18., 235),
+        (0., -0.5, 10., 9., 100),
+        (-149., -198., 138., 2., 94),
+        (-5., -56., 25., 58., 90),
+    ] {
+        for _ in 0..n {
+            let x = cx + (random() - 0.5) * w;
+            let z = cz + (random() - 0.5) * d;
+            let r = x.hypot(z);
+            if r < 1.65 {
+                continue;
+            }
+            let lod = if r > 9. { 3 } else { 0 };
+            let size = (0.66 + random() * 0.64) * ((r - 1.) / 3.).clamp(0.38, 1.);
+            cover.stamp(Vec2::new(x, z), 0.72 * size);
+            let variant = lod + (random() * 3.) as usize;
+            commands.spawn((
+                WorldAssetRoot(variants[variant].clone()),
+                Transform::from_xyz(x, height(x, z) - 0.009, z)
+                    .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU))
+                    .with_scale(Vec3::splat(size)),
+            ));
+        }
+    }
 }

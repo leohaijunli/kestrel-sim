@@ -25,3 +25,5 @@ __pycache__/
 *.bak
 Thumbs.db
 .DS_Store
+# Local Fab content, never redistribute as standalone files.
+/assets/megascans/

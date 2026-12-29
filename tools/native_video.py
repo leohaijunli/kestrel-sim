@@ -95,13 +95,18 @@ def main():
             files.extend([assets / "field/ground.wesl", assets / "tiles/tileset.json"])
             files.extend(sorted((assets / "tiles").glob("tree*.glb")))
             scene = {p.name: digest(p) for p in files if p.is_file()}
+            if "KESTREL_NO_MEGASCANS" not in os.environ:
+                # Both local packs use scene.gltf. Preserve subdirectories in keys.
+                for path in sorted((assets / "megascans").rglob("*")):
+                    if path.is_file():
+                        scene[path.relative_to(assets).as_posix()] = digest(path)
             settings = dict(config=digest(args.config), csv=digest(args.replay), scene=scene,
                             binary=digest(args.binary), start=args.start, step=step,
                             count=count, shot=args.shot, distance=args.distance, clean=args.clean,
                             options={k:v for k,v in os.environ.items() if k in (
                                 "KESTREL_CAMERA_JSON", "KESTREL_DIRECTOR_JSON", "KESTREL_MSAA",
                                 "KESTREL_CLEAN", "KESTREL_RESOLUTION", "KESTREL_SHADOWS",
-                                "KESTREL_NO_TILES", "KESTREL_BASE_DEM", "KESTREL_NO_DETAIL",
+                                "KESTREL_NO_TILES", "KESTREL_NO_MEGASCANS", "KESTREL_BASE_DEM", "KESTREL_NO_DETAIL",
                                 "KESTREL_SHOT", "KESTREL_CAMERA_DISTANCE", "KESTREL_GRID")})
             if args.resume:
                 if not manifest.exists() or json.loads(manifest.read_text()) != settings:

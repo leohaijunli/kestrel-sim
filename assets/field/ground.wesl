@@ -42,7 +42,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let grass = base*mix(vec3(1.0),tint*(1.0+variation),strength);
     let gravel = vec3(0.225,0.182,0.116)*clamp(1.0+detail*0.68,0.65,1.32);
     let surface = mix(grass,gravel,verge*(0.26+0.55*wheel));
-    p.material.base_color = vec4(surface*(1.0-0.43*roots),1.0);
+    // Use the same root footprints as the placed clumps. A second, smaller
+    // turf scale breaks up the transition to exposed soil around the roots.
+    let litter = textureSample(turf,turf_sampler,rot/2.4).g;
+    let soil = mix(surface,surface*vec3(0.95,0.78,0.67),roots);
+    let flecks = clamp((litter-0.119)*4.5,-0.28,0.32);
+    p.material.base_color = vec4(soil*(1.0+roots*(flecks-0.43)),1.0);
     // Restrained micro relief fades with distance to avoid specular sparkle.
     let slope = clamp(vec2(fine-coarse,coarse-meadow),vec2(-0.065),vec2(0.065));
     p.N = normalize(p.N + vec3(slope.x,0.0,slope.y)*strength*1.75);
