@@ -1,0 +1,4 @@
+flag PASS simulation step failed: HIL 0 requires PX4 LOCKSTEP actuator flag
+delay PASS simulation step failed: HIL 0 disconnected while armed at 48000 us
+reconnect PASS simulation step failed: HIL 0 disconnected while armed at 164000 us
+stall PASS simulation step failed: HIL lockstep stalled at 44000 us, simulation frozen

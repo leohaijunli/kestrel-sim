@@ -1,0 +1,74 @@
+[
+  {
+    "backend": "KestrelSim",
+    "mission_id": 377191504,
+    "duration_s": 220.492,
+    "truth_period_s": 0.0519999999999996,
+    "cruise_altitude_bias_m": -0.0385752225302781,
+    "p95_track_m": 0.6110307692300079,
+    "phase_s": [
+      26.46,
+      49.056,
+      88.00799999999998,
+      56.96800000000002
+    ],
+    "track_rmse_m": 0.2871292232941248,
+    "circle_rmse_m": 0.14210483007156827,
+    "box_rmse_m": 0.34223560019159627,
+    "track_max_m": 1.8571688146066672,
+    "altitude_rmse_m": 0.0757443037506311,
+    "peak_altitude_m": 60.037000000000006,
+    "landing_m": 0.20873428084528906,
+    "sensor_rates_hz": {
+      "sensor_accel": 250,
+      "sensor_gyro": 250,
+      "sensor_mag": 100,
+      "sensor_baro": 50,
+      "sensor_gps": 30
+    },
+    "ekf_relative_horizontal_rmse_m": 0.07240554173104408,
+    "ekf_relative_vertical_rmse_m": 0.038020198582752594,
+    "ground_speed_cruise_mps": 4.263214568016651,
+    "wall_s": 220.51411895500496,
+    "rtf": 0.999899693701656,
+    "cpu_s": 48.62807618684402,
+    "cpu_s_per_sim_s": 0.22054349448888858,
+    "peak_rss_mib": 39.578125
+  },
+  {
+    "backend": "Gazebo",
+    "mission_id": 377191504,
+    "duration_s": 215.296,
+    "truth_period_s": 0.019999999999999574,
+    "cruise_altitude_bias_m": 0.013790978576913143,
+    "p95_track_m": 0.7332229933569465,
+    "phase_s": [
+      26.639999999999997,
+      48.964,
+      88.056,
+      51.635999999999996
+    ],
+    "track_rmse_m": 0.3106384144862944,
+    "circle_rmse_m": 0.1694836481915317,
+    "box_rmse_m": 0.3663006164997993,
+    "track_max_m": 1.9356770035588187,
+    "altitude_rmse_m": 0.1200015891107797,
+    "peak_altitude_m": 60.13782635661311,
+    "landing_m": 0.09930911311271766,
+    "sensor_rates_hz": {
+      "sensor_accel": 250,
+      "sensor_gyro": 250,
+      "sensor_mag": 100,
+      "sensor_baro": 50,
+      "sensor_gps": 30
+    },
+    "ekf_relative_horizontal_rmse_m": 0.12644044787711958,
+    "ekf_relative_vertical_rmse_m": 0.07060003103029862,
+    "ground_speed_cruise_mps": 4.2692145923333,
+    "wall_s": 217.50075857199408,
+    "rtf": 0.9898632143332764,
+    "cpu_s": 99.74875069380255,
+    "cpu_s_per_sim_s": 0.463309818546571,
+    "peak_rss_mib": 202.71875
+  }
+]
