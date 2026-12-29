@@ -93,7 +93,7 @@ def profile(d):
         with (d / "rust_hil.csv").open() as f:
             samples = [
                 (int(row[2]), int(row[4]))
-                for row in csv.reader(f)
+                for row in csv.reader(line for line in f if line.endswith("\n"))
                 if len(row) == 5 and row[0] == "S" and row[1] == "0"
             ]
         times, wall = np.array(samples, dtype=np.int64).T

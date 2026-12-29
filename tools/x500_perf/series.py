@@ -3,6 +3,7 @@
 import csv
 import json
 import sys
+import numpy as np
 from pathlib import Path
 from statistics import mean, median
 
@@ -41,6 +42,20 @@ def row(folder):
         landing_m=m["landing_m"],
         ekf_xy_m=m["ekf_relative_horizontal_rmse_m"],
         ekf_z_m=m["ekf_relative_vertical_rmse_m"],
+    )
+    # Sliding window across 250 intervals. Index i ends at cadence[i,0].
+    cadence = np.loadtxt(folder / "cadence.csv", delimiter=",", skiprows=1, dtype=np.int64)
+    wall = np.r_[0, cadence[:, 1].cumsum()]
+    spans = wall[250:] - wall[:-250]
+    i = int(spans.argmax())
+    j = i + int(cadence[i : i + 250, 1].argmax())
+    data.update(
+        slowest_begin_s=(int(cadence[i, 0]) - 4000) / 1e6,
+        slowest_wall_s=int(spans[i]) / 1e9,
+        slowest_rtf=1e9 / int(spans[i]),
+        slowest_peak_tick_s=(int(cadence[j, 0]) - 4000) / 1e6,
+        slowest_peak_ms=int(cadence[j, 1]) / 1e6,
+        tick_max_ms=sim["period"]["max_ms"],
     )
     if "hil" in p:
         h = p["hil"]
