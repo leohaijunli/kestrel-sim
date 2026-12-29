@@ -26,7 +26,7 @@ def verify(folder):
     actual, times = np.array(sent).T
     if not np.array_equal(actual, expected) or not np.array_equal(times, expected * 4000):
         raise ValueError("Missing, duplicate or mistimed truth sends")
-    snapshot = (folder / "rates.txt").read_text()
+    snapshot = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", (folder / "rates.txt").read_text())
     topics = [
         "vehicle_" + s + "_groundtruth"
         for s in ("attitude", "angular_velocity", "local_position", "global_position")
