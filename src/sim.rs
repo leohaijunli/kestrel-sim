@@ -393,32 +393,84 @@ impl Simulation {
         let sent_us = (self.sim_time * 1e6).round() as u64;
         let period = Duration::from_secs_f64(self.config.dt);
         let start = Instant::now();
+        let was_armed = self
+            .hil
+            .iter()
+            .zip(&self.config.vehicles)
+            .any(|(h, v)| h.armed && v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators));
         let previous = self
             .hil
             .iter()
             .zip(&self.config.vehicles)
-            .filter(|(h, v)| h.armed && v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators))
+            .filter(|(h, v)| {
+                (h.armed || h.timing.ready) && v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators)
+            })
             .filter_map(|(h, _)| h.timing.sent)
             .max();
         // Preserve the former reply budget (one frame plus 20 ms grace),
         // anchored to the emission instead of restarting after a sleep.
         let timeout = previous.unwrap_or(start) + period + Duration::from_millis(20);
+        // In offline benchmarks a stalled host must not advance the simulated
+        // clock through multiple stale actuator steps. Keep the normal budget
+        // as a measured deadline, with a separate bounded liveness check.
+        let mut deadline = timeout;
         loop {
             for pkt in self.link.poll_recv() {
                 self.handle_packet(&pkt)?;
             }
+            for (i, h) in self.hil.iter_mut().enumerate() {
+                if self.config.vehicles[i]
+                    .hil_tcp
+                    .as_ref()
+                    .is_some_and(|c| c.sync_actuators)
+                    && !self.link.hil_tcp_connected(i)
+                {
+                    if h.armed {
+                        return Err(format!("HIL {i} disconnected while armed at {sent_us} us"));
+                    }
+                    h.timing = Timing::default();
+                    h.truth_us = None;
+                    h.last_rx_time = None;
+                }
+            }
+            // Acquire phase while disarmed. A missing preflight publication
+            // must never prevent PX4 from advancing its initialization clock.
             let pending = |i: usize| {
-                self.hil[i].armed
-                    && self.hil[i].timing.reply < sent_us
+                self.hil[i]
+                    .timing
+                    .pending(self.hil[i].armed, sent_us, deadline == timeout)
                     && self.config.vehicles[i]
                         .hil_tcp
                         .as_ref()
                         .is_some_and(|c| c.sync_actuators)
             };
-            if !(0..self.hil.len()).any(pending) || Instant::now() >= timeout {
+            if !(0..self.hil.len()).any(pending) {
                 break;
             }
-            self.link.wait_hil(pending, timeout)?;
+            if Instant::now() >= deadline {
+                if !(0..self.hil.len()).any(|i| self.hil[i].armed && pending(i)) {
+                    break;
+                }
+                if deadline != timeout {
+                    return Err(format!(
+                        "HIL lockstep stalled at {sent_us} us, simulation frozen"
+                    ));
+                }
+                for i in 0..self.hil.len() {
+                    if self.hil[i].armed
+                        && self.hil[i].timing.reply < sent_us
+                        && self.config.vehicles[i]
+                            .hil_tcp
+                            .as_ref()
+                            .is_some_and(|c| c.sync_actuators)
+                    {
+                        self.hil[i].timing.deadline_holds += 1;
+                    }
+                }
+                deadline = timeout + Duration::from_secs(2);
+                continue;
+            }
+            self.link.wait_hil(pending, deadline)?;
         }
         for (i, h) in self.hil.iter_mut().enumerate() {
             if self.config.vehicles[i]
@@ -469,13 +521,13 @@ impl Simulation {
         }
         let emitted = Instant::now();
         self.deadline = paced.then(|| next_deadline(target, period, emitted));
-        self.emit_telemetry();
+        self.emit_telemetry()?;
         if let Some(log) = &mut self.trace {
             writeln!(
                 log,
                 "{},{},{},{},{},{}",
                 self.tick,
-                previous.is_some() as u8,
+                was_armed as u8,
                 received.duration_since(start).as_nanos(),
                 after.duration_since(before).as_nanos(),
                 emitted.duration_since(after).as_nanos(),
@@ -567,6 +619,21 @@ impl Simulation {
                     .map_err(|e| e.to_string())?;
                 }
             }
+            if pkt.channel == LinkChannel::HilTcp
+                && self.config.vehicles[pkt.vehicle]
+                    .hil_tcp
+                    .as_ref()
+                    .is_some_and(|c| c.sync_actuators)
+            {
+                if let MavMessage::HIL_ACTUATOR_CONTROLS(d) = &msg {
+                    if d.flags.bits() & 1 == 0 {
+                        return Err(format!(
+                            "HIL {} requires PX4 LOCKSTEP actuator flag",
+                            pkt.vehicle
+                        ));
+                    }
+                }
+            }
             self.handle_message(pkt.vehicle, pkt.channel, &hdr, &msg);
         }
         Ok(())
@@ -628,7 +695,6 @@ impl Simulation {
                             && (!hs.timing.accept(
                                 d.time_usec,
                                 (self.sim_time * 1e6).round() as u64,
-                                (self.config.dt * 1e6).round() as u64,
                                 d.controls.iter().all(|c| c.is_finite()),
                             ))
                         {
@@ -681,7 +747,7 @@ impl Simulation {
         }
     }
 
-    fn emit_telemetry(&mut self) {
+    fn emit_telemetry(&mut self) -> Result<(), String> {
         let n = self.config.vehicles.len();
         let dt = self.config.dt;
         let tick = self.tick;
@@ -836,6 +902,13 @@ impl Simulation {
                     }
                     let sent_ns = self.hil_trace.as_ref().map(|_| crate::link::host_ns());
                     let delivered = self.link.send_batch(i, LinkChannel::HilTcp, &msgs);
+                    if v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators)
+                        && !matches!(delivered, Ok(1))
+                    {
+                        return Err(format!(
+                            "HIL {i} sensor send failed at {now_us} us: {delivered:?}"
+                        ));
+                    }
                     if state_due && matches!(delivered, Ok(1)) {
                         if let Some(log) = &mut self.truth_trace {
                             let _ = writeln!(log, "{i},{tick},{now_us}");
@@ -891,6 +964,7 @@ impl Simulation {
                 let _ = self.link.send_batch(i, LinkChannel::Udp, &msgs);
             }
         }
+        Ok(())
     }
 
     /// Send one JSON state snapshot datagram to the configured visual frontend.
@@ -1025,16 +1099,23 @@ impl Drop for Simulation {
 struct Timing {
     sent: Option<Instant>,
     reply: u64,
+    ready: bool,
     accepted: u64,
     rejected: u64,
     misses: u64,
+    deadline_holds: u64,
     streak: u32,
     max_wait_us: u128,
     max_interval_us: u128,
 }
 impl Timing {
-    fn accept(&mut self, t: u64, now: u64, dt: u64, finite: bool) -> bool {
-        if !finite || t <= self.reply || t > now || now - t > dt {
+    fn pending(&self, armed: bool, now: u64, preflight: bool) -> bool {
+        (armed || (self.ready && preflight)) && self.reply < now
+    }
+    fn accept(&mut self, t: u64, now: u64, finite: bool) -> bool {
+        // A late valid sample may enable the next wait, never drive motors.
+        self.ready |= finite && t > 0 && t <= now;
+        if !finite || t <= self.reply || t != now {
             self.rejected += 1;
             return false;
         }
@@ -1070,15 +1151,15 @@ impl Timing {
 fn sync_window_and_watchdog() {
     let mut t = Timing::default();
     for ts in [0, 1000, 12001] {
-        assert!(!t.accept(ts, 12000, 4000, true));
+        assert!(!t.accept(ts, 12000, true));
     }
-    assert!(!t.accept(12000, 12000, 4000, false));
-    assert!(t.accept(8000, 12000, 4000, true));
-    assert!(!t.accept(8000, 12000, 4000, true));
+    assert!(!t.accept(12000, 12000, false));
+    assert!(!t.accept(11999, 12000, true));
+    assert!(!t.accept(8000, 12000, true));
     for _ in 0..7 {
         t.check(true, 12000, Duration::ZERO).unwrap();
     }
-    assert!(t.accept(12000, 12000, 4000, true));
+    assert!(t.accept(12000, 12000, true));
     t.check(true, 12000, Duration::ZERO).unwrap();
     for _ in 0..7 {
         t.check(true, 16000, Duration::ZERO).unwrap();
@@ -1166,4 +1247,15 @@ fn x500_sensor_update_counts() {
             count
         );
     }
+}
+#[test]
+fn prearm_phase_rejects_stale_commands() {
+    let mut t = Timing::default();
+    assert!(!t.pending(false, 4000, true));
+    assert!(!t.accept(4000, 8000, true));
+    assert!(t.pending(false, 8000, true));
+    assert!(!t.pending(false, 8000, false));
+    assert!(t.accept(8000, 8000, true));
+    assert!(!t.pending(true, 8000, true));
+    assert!(t.pending(true, 12000, false));
 }

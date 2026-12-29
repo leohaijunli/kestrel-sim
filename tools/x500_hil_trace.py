@@ -54,7 +54,16 @@ def analyze(folder):
     if np.any(a[:, 1:] < 0):
         raise ValueError("Non-causal timestamp match")
     fields = ["sensor_to_px", "px_until_send", "send_to_rust", "round_trip", "send_syscall"]
-    missed = re.findall(r"disarmed: Timing .*?misses: (\d+)", (folder / "simlog").read_text())
+    log = (folder / "simlog").read_text()
+    missed = re.findall(r"disarmed: Timing .*?misses: (\d+)", log)
+    holds = re.findall(r"disarmed: Timing .*?deadline_holds: (\d+)", log)
+    # A strict step must never send the next sensor frame before the
+    # matching actuator response has reached the Rust receive loop.
+    premature = sum(
+        not replies[k] or min(x[2] for x in replies[k]) > rust[k + 4000]
+        for k in expected
+        if k + 4000 in expected
+    )
     if len(missed) != 1:
         raise ValueError("Missing final HIL counters")
     np.savetxt(
@@ -85,6 +94,8 @@ def analyze(folder):
         extra_replies=sum(max(0, len(x) - 1) for x in replies.values()),
         unmatched_tx=sum(map(len, tx.values())),
         watchdog_misses=int(missed[0]),
+        deadline_holds=int(holds[0]) if len(holds) == 1 else None,
+        premature_steps=premature,
         **{name: summary(a[:, i]) for i, name in enumerate(fields, 1)},
     )
 
