@@ -25,6 +25,12 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 > HITL (physical flight-controller hardware) has not been tested yet;
 > reports of what worked or didn't are still very welcome.
 
+## X500 open-loop dynamics verification
+
+[V&V 0.1 / 0.2 protocol and rerun instructions](docs/x500-vv.md) · [Interactive curves](reports/x500-vv-0.2/report.html) · [PDF](reports/x500-vv-0.2/report.pdf)
+
+The D01–D08 harness replays the same four motor commands through Kestrel's JSBSim backend and Gazebo Harmonic at 250 Hz, bypassing PX4 and the estimator. The archived comparison covers model outputs only. D03 has no acceptance threshold. Recompute the metrics with Python and NumPy, or repeat the simulations on Linux.
+
 ## Pairing with PX4 (HIL) - quick start
 
 This section is the primary use case. It assumes you already have a working

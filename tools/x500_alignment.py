@@ -16,6 +16,14 @@ PIN = "bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9"
 
 
 def audit(root):
+    revision = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+    ).strip()
+    return audit_sdf(root, revision)
+
+
+def audit_sdf(root, revision):
+    """Check either the working tree or a snapshot exported from a Git commit."""
     files = [root / f"{s}/model.sdf" for s in ("models/x500_base", "models/x500")]
     files.append(root / "worlds/default.sdf")
     base, quad, world = [ET.parse(f).getroot() for f in files]
@@ -71,9 +79,6 @@ def audit(root):
             )
         compare(f"M{i+1}.ccw", motor.findtext("turningDirection") == "ccw", i < 2)
     compare("step_s", float(world.findtext("world/physics/max_step_size")), 0.004)
-    revision = subprocess.check_output(
-        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
-    ).strip()
     return dict(
         revision=revision,
         pinned=revision == PIN,

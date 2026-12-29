@@ -1,0 +1,143 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #eaf0f4; color: #18344a; font: 15px/1.65 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; font-variant-numeric: tabular-nums }
+nav { position: sticky; z-index: 5; top: 0; background: #102f46; color: white; box-shadow: 0 1px 8px #10354d1a }
+nav div { display: flex; align-items: center; max-width: 1152px; margin: auto; overflow-x: auto }
+nav a { padding: 14px clamp(6px, calc(2.1vw - 10px), 13px); color: white; text-decoration: none; white-space: nowrap; font: bold 14px/1.55 sans-serif }
+nav a:hover, nav a:focus { background: #23546c }
+nav a:first-child { color: #97ebdf }
+nav .pdf { margin-left: auto; background: #065e65 }
+main { max-width: 1152px; margin: auto }
+section { scroll-margin-top: 64px; background: white; margin: 20px 0; padding: 34px 44px; border-radius: 5px; box-shadow: 0 2px 7px #2035480c }
+h1,h2,h3,p,figure { margin: 0 }
+h1,h2 { line-height: 1.32; letter-spacing: -0.018em; color: #122e46; margin: 6px 0 10px }
+h1 { font-size: 36px }
+h2 { font-size: 27px }
+h3 { font-size: 18px; line-height: 1.42; margin: 21px 0 6px }
+p { margin: 8px 0 }
+a { color: #075e81; text-underline-offset: 3px }
+strong { color: #133f57 }
+.kicker { color: #086966; font-size: 13px; letter-spacing: .07em; font-weight: bold; border-top: 3px solid #157573; padding-top: 10px }
+.meta { float: right; color: #547080; letter-spacing: .015em; font-weight: normal }
+.sub { font-size: 16px; color: #466076 }
+.compact, .caption { font-size: 13px; color: #486278; margin: 7px 0 12px }
+.caption { line-height: 1.55 }
+.lead { line-height: 1.65; font-size: 17px; margin: 15px 0; color: #213d50 }
+.note { padding: 10px 15px; border-left: 3px solid #178278; background: #eef7f6; margin: 12px 0 0 }
+.watch { border-color: #c98029; background: #fef6e8; color: #623c12 }
+.watch strong { color: #734518 }
+.watch a { color: #784511 }
+.pass { color: #006963 }
+.observed { color: #4a5976 }
+.fail { color: #b22530; background: #ffeeec }
+.status { font-size: .92em; display: inline-block; font-weight: bold; white-space: nowrap }
+.links { font-size: 14px; display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; margin-top: 15px }
+.links a { white-space: nowrap }
+.links a:last-child { margin-left: auto }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 6px; line-height: 1.48 }
+th,td { border-bottom: 1px solid #dbe4ea; text-align: right; padding: 7px 10px; white-space: nowrap }
+th { color: #35566a; background: #eef3f7; font-size: .94em }
+th:first-child,td:first-child,.left th,.left td { text-align: left }
+.summary td:nth-child(4), .summary th:nth-child(4) { text-align: right }
+tr:last-child td { border-bottom-color: #b7c9d5 }
+.summary tr.emph td { background: #fef7eb }
+.summary a { text-decoration: none; font-weight: bold }
+.flag { font-weight: bold; color: #075b61 }
+.check { color: #734518; background: #fef3de; font-weight: bold }
+.k { color: #145ea5 }.g { color: #af4a08 }.diff { color: #8c3783 }
+.mainfig { width: 100%; display: block; height: auto }
+.plot { position: relative; margin-top: 15px }
+.active .plot { cursor: crosshair }
+.plot i { position: absolute; border-left: 1px solid #0d354999; pointer-events: none }
+.readout { display: none; background: #f4f8fa; padding: 13px 16px; border: 1px solid #dde8ee; border-radius: 4px; margin: 12px 0 }
+.active .readout { display: block }
+.tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.tools span { font-size: 14px; margin-left: auto }
+.tools .instant { min-width: 138px; font-weight: bold; color: #124159 }
+.readout table { margin: 10px 0 0; background: white; font-size: 14px; table-layout: fixed }
+.readout td { padding: 4px 8px }
+.readout td:nth-child(2) { color: #145ea5 }
+.readout td:nth-child(3) { color: #a1420a }
+.readout td:nth-child(4) { color: #8c3783 }
+input[type=range] { flex: 1; min-width: 110px; cursor: ew-resize; accent-color: #076a75 }
+button { color: #16556e; background: white; border: 1px solid #98b5c5; border-radius: 4px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer }
+button:hover,button:focus-visible { background: #155d76; color: white }
+.formula { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: .94em; color: #194868; background: #f1f5f7; padding: 10px 14px; overflow-wrap: anywhere }
+.hash { font: 12px/1.5 Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 0; overflow-wrap: anywhere }
+.refs { padding-top: 8px; margin-top: 12px; border-top: 1px solid #ccdce5 }
+.refs p { margin: 4px 0 }
+@media screen and (max-width: 980px) {
+  .summary td:nth-child(2) { white-space: normal }
+  .tools span { margin-left: 0 }
+}
+@media screen and (max-width: 900px) {
+  section { padding: 22px 16px; margin: 8px 0 }
+  h1 { font-size: 25px } h2 { font-size: 22px } h3 { font-size: 17px }
+  .lead,.sub { font-size: 15px }
+  .readout table { table-layout: auto }
+  .readout { padding: 10px }
+  .links a:last-child { margin-left: 0 }
+  nav a { padding: 12px 6px; font-size: 13px }
+  table, .readout table { font-size: 12px }
+  th,td { padding: 5px 8px }
+}
+@media screen and (max-width: 690px) {
+  nav div { display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-flow: dense }
+  nav a { padding: 6px 2px; text-align: center; font-size: 12px }
+  nav a:nth-child(2), nav a:nth-last-child(3) { grid-column: span 2 }
+  nav a:first-child { font-size: 0 }
+  nav a:first-child::before { content: "总结"; font-size: 12px }
+  nav a:nth-child(n+4):nth-child(-n+11) { grid-row: 2; background: #1c435b }
+  nav a:nth-child(n+4):nth-child(-n+11):hover { background: #23546c }
+  nav .pdf { margin: 0; font-size: 0 }
+  nav .pdf::before { content: "PDF"; font-size: 12px }
+  section { scroll-margin-top: 70px; padding: 20px 12px }
+  .meta { float: none; display: block }
+  .kicker { font-size: 12px; letter-spacing: 0 }
+  .mainfig,.plot { min-width: 645px }
+  .plot-wrap { overflow-x: auto }
+  .summary thead { display: none }
+  .summary tbody, .summary tr { display: block }
+  .summary tr { position: relative; padding: 7px 5px; border-top: 1px solid #dbe4ea }
+  .summary tr.emph { background: #fef7eb }
+  .summary td { display: block; border: 0; padding: 1px 4px; font-size: 13px; white-space: normal }
+  .summary td:nth-child(3) { color: #547080; font-size: 12px }
+  .summary td:nth-child(3)::before { content: "判据：" }
+  .summary td:last-child { position: absolute; right: 6px; top: 7px }
+  .readout .tools { gap: 6px }
+  .tools input[type=range] { flex-basis: 100%; order: 1 }
+}
+@page {
+  size: A4; margin: 15mm 14mm 15mm;
+  @top-left { content: "KestrelSim    /    Verification & Validation"; color: #60798b; font: 8pt Report, sans-serif }
+  @top-right { content: "X500     ·     V&V 0.1 / 0.2"; color: #60798b; font: 8pt Report, sans-serif }
+  @bottom-left { content: "L0   /   L1      ·      X500                              Kestrel / JSBSim    +    Gazebo Harmonic"; color: #60798b; font: 7.8pt Report, sans-serif }
+  @bottom-right { content: counter(page) "    /    " counter(pages); color: #355166; font: 8pt Report, sans-serif }
+}
+@media print {
+  body { background: white; font: 9.1pt/1.56 Report, "Microsoft YaHei", sans-serif }
+  nav,.screen,.readout,.links,.plot i,.active .readout { display: none }
+  main, section { margin: 0; padding: 0; box-shadow: none; border-radius: 0; max-width: none }
+  section + section { break-before: page }
+  h1 { font-size: 19pt } h2 { font-size: 16pt; bookmark-level: 1 }
+  h1,h2 { margin: 1.5mm 0 2mm }
+  h3 { font-size: 10.5pt; margin: 3mm 0 1.3mm; bookmark-level: none }
+  p,.caption,.compact { margin: 1.3mm 0 }
+  .kicker { font-size: 8.8pt; border-top-width: 1.4pt; padding-top: 2.2mm }
+  .lead { font-size: 10pt; line-height: 1.57; margin: 2.6mm 0 }
+  .sub { font-size: 9.4pt }
+  .compact,.caption { font-size: 8.25pt }
+  .note { margin: 2.2mm 0; padding: 2mm 3mm; border-left-width: 2pt }
+  .formula { font-size: 8pt; margin: 2mm 0; padding: 2mm 3mm }
+  .scroll { overflow: visible }
+  table { font-size: 8.4pt; line-height: 1.38; margin: 1.8mm 0 }
+  th,td { padding: 1.05mm 1.5mm; border-width: .5pt }
+  .summary { font-size: 8.6pt; margin: 2.5mm 0 }
+  .summary td { padding: 1.35mm 1.3mm }
+  .stats, .tight { font-size: 8.1pt }
+  .stats td, .tight td { padding: .95mm 1.2mm }
+  .plot { margin-top: 2mm }
+  .hash { font-size: 7.9pt }
+  .refs { margin-top: 2mm; padding-top: 1mm }
+  a { text-decoration: none }
+}

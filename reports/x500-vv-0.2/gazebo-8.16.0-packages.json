@@ -1,0 +1,337 @@
+{
+  "gz-sim8-cli": {
+    "version": "8.16.0-1~noble",
+    "sha256": "1589ec9d8119cf5e2f117d314d22d8cff8d00cfde4a1a50c90e02299bc49f4ea",
+    "filename": "pool/main/g/gz-sim8/gz-sim8-cli_8.16.0-1~noble_amd64.deb"
+  },
+  "libgz-gui8": {
+    "version": "8.5.0-1~noble",
+    "sha256": "d0c4d48d001093322fd9a2c95558b750ff10820fd59e91730d9714b6ccde3969",
+    "filename": "pool/main/g/gz-gui8/libgz-gui8_8.5.0-1~noble_amd64.deb"
+  },
+  "libgz-gui8-dev": {
+    "version": "8.5.0-1~noble",
+    "sha256": "5db441219dba779f2b73226e24e214b53c671694ea01caec252847a657422799",
+    "filename": "pool/main/g/gz-gui8/libgz-gui8-dev_8.5.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7": {
+    "version": "7.9.0-1~noble",
+    "sha256": "8615d4429b6461c71121dab0dcfa4c98c87d0d43f8a4b1abc37aa95b84c9409d",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-core-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "5553a3e3442e76f076dd5c4070510ad4b4db207a68d8fc74a266617b5339c10c",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-core-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-dartsim": {
+    "version": "7.9.0-1~noble",
+    "sha256": "870701064d499d04a21cbb9c4bcfe11433097ad765e118be54361b4c206296f8",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-dartsim_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-dartsim-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "cc96f548259b74aaed04dc9f4e0bc96d52443c85caa8a489f06f6c2a54d2c1fa",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-dartsim-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "ff3bb5548d74a243029952e894ad4b714aad57f766ee5595247b02e671c0ef6a",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-heightmap-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "336aa0c5b6322a6810e08679b20c81448a7bb7f52a81f046aa75d40ce439e8bd",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-heightmap-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-mesh-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "91f01e2080627642d8ede37100620fd2079a11b5fc8defc831c427f50dc9fb92",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-mesh-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-physics7-sdf-dev": {
+    "version": "7.9.0-1~noble",
+    "sha256": "93174f75d6f2d0bbf0d41c46c70f3c4575adfdf051e42fa601e09380bd1308e3",
+    "filename": "pool/main/g/gz-physics7/libgz-physics7-sdf-dev_7.9.0-1~noble_amd64.deb"
+  },
+  "libgz-rendering8": {
+    "version": "8.3.0-1~noble",
+    "sha256": "7b985ee6d15dedb33aa248de3fcda08382f2bc4e93e6d39b47e6da7bd8dd43bb",
+    "filename": "pool/main/g/gz-rendering8/libgz-rendering8_8.3.0-1~noble_amd64.deb"
+  },
+  "libgz-rendering8-core-dev": {
+    "version": "8.3.0-1~noble",
+    "sha256": "9d6c621211c035f5501ec20012928d0e6580670879367f7e7d9f3386e8d19ea4",
+    "filename": "pool/main/g/gz-rendering8/libgz-rendering8-core-dev_8.3.0-1~noble_amd64.deb"
+  },
+  "libgz-rendering8-dev": {
+    "version": "8.3.0-1~noble",
+    "sha256": "689e22c7af60e7eb4ffb6a66835428dacd04ed1daf854f3c98e36fbd370423b3",
+    "filename": "pool/main/g/gz-rendering8/libgz-rendering8-dev_8.3.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8": {
+    "version": "8.4.0-1~noble",
+    "sha256": "d809ca1d8f827c9d8bdf01bc8b354c0ccf4ce4558f1216077abc157e551c5f23",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-air-pressure": {
+    "version": "8.4.0-1~noble",
+    "sha256": "a17f0b9cfb2cd8c4e460a8478cb461ec79b8bcb8aebd3a7c1b597b7040189944",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-air-pressure_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-air-pressure-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "89e6ef7fd62363115dcd88e9157f99148a1ec38e65bbec9feee5ebc0fbc2c398",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-air-pressure-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-air-speed": {
+    "version": "8.4.0-1~noble",
+    "sha256": "abad0211cdba945f2a2909a116a94a53a0760f6a8908418b47b37f0dc9519a11",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-air-speed_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-air-speed-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "005dd652ddb6cab30ba351c28ef8de699c917f27d8b5b4929f9ac230bf8bb540",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-air-speed-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-altimeter": {
+    "version": "8.4.0-1~noble",
+    "sha256": "537e0e3a8f2c9f89d89bd31e79dddc0697d3c808faf5879002d5318c264d22eb",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-altimeter_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-altimeter-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "9fb3e8f7a8cb9fa85552637536d03ce62defa4b26ef350ac0f9fc1ca53d10b67",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-altimeter-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-boundingbox-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "f0adf4111494c5eea818c782a55219f88c52e14bb8dea52f5ad5c9af99eca3d9",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-boundingbox-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-boundingbox-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "3e0fc302696b9b2907dd12ef95862fc2782e6186fe5919e2523f6338633f6828",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-boundingbox-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "807ab34d304032c7c3339b95a3bb37fb0ae23afcdf2627f81c0d85ec09887396",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "ce114f60167859dd8c47a65e8f33355a123b9e858e840f6e52b53759b33a9fa8",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-core-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "340eec1bb270354ddb91de48726a0832aabd08795b02c132907f7a8ae9df27d2",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-core-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-cpu-lidar": {
+    "version": "8.4.0-1~noble",
+    "sha256": "71ab3283a745a0f6bd919830ffe1fd974f831d9c0e52c1906997a92fe6a5dfaa",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-cpu-lidar_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-cpu-lidar-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "ec50bb05a555b154138d6d6d094cdbe34056c49db3e61e54f4ad8c06009eca09",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-cpu-lidar-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-depth-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "15a44b462f42dbc4bf768b224b665b5f27fbbc10484335c3fbf1e38c24a4ba97",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-depth-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-depth-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "7873905be477d395f8c7f75faf2f738fc0ba64c804088f9cabb3c897e505e22d",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-depth-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "3656f1962bf747978854281db70fda6c5221c326c625f2da1e20c72918102b78",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-dvl": {
+    "version": "8.4.0-1~noble",
+    "sha256": "32d94523432483fe04030d4c74a0242ce70d2ccf3967f649752a878c48ba86bd",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-dvl_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-dvl-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "f1a1632cb98fd369469cdfc4e2b9f41ac82cfffd79729afaa455a31fe42e5e2b",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-dvl-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-force-torque": {
+    "version": "8.4.0-1~noble",
+    "sha256": "5deceb96522d8cca43acd6c112fffe60d37720cf63024b6e35bc67d41ed35a15",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-force-torque_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-force-torque-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "53f1ea736a0289ccc366e830ef81ecab9aa71c0d34637d8be36998b3a88eb503",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-force-torque-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-gpu-lidar": {
+    "version": "8.4.0-1~noble",
+    "sha256": "2b7acbb7c21561b4c3a060ce9f21eca3044fa4c3b58304da8b554eb799b462b6",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-gpu-lidar_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-gpu-lidar-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "48e2d18d77e4f82af9f824ec97fa9bf2deea7fe48809fcccfcc7e32d3b0d0f5b",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-gpu-lidar-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-imu": {
+    "version": "8.4.0-1~noble",
+    "sha256": "f6a9beb0670de783d8ba123fb01225eb29f2312c248d0470e8de7d387cac91c1",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-imu_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-imu-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "4216968f2db807e384c1c95892b2c31af3c445652a75a430841898147d62fdfd",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-imu-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-lidar": {
+    "version": "8.4.0-1~noble",
+    "sha256": "9abb2e31548d4b922eb652a8ab6301994827313b068d05b8c7ce990bae437044",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-lidar_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-lidar-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "00a5efe251b62d31979d98a71b13705ee62ca95e66413a57aa63c1d50c64cf8b",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-lidar-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-logical-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "550334f813b294fd5e8a2c8e7672dc130498622018b30977c9e18a98bb409196",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-logical-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-logical-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "0aeb9f663725e11e18b38275e12c585a111bce5008da6900ace30a11db861e18",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-logical-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-magnetometer": {
+    "version": "8.4.0-1~noble",
+    "sha256": "f89bdb8405e278930567972868fd165b59014e57b03cf56fd6b654feb84faac2",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-magnetometer_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-magnetometer-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "e5a2e74b943455f5d4c6abd6a90447daa9e41230b68a9c49676651d1aba91e8b",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-magnetometer-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-navsat": {
+    "version": "8.4.0-1~noble",
+    "sha256": "1ea27c4240e6207dc9e2d5eeaa4085a011ad565c03b00e3ed69bf44b06248ebe",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-navsat_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-navsat-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "7348740d77e21ec202c6f187b499a48d78d014952c291fa975dfc973412f07a2",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-navsat-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-rendering": {
+    "version": "8.4.0-1~noble",
+    "sha256": "214e0ea6a618fd9a07ab736f6b8bb60b169d634f71e1a2cc4ec69a6432fbb11a",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-rendering_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-rendering-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "38f6089fa857d159436724cca1e5c76d2d035049a6b59863ad790a4f977c1df7",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-rendering-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-rgbd-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "3fabbc0bbb9e2101eb7a80f94dd5136cdb96c79e0e8cbfea9d7e6f581c268fcd",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-rgbd-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-rgbd-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "c3128e3c478b070b08a4ce76fdc8b03aaac920fb5d4dc03cbc15183f518152ed",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-rgbd-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-segmentation-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "3e27e6088964c9ad6c0d2c6bf9522b5968a780d9d39f10854bb07cf0367b5d3d",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-segmentation-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-segmentation-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "34fd3330ea5f9753e7173ea73642940d9fb975071f0817a0d6be320e459ceb33",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-segmentation-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-thermal-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "ac5d5d93bc437430067afc54ce55cf5d1c79199953ba6ffd2dfbc30768774ba1",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-thermal-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-thermal-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "ffdb5df96ed957a9a8fb1e21bd6dbca6f5965c8aa2846de829120590e5b21489",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-thermal-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-wide-angle-camera": {
+    "version": "8.4.0-1~noble",
+    "sha256": "5d243880f40948c665b6b26e442f11eb8557d32497abcd74d9368682982f72d3",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-wide-angle-camera_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sensors8-wide-angle-camera-dev": {
+    "version": "8.4.0-1~noble",
+    "sha256": "dd241429ba7e7acd92cd06a068ecf00400e3e6d84e6432098650d0b4419b3ac7",
+    "filename": "pool/main/g/gz-sensors8/libgz-sensors8-wide-angle-camera-dev_8.4.0-1~noble_amd64.deb"
+  },
+  "libgz-sim8": {
+    "version": "8.16.0-1~noble",
+    "sha256": "3adbd333a28aa299eb3b70f5abf2053b26eea0891af83b5f3876cf61dcc6ffcf",
+    "filename": "pool/main/g/gz-sim8/libgz-sim8_8.16.0-1~noble_amd64.deb"
+  },
+  "libgz-sim8-dev": {
+    "version": "8.16.0-1~noble",
+    "sha256": "d87199cc1f103dddba7fc81f65227b770ce5d1d7d9c3d68a91b514c01e1dfd05",
+    "filename": "pool/main/g/gz-sim8/libgz-sim8-dev_8.16.0-1~noble_amd64.deb"
+  },
+  "libgz-sim8-plugins": {
+    "version": "8.16.0-1~noble",
+    "sha256": "0ef720a52ee159580a1260d6cb42371e9fc5702e700f3d66b12b57892fa0c02e",
+    "filename": "pool/main/g/gz-sim8/libgz-sim8-plugins_8.16.0-1~noble_amd64.deb"
+  },
+  "libgz-transport13": {
+    "version": "13.7.1-1~noble",
+    "sha256": "9e8aa1ee69073595b9018e7a341c1e6b4523b01a7ce69133a1355d1eb4b9ed73",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-core-dev": {
+    "version": "13.7.1-1~noble",
+    "sha256": "98991bb5fc65d543106d9b6308af08bb649ef57f3306fb257ee8f283762d38f3",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-core-dev_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-dev": {
+    "version": "13.7.1-1~noble",
+    "sha256": "a030c1fbe15d05d9e6790edc39bc8d1baf42f1141139ba0b1a742aade91eec4b",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-dev_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-log": {
+    "version": "13.7.1-1~noble",
+    "sha256": "d5870a8446f852fb22beb48064067c496f5d7ba6500852431a50950e59f5d4ce",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-log_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-log-dev": {
+    "version": "13.7.1-1~noble",
+    "sha256": "87a1b91bf2a6c429422d33a0fbca0661f7c6eb70507912260188273ae6321602",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-log-dev_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-parameters": {
+    "version": "13.7.1-1~noble",
+    "sha256": "a2880282936d8703f601037c931bc2517160d4c5ece85f1240c3f87181b749ef",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-parameters_13.7.1-1~noble_amd64.deb"
+  },
+  "libgz-transport13-parameters-dev": {
+    "version": "13.7.1-1~noble",
+    "sha256": "f5cebfff4dc72aa3895835c8cfc25d24fb97aa4e97a6de8ce2ce2447ad81b9fe",
+    "filename": "pool/main/g/gz-transport13/libgz-transport13-parameters-dev_13.7.1-1~noble_amd64.deb"
+  }
+}

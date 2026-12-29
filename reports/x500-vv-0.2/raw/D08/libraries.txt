@@ -1,0 +1,8 @@
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/libgz-sim8-gz.so.8.16.0
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/libgz-sim8-gui.so.8
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/libgz-sim8.so.8
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-physics-system.so.8.16.0
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/libgz-physics7.so.7
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins/libgz-physics7-dartsim-plugin.so.7.9.0
+/lib/x86_64-linux-gnu/libdart.so.6.13
+/home/dev/.cache/kestrel-vv/gz816/usr/lib/x86_64-linux-gnu/gz-sim-8/plugins/libgz-sim8-multicopter-motor-model-system.so.8.16.0

@@ -1,0 +1,40 @@
+{
+  "dt": 0.004,
+  "vehicles": [
+    {
+      "aircraft_path": null,
+      "alt_msl_m": 60.0,
+      "clearance_m": 0.24,
+      "control": "quad_x",
+      "engine_path": null,
+      "init_properties": {},
+      "lat_deg": 47.397971057728974,
+      "lon_deg": 8.546163739800146,
+      "model": "X500",
+      "physics": null,
+      "pitch_rad": 0.0,
+      "roll_rad": 0.0,
+      "root_dir": null,
+      "start_engines": true,
+      "systems_path": null,
+      "terrain_elev_m": 0.0,
+      "vd": 0.0,
+      "ve": 8.0,
+      "vn": 0.0,
+      "weather": {
+        "cloud_pct": 10.0,
+        "gust_mps": 0.0,
+        "humidity_pct": 0.0,
+        "pressure_hpa": 1013.25,
+        "rain_mm_h": 0.0,
+        "seed": 42,
+        "sun_azimuth_deg": 235.0,
+        "sun_elevation_deg": 32.0,
+        "temperature_c": 15.0,
+        "turbulence_mps": 0.0,
+        "visibility_km": 30.0
+      },
+      "yaw_rad": 0.0
+    }
+  ]
+}

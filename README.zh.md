@@ -6,6 +6,12 @@
 
 KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
+## X500 开环动力学验证
+
+[V&V 0.1 / 0.2 协议与复跑说明](docs/x500-vv.md) · [交互曲线与误差](reports/x500-vv-0.2/report.html) · [PDF 报告](reports/x500-vv-0.2/report.pdf)
+
+D01–D08 使用同一组四路电机指令，旁路 PX4 和 EKF，逐拍比较 Kestrel / JSBSim 与 Gazebo 的模型真值。可用 Python 和 NumPy 离线复算，或在 Linux 重新采集。D03 仅观察，结论限于模型间对照。
+
 ## 功能概览
 
 - **飞行动力学**：常驻 Python 进程中的 JSBSim 桥接（`python/jsbsim_bridge.py`，每个飞行器一个 `FGFDMExec` 实例），支持四旋翼（`quad_x`，如 F450）与固定翼（`fixed_wing`）。

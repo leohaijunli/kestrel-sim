@@ -1,0 +1,2 @@
+# Preserve the byte-level evidence recorded by the X500 manifests.
+x500-vv-0.2/** -text

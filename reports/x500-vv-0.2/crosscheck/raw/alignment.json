@@ -1,0 +1,276 @@
+{
+  "revision": "bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9",
+  "pinned": true,
+  "sha256": {
+    "models/x500_base/model.sdf": "e807dca3406f7cd5cb3d545898601c3ec17e0e5242e25cf467a69df1812cf436",
+    "models/x500/model.sdf": "cb76a4afd439f253a8c516b1fcd3528f80347619cfa46bebb620557054fbf125",
+    "worlds/default.sdf": "457a363a22c437b788a4aaf1e2335aa149efce4e5b988cdc108065663cd879b2"
+  },
+  "cg_flu_m": [
+    0.0,
+    0.0,
+    0.0018691310180354744
+  ],
+  "checks": {
+    "mass_kg": {
+      "gazebo": 2.0643076923076924,
+      "kestrel": 2.0643076923076924,
+      "match": true
+    },
+    "Ixx": {
+      "gazebo": 0.02383948067755798,
+      "kestrel": 0.023839480677561312,
+      "match": true
+    },
+    "Iyy": {
+      "gazebo": 0.023942405487905424,
+      "kestrel": 0.02394240548790195,
+      "match": true
+    },
+    "Izz": {
+      "gazebo": 0.043999953714003955,
+      "kestrel": 0.04399995371401538,
+      "match": true
+    },
+    "M1.k": {
+      "gazebo": 8.54858e-06,
+      "kestrel": 8.54858e-06,
+      "match": true
+    },
+    "M1.torque": {
+      "gazebo": 0.016,
+      "kestrel": 0.016,
+      "match": true
+    },
+    "M1.drag": {
+      "gazebo": 8.06428e-05,
+      "kestrel": 8.06428e-05,
+      "match": true
+    },
+    "M1.rolling": {
+      "gazebo": 1e-06,
+      "kestrel": 1e-06,
+      "match": true
+    },
+    "M1.max_w": {
+      "gazebo": 1000.0,
+      "kestrel": 1000,
+      "match": true
+    },
+    "M1.up": {
+      "gazebo": 0.0125,
+      "kestrel": 0.0125,
+      "match": true
+    },
+    "M1.down": {
+      "gazebo": 0.025,
+      "kestrel": 0.025,
+      "match": true
+    },
+    "M1.x_FRD": {
+      "gazebo": 0.174,
+      "kestrel": 0.174,
+      "match": true
+    },
+    "M1.y_FRD": {
+      "gazebo": 0.174,
+      "kestrel": 0.174,
+      "match": true
+    },
+    "M1.z_FRD": {
+      "gazebo": -0.058130868981964526,
+      "kestrel": -0.058130868981964526,
+      "match": true
+    },
+    "M1.ccw": {
+      "gazebo": true,
+      "kestrel": true,
+      "match": true
+    },
+    "M2.k": {
+      "gazebo": 8.54858e-06,
+      "kestrel": 8.54858e-06,
+      "match": true
+    },
+    "M2.torque": {
+      "gazebo": 0.016,
+      "kestrel": 0.016,
+      "match": true
+    },
+    "M2.drag": {
+      "gazebo": 8.06428e-05,
+      "kestrel": 8.06428e-05,
+      "match": true
+    },
+    "M2.rolling": {
+      "gazebo": 1e-06,
+      "kestrel": 1e-06,
+      "match": true
+    },
+    "M2.max_w": {
+      "gazebo": 1000.0,
+      "kestrel": 1000,
+      "match": true
+    },
+    "M2.up": {
+      "gazebo": 0.0125,
+      "kestrel": 0.0125,
+      "match": true
+    },
+    "M2.down": {
+      "gazebo": 0.025,
+      "kestrel": 0.025,
+      "match": true
+    },
+    "M2.x_FRD": {
+      "gazebo": -0.174,
+      "kestrel": -0.174,
+      "match": true
+    },
+    "M2.y_FRD": {
+      "gazebo": -0.174,
+      "kestrel": -0.174,
+      "match": true
+    },
+    "M2.z_FRD": {
+      "gazebo": -0.058130868981964526,
+      "kestrel": -0.058130868981964526,
+      "match": true
+    },
+    "M2.ccw": {
+      "gazebo": true,
+      "kestrel": true,
+      "match": true
+    },
+    "M3.k": {
+      "gazebo": 8.54858e-06,
+      "kestrel": 8.54858e-06,
+      "match": true
+    },
+    "M3.torque": {
+      "gazebo": 0.016,
+      "kestrel": 0.016,
+      "match": true
+    },
+    "M3.drag": {
+      "gazebo": 8.06428e-05,
+      "kestrel": 8.06428e-05,
+      "match": true
+    },
+    "M3.rolling": {
+      "gazebo": 1e-06,
+      "kestrel": 1e-06,
+      "match": true
+    },
+    "M3.max_w": {
+      "gazebo": 1000.0,
+      "kestrel": 1000,
+      "match": true
+    },
+    "M3.up": {
+      "gazebo": 0.0125,
+      "kestrel": 0.0125,
+      "match": true
+    },
+    "M3.down": {
+      "gazebo": 0.025,
+      "kestrel": 0.025,
+      "match": true
+    },
+    "M3.x_FRD": {
+      "gazebo": 0.174,
+      "kestrel": 0.174,
+      "match": true
+    },
+    "M3.y_FRD": {
+      "gazebo": -0.174,
+      "kestrel": -0.174,
+      "match": true
+    },
+    "M3.z_FRD": {
+      "gazebo": -0.058130868981964526,
+      "kestrel": -0.058130868981964526,
+      "match": true
+    },
+    "M3.ccw": {
+      "gazebo": false,
+      "kestrel": false,
+      "match": true
+    },
+    "M4.k": {
+      "gazebo": 8.54858e-06,
+      "kestrel": 8.54858e-06,
+      "match": true
+    },
+    "M4.torque": {
+      "gazebo": 0.016,
+      "kestrel": 0.016,
+      "match": true
+    },
+    "M4.drag": {
+      "gazebo": 8.06428e-05,
+      "kestrel": 8.06428e-05,
+      "match": true
+    },
+    "M4.rolling": {
+      "gazebo": 1e-06,
+      "kestrel": 1e-06,
+      "match": true
+    },
+    "M4.max_w": {
+      "gazebo": 1000.0,
+      "kestrel": 1000,
+      "match": true
+    },
+    "M4.up": {
+      "gazebo": 0.0125,
+      "kestrel": 0.0125,
+      "match": true
+    },
+    "M4.down": {
+      "gazebo": 0.025,
+      "kestrel": 0.025,
+      "match": true
+    },
+    "M4.x_FRD": {
+      "gazebo": -0.174,
+      "kestrel": -0.174,
+      "match": true
+    },
+    "M4.y_FRD": {
+      "gazebo": 0.174,
+      "kestrel": 0.174,
+      "match": true
+    },
+    "M4.z_FRD": {
+      "gazebo": -0.058130868981964526,
+      "kestrel": -0.058130868981964526,
+      "match": true
+    },
+    "M4.ccw": {
+      "gazebo": false,
+      "kestrel": false,
+      "match": true
+    },
+    "step_s": {
+      "gazebo": 0.004,
+      "kestrel": 0.004,
+      "match": true
+    }
+  },
+  "matched": 49,
+  "gazebo_sensor_hz": {
+    "air_pressure": 50.0,
+    "magnetometer": 100.0,
+    "imu": 250.0,
+    "navsat": 30.0
+  },
+  "pending": [
+    "rotor inertia in motion",
+    "contacts",
+    "gravity and atmosphere",
+    "sensor rates, noise, latency",
+    "PX4 allocation and clock",
+    "paired trajectories and CPU measurements"
+  ]
+}
