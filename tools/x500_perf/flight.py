@@ -8,6 +8,7 @@ import time
 import sys
 from pathlib import Path
 from pymavlink import mavutil
+from schedule import place_lockstep
 
 root = Path(__file__).resolve().parents[2]
 cli = argparse.ArgumentParser()
@@ -16,7 +17,18 @@ cli.add_argument("out", type=Path)
 cli.add_argument("stage", type=Path)
 cli.add_argument("sim", type=Path)
 cli.add_argument("bridge_python", type=Path)
+cli.add_argument(
+    "--lockstep-cpu",
+    type=int,
+    action="append",
+    help="Linux CPU for Kestrel + PX4 feedback (repeat for a pool)",
+)
 args = cli.parse_args()
+if args.lockstep_cpu is not None:
+    if args.stack != "kestrel" or not set(args.lockstep_cpu) <= os.sched_getaffinity(0):
+        cli.error("expected a permitted CPU for Kestrel HIL")
+    if not os.sched_getaffinity(0) - set(args.lockstep_cpu):
+        cli.error("leave at least one CPU for background work")
 d = args.out.resolve()
 d.mkdir(parents=True)
 (d / "logs").mkdir()
@@ -146,6 +158,14 @@ while True:
     time.sleep(1)
     check("navigation mode: mission" in ctl("commander", "status").lower(), "mode")
     check("check: OK" in ctl("commander", "check"), "preflight")
+    if args.lockstep_cpu is not None:
+        place_lockstep(px.pid, sim.pid, set(args.lockstep_cpu))
+    if os.getenv("X500_HOST_TRACE") == "1":
+        host = start(
+            "host", [sys.executable, str(root / "tools/x500_perf/host.py"), str(px.pid)], env=env
+        )
+        time.sleep(0.3)
+        check(host.poll() is None, "host observer exited")
     Path("arm_time").write_text(str(time.monotonic()))
     print(ctl("commander", "arm"), flush=True)
     wait_for("Takeoff detected", 25)
@@ -153,6 +173,8 @@ while True:
     wait_for("Disarmed by landing", 420)
     Path("end_time").write_text(str(time.monotonic()))
     time.sleep(4)
+    if os.getenv("X500_HOST_TRACE") == "1":
+        check(host.wait(timeout=5) == 0, "host trace incomplete")
     check("Disarmed" in ctl("commander", "status"), "not disarmed")
     Path("finish.txt").write_text(ctl("listener", "mission_result"))
     print("Landing verified", flush=True)

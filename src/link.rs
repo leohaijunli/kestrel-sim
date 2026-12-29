@@ -16,7 +16,7 @@ use std::time::Duration;
 use mavlink::dialects::ardupilotmega::MavMessage;
 
 use crate::config::SimConfig;
-use crate::mavlink_io::encode_batch;
+use crate::mavlink_io::encode_into;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LinkChannel {
@@ -53,6 +53,7 @@ pub struct Link {
     identities: Vec<(u8, u8)>,
     seq_udp: Vec<u8>,
     seq_hil_tcp: Vec<u8>,
+    tx_buf: Vec<u8>,
     rx_buf: Vec<u8>,
     trace_clock: bool,
 }
@@ -125,6 +126,7 @@ impl Link {
             seq_udp: vec![0; n],
             seq_hil_tcp: vec![0; n],
             trace_clock: std::env::var_os("KESTREL_TIMING").is_some(),
+            tx_buf: Vec::with_capacity(512),
             rx_buf: vec![0; 65_535],
         })
     }
@@ -285,12 +287,13 @@ impl Link {
             LinkChannel::Udp => &mut self.seq_udp[vehicle],
             LinkChannel::HilTcp => &mut self.seq_hil_tcp[vehicle],
         };
-        let buf = encode_batch(sysid, compid, seq, msgs);
+        encode_into(&mut self.tx_buf, sysid, compid, seq, msgs);
+        let buf = self.tx_buf.as_slice();
         match channel {
             LinkChannel::Udp => {
                 let mut sent = 0;
                 for peer in &self.udp[vehicle].peers {
-                    if self.udp[vehicle].socket.send_to(&buf, peer).is_ok() {
+                    if self.udp[vehicle].socket.send_to(buf, peer).is_ok() {
                         sent += 1;
                     }
                 }
@@ -303,7 +306,7 @@ impl Link {
                 let Some(stream) = hil.stream.as_mut() else {
                     return Ok(0);
                 };
-                match stream.write_all(&buf).and_then(|_| stream.flush()) {
+                match stream.write_all(buf) {
                     Ok(()) => Ok(1),
                     Err(e) => {
                         // Drop a broken HIL TCP connection; the peer may reconnect.
@@ -404,16 +407,30 @@ fn wait_readable<'a>(
     #[cfg(unix)]
     {
         use rustix::event::{poll, PollFd, PollFlags};
-        let mut fds: Vec<_> = endpoints
-            .map(|e| match &e.stream {
-                Some(s) => PollFd::new(s, PollFlags::IN),
-                None => PollFd::new(&e.listener, PollFlags::IN),
-            })
-            .collect();
+        let mut sockets = endpoints.map(|e| match &e.stream {
+            Some(s) => PollFd::new(s, PollFlags::IN),
+            None => PollFd::new(&e.listener, PollFlags::IN),
+        });
+        // The normal single-vehicle path needs no heap allocation.
+        let Some(first) = sockets.next() else {
+            return Ok(());
+        };
+        let mut single = [first];
+        let mut multi;
+        let fds: &mut [_] = if let Some(second) = sockets.next() {
+            multi = single
+                .into_iter()
+                .chain([second])
+                .chain(sockets)
+                .collect::<Vec<_>>();
+            &mut multi
+        } else {
+            &mut single
+        };
         while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
             let timeout = rustix::time::Timespec::try_from(left)
                 .map_err(|_| std::io::ErrorKind::InvalidInput)?;
-            match poll(&mut fds, Some(&timeout)) {
+            match poll(fds, Some(&timeout)) {
                 Err(rustix::io::Errno::INTR) => continue,
                 result => {
                     result?;

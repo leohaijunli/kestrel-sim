@@ -58,3 +58,38 @@ Each run uses ULog for its armed window. A HIL round trip exceeding the
 nominal budget and the receive loop explicitly entering its extra wait are
 different observations. See runs.csv for both counts and each backend's
 slowest rolling simulation second. No HIL metric applies to native Gazebo.
+
+## Diagnosing latency on Linux
+
+Use a cgroup v2 host with readable /proc/PID/task/TID/schedstat and
+/sys/fs/cgroup/cpu.stat. Set X500_HOST_TRACE=1 before running flight.py.
+The observer samples CPU assignment, runnable delays, CPU steal ticks and
+cgroup throttling at about 10 ms using CLOCK_MONOTONIC. Its process is outside
+the measured simulator group. The host counter is shared, not a per-thread
+measure. Do not add steal across CPUs or infer a scheduling cause solely
+from one overlapping interval.
+
+After measure.py and (for Kestrel) truth.py, run:
+
+    python tools/x500_perf/latency.py "$OUT/ks200" "$OUT/gz1"
+
+For an optional placement trial append --lockstep-cpu N to the Kestrel
+flight.py command. Repeat for each allowed CPU in the pool. Choose from
+cpu_steal_ms of a recent unpinned run, reserving at least one CPU for other
+work. The runner sets affinity for its own X500 processes just before arming
+and records placement.json. Other programs keep their own scheduling policy.
+The default leaves affinity unchanged. Failure to apply the requested
+placement aborts before arming. Test the same workload unpinned as well.
+
+latency.json includes the counts of gaps above 24 ms with at least half
+that duration recorded as steal on one or more CPUs in the enclosing sample
+interval. A control window is shifted one second earlier, or later for the
+first second. These are coarse coincidences. Each outliers.csv row includes
+the actual enclosing span. The three HIL intervals include software scheduling
+and message processing, not just network latency.
+
+Separately, run python tools/x500_perf/transport.py "$OUT" with SITL stopped
+for a synthetic local round trip over TCP, UDP and Unix stream sockets.
+No MAVLink parser, physics engine, flight controls or retransmission logic is
+included. Each transport gets two runs of 3000 exchanges, sending 160 bytes
+and replying with 93 bytes. The requested 4 ms spacing is a minimum.

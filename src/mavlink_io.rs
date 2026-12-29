@@ -21,17 +21,45 @@ pub const WORLD_MAG_GAUSS_NED: [f64; 3] = [0.200, 0.010, 0.430];
 /// Encode several messages with consecutive sequence numbers.
 pub fn encode_batch(sysid: u8, compid: u8, seq: &mut u8, msgs: &[MavMessage]) -> Vec<u8> {
     let mut out = Vec::new();
+    encode_into(&mut out, sysid, compid, seq, msgs);
+    out
+}
+
+/// Reuse one scratch buffer for sequential writes. Sequence counters belong to the link.
+pub(crate) fn encode_into(
+    out: &mut Vec<u8>,
+    sysid: u8,
+    compid: u8,
+    seq: &mut u8,
+    msgs: &[MavMessage],
+) {
+    out.clear();
     for msg in msgs {
         let header = MavHeader {
             system_id: sysid as u32,
             component_id: compid,
             sequence: *seq,
         };
-        if mavlink::write_v2_msg(&mut out, header, msg).is_ok() {
+        if mavlink::write_v2_msg(&mut *out, header, msg).is_ok() {
             *seq = seq.wrapping_add(1);
         }
     }
-    out
+}
+
+#[test]
+fn reused_frame_preserves_sequence_and_clears_tail() {
+    let msg = heartbeat_message(FdmKind::Multirotor, false, 0, MavModeFlag::empty());
+    let mut buf = Vec::with_capacity(512);
+    let mut seq = 255;
+    for batch in [vec![msg.clone(), msg.clone()], vec![msg], vec![]] {
+        let mut expected_seq = seq;
+        let expected = encode_batch(1, 2, &mut expected_seq, &batch);
+        encode_into(&mut buf, 1, 2, &mut seq, &batch);
+        assert_eq!(expected, buf);
+        assert_eq!(seq, expected_seq);
+        assert_eq!(buf.capacity(), 512);
+    }
+    assert_eq!(seq, 2);
 }
 
 /// Decode as many complete MAVLink frames as possible from `bytes`.

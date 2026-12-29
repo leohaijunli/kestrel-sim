@@ -218,6 +218,7 @@ pub struct Simulation {
     trace: Option<BufWriter<File>>,
     hil_trace: Option<BufWriter<File>>,
     truth_trace: Option<BufWriter<File>>,
+    hil_batch: Vec<MavMessage>,
 }
 
 impl Simulation {
@@ -316,6 +317,7 @@ impl Simulation {
             shut_down: false,
             deadline: None,
             phase: None,
+            hil_batch: Vec::with_capacity(3),
             truth_trace: if std::env::var_os("KESTREL_TIMING").is_some() {
                 Some(BufWriter::new(
                     File::create("hil_truth.csv").map_err(|e| e.to_string())?,
@@ -866,7 +868,8 @@ impl Simulation {
                 if self.link.hil_tcp_connected(i) {
                     self.hil[i].timing.sent = Some(Instant::now());
                     let sm = self.hil[i].sensors.as_mut();
-                    let mut msgs = Vec::with_capacity(3);
+                    let msgs = &mut self.hil_batch;
+                    msgs.clear();
                     match sm {
                         Some(sm) => {
                             // High-fidelity sensor model enabled.
@@ -926,7 +929,7 @@ impl Simulation {
                         ));
                     }
                     let sent_ns = self.hil_trace.as_ref().map(|_| crate::link::host_ns());
-                    let delivered = self.link.send_batch(i, LinkChannel::HilTcp, &msgs);
+                    let delivered = self.link.send_batch(i, LinkChannel::HilTcp, msgs);
                     if v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators)
                         && !matches!(delivered, Ok(1))
                     {
