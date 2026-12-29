@@ -81,8 +81,49 @@ fn due(tick: u64, interval: u64) -> bool {
     tick == 1 || tick.is_multiple_of(interval.max(1))
 }
 
+/// PX4 requests message 115 in microseconds. Cross absolute simulation
+/// deadlines so a 5 ms period is not rounded to one 4 ms physics tick.
+fn truth_due(interval: Option<u64>, tick: u64, dt: f64, default_steps: u64) -> bool {
+    match interval {
+        None => due(tick, default_steps),
+        Some(0) => false,
+        Some(us) => {
+            let bucket = |t: u64| (t as f64 * dt * 1e6).round() as u64 / us;
+            bucket(tick) != bucket(tick.saturating_sub(1))
+        }
+    }
+}
+
+fn truth_request(us: f32, dt: f64) -> Result<Option<u64>, MavResult> {
+    match us {
+        -1. => Ok(Some(0)),
+        0. => Ok(None),
+        n if n.is_finite() && n >= 1. && n.round() as f64 >= (dt * 1e6).round() => {
+            Ok(Some(n.round() as u64))
+        }
+        _ => Err(MavResult::MAV_RESULT_DENIED),
+    }
+}
+
+#[test]
+fn px4_truth_request_250hz() {
+    let dt = 0.004;
+    let rate = truth_request(5000., dt).unwrap();
+    let ticks: Vec<_> = (1..=2500).filter(|&t| truth_due(rate, t, dt, 25)).collect();
+    assert_eq!(ticks.len(), 2000);
+    assert_eq!(&ticks[..4], &[2, 3, 4, 5]);
+    assert!(ticks.windows(2).all(|p| matches!(p[1] - p[0], 1 | 2)));
+    assert!(!truth_due(truth_request(-1., dt).unwrap(), 25, dt, 25));
+    assert!(truth_due(truth_request(0., dt).unwrap(), 25, dt, 25));
+    assert!(truth_request(4000., dt).is_ok());
+    for bad in [f32::NAN, f32::INFINITY, -2., 3000.] {
+        assert!(truth_request(bad, dt).is_err());
+    }
+}
+
 #[derive(Default)]
 struct HilVehicleState {
+    truth_us: Option<u64>,
     command: ActuatorCommand,
     armed: bool,
     timing: Timing,
@@ -175,6 +216,7 @@ pub struct Simulation {
     deadline: Option<Instant>,
     trace: Option<BufWriter<File>>,
     hil_trace: Option<BufWriter<File>>,
+    truth_trace: Option<BufWriter<File>>,
 }
 
 impl Simulation {
@@ -227,6 +269,7 @@ impl Simulation {
                 command: ActuatorCommand::zero(config.vehicles[i].fdm.kind().actuator_channels()),
                 armed: false,
                 timing: Timing::default(),
+                truth_us: None,
                 battery_seq: 0,
                 gz_gps: Default::default(),
                 last_rx_time: None,
@@ -271,6 +314,13 @@ impl Simulation {
             tick: 0,
             shut_down: false,
             deadline: None,
+            truth_trace: if std::env::var_os("KESTREL_TIMING").is_some() {
+                Some(BufWriter::new(
+                    File::create("hil_truth.csv").map_err(|e| e.to_string())?,
+                ))
+            } else {
+                None
+            },
             hil_trace: if std::env::var_os("KESTREL_TIMING").is_some() {
                 Some(BufWriter::new(
                     File::create("rust_hil.csv").map_err(|e| e.to_string())?,
@@ -551,6 +601,27 @@ impl Simulation {
                     return;
                 }
                 let raw: Option<[f32; 16]> = match msg {
+                    MavMessage::COMMAND_LONG(d)
+                        if channel == LinkChannel::HilTcp
+                            && d.command == MavCmd::MAV_CMD_SET_MESSAGE_INTERVAL
+                            && (d.target_system == 0 || d.target_system == v.sysid)
+                            && (d.target_component == 0 || d.target_component == v.compid)
+                            && d.param1 == 115.0 =>
+                    {
+                        let result = match truth_request(d.param2, self.config.dt) {
+                            Ok(interval) => {
+                                self.hil[vehicle].truth_us = interval;
+                                eprintln!("HIL_STATE_QUATERNION vehicle={vehicle} interval_us={interval:?}");
+                                MavResult::MAV_RESULT_ACCEPTED
+                            }
+                            Err(reason) => reason,
+                        };
+                        let ack = crate::mavlink_io::command_ack_message(d.command, result);
+                        if let Err(e) = self.link.send_batch(vehicle, LinkChannel::HilTcp, &[ack]) {
+                            eprintln!("HIL interval acknowledgement failed: {e}");
+                        }
+                        return;
+                    }
                     MavMessage::HIL_ACTUATOR_CONTROLS(d) => {
                         let hs = &mut self.hil[vehicle];
                         if sync
@@ -698,7 +769,7 @@ impl Simulation {
                     self.link.battery(i, power.px4_port, &bytes);
                 }
                 let gz_mode = v.hil_tcp.as_ref().is_some_and(|c| c.gz_navsat);
-                let state_due = due(tick, rates.hil_state);
+                let state_due = truth_due(self.hil[i].truth_us, tick, dt, rates.hil_state);
                 // HIL MAVLink TCP link: stream sensors only over the dedicated
                 // TCP connection. Never emit a vehicle HEARTBEAT on this link.
                 if self.link.hil_tcp_connected(i) {
@@ -765,10 +836,17 @@ impl Simulation {
                     }
                     let sent_ns = self.hil_trace.as_ref().map(|_| crate::link::host_ns());
                     let delivered = self.link.send_batch(i, LinkChannel::HilTcp, &msgs);
+                    if state_due && matches!(delivered, Ok(1)) {
+                        if let Some(log) = &mut self.truth_trace {
+                            let _ = writeln!(log, "{i},{tick},{now_us}");
+                        }
+                    }
                     if let (Ok(1), Some(ns), Some(log)) = (delivered, sent_ns, &mut self.hil_trace)
                     {
                         let _ = writeln!(log, "S,{i},{now_us},0,{ns}");
                     }
+                } else {
+                    self.hil[i].truth_us = None;
                 }
             } else if self.link.udp_peer_count(i) > 0 {
                 // Generic HIL pass-through over UDP: stream HIL sensors to the
