@@ -1,7 +1,9 @@
 """Upload KestrelSim's box60 to a local PX4 SITL instance. Does not arm."""
+import argparse
 import math
 import time
-from pymavlink import mavutil
+
+X500_ORIGIN = (473979711, 85461637)
 
 def route(lat,lon):
     # Coordinates match src/autopilot/demo_mission.rs, relative to launch.
@@ -18,14 +20,19 @@ def route(lat,lon):
         yield (1,1,i,6 if nav else 2,cmd,int(i==0),1,a,b,-1 if cmd==178 else 0,math.nan if nav else 0,x,y,60 if nav else 0)
 
 if __name__=='__main__':
+    from pymavlink import mavutil
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--site',choices=['ironman','x500'],default='x500')
+    site=parser.parse_args().site
+    ref=X500_ORIGIN if site=='x500' else (485561400,-1233819400)
     m=mavutil.mavlink_connection("udpin:127.0.0.1:14540",source_system=253,source_component=191)
     hb=m.recv_match(type='HEARTBEAT',condition='HEARTBEAT.autopilot == 12',blocking=True,timeout=12)
     if not hb or hb.get_srcSystem()!=1 or hb.autopilot!=12 or hb.base_mode&128:
         raise SystemExit('Expected disarmed PX4 SITL SYSID 1')
     home=m.recv_match(type='HOME_POSITION',blocking=True,timeout=12)
-    if not home or abs(home.latitude-485561400)>200 or abs(home.longitude+1233819400)>200:
+    if not home or home.get_srcSystem()!=1 or abs(home.latitude-ref[0])>200 or abs(home.longitude-ref[1])>200:
         raise SystemExit('Unexpected test origin')
-    items=list(route(home.latitude/1e7,home.longitude/1e7))
+    items=list(route(ref[0]/1e7,ref[1]/1e7))  # Freeze coordinates across noisy HOME samples.
     m.mav.mission_count_send(1,1,len(items))
     requested=set()
     end=time.monotonic()+30

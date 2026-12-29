@@ -235,17 +235,39 @@ impl SensorModel {
 
     /// IMU specific force (m/s^2), body frame.
     pub fn accel_body(&mut self, truth: Vec3, seed: u64, dt: f64) -> Vec3 {
-        std::array::from_fn(|a| Self::sensor(truth[a], &self.acc, &mut self.acc_rw, a, seed, a as u64, dt))
+        std::array::from_fn(|a| {
+            Self::sensor(truth[a], &self.acc, &mut self.acc_rw, a, seed, a as u64, dt)
+        })
     }
 
     /// Gyroscope (rad/s), body frame.
     pub fn gyro_body(&mut self, truth: Vec3, seed: u64, dt: f64) -> Vec3 {
-        std::array::from_fn(|a| Self::sensor(truth[a], &self.gyro, &mut self.gyro_rw, a, seed, 10 + a as u64, dt))
+        std::array::from_fn(|a| {
+            Self::sensor(
+                truth[a],
+                &self.gyro,
+                &mut self.gyro_rw,
+                a,
+                seed,
+                10 + a as u64,
+                dt,
+            )
+        })
     }
 
     /// Magnetometer (gauss), body frame.
     pub fn mag_body(&mut self, truth: Vec3, seed: u64, dt: f64) -> Vec3 {
-        std::array::from_fn(|a| Self::sensor(truth[a], &self.mag, &mut self.mag_rw, a, seed, 20 + a as u64, dt))
+        std::array::from_fn(|a| {
+            Self::sensor(
+                truth[a],
+                &self.mag,
+                &mut self.mag_rw,
+                a,
+                seed,
+                20 + a as u64,
+                dt,
+            )
+        })
     }
 
     /// Barometer: absolute pressure (Pa).
@@ -273,9 +295,17 @@ impl SensorModel {
         truth_vel_ned: Vec3,
         truth_cog_deg: f64,
     ) -> (Vec3, Vec3, f64, f64, f64, u8) {
-        let period = if self.gps.period_s > 0.0 { self.gps.period_s } else { 1.0 / 250.0 };
+        let period = if self.gps.period_s > 0.0 {
+            self.gps.period_s
+        } else {
+            1.0 / 250.0
+        };
         if !self.gps_valid || t_sim - self.last_gps_t >= period - 1e-12 {
-            let dt_period = if self.gps_valid { t_sim - self.last_gps_t } else { period };
+            let dt_period = if self.gps_valid {
+                t_sim - self.last_gps_t
+            } else {
+                period
+            };
             let dt_period = dt_period.clamp(0.0, 2.0 * period);
             if self.gps_valid {
                 // Continuous random-walk: step each axis by ~drift * sqrt(dt),
@@ -354,7 +384,8 @@ mod tests {
                 satellites: 12,
                 cog_sigma_deg: 1.0,
                 period_s: 0.2,
-            },        }
+            },
+        }
     }
 
     #[test]
@@ -373,10 +404,8 @@ mod tests {
         let mut m = SensorModel::new(&cfg());
         let truth_pos = [10.0, 20.0, -30.0];
         let truth_vel = [1.0, 2.0, 0.5];
-        let (p1, _, eph, epv, _, sats) =
-            m.gps_fix(0.0, 1234, truth_pos, truth_vel, 90.0);
-        let (p2, _, _, _, _, _) =
-            m.gps_fix(0.1, 1234, truth_pos, truth_vel, 90.0);
+        let (p1, _, eph, epv, _, sats) = m.gps_fix(0.0, 1234, truth_pos, truth_vel, 90.0);
+        let (p2, _, _, _, _, _) = m.gps_fix(0.1, 1234, truth_pos, truth_vel, 90.0);
         // Same holdover fix (period 0.2) -> identical position.
         assert_eq!(p1, p2, "GPS position held between updates");
         assert!((eph - 3.0).abs() < 1e-9);
@@ -393,5 +422,64 @@ mod tests {
             let a2 = m2.accel_body([0.0; 3], seed, 0.004);
             assert_eq!(a1, a2, "accel streams must match");
         }
+    }
+}
+
+/// Statistical equivalent of PX4 v1.18.0 GZBridge::addGpsNoise, one
+/// transition per NavSat callback. The generator is local to the vehicle,
+/// unlike the C library RNG in the reference implementation.
+#[derive(Debug, Default)]
+pub struct GzGps {
+    position: Vec3,
+    velocity: Vec3,
+    samples: u64,
+}
+impl GzGps {
+    pub fn fix(&mut self, sysid: u8, mut geo: Vec3, mut vel: Vec3) -> Option<(Vec3, Vec3)> {
+        self.samples += 1;
+        // GZBridge uses the first fix to set its reference.
+        if self.samples == 1 {
+            return None;
+        }
+        let seed = self.samples ^ ((sysid as u64) << 48);
+        for i in 0..3 {
+            let scale = if i == 2 { 1.5 } else { 1. };
+            self.position[i] = 0.93 * self.position[i] + gauss(seed, 30 + i as u64, 0.008 * scale);
+            self.velocity[i] = 0.85 * self.velocity[i]
+                + gauss(seed, 40 + i as u64, if i == 2 { 0.012 } else { 0.01 });
+            // Deliberately identical angular scaling for longitude and latitude.
+            geo[i] += if i == 2 {
+                self.position[i]
+            } else {
+                (self.position[i] / 6_371_000.).to_degrees()
+            };
+            vel[i] += self.velocity[i];
+        }
+        Some((geo, vel))
+    }
+}
+#[test]
+fn gz_gps_reference_and_markov_statistics() {
+    let mut model = GzGps::default();
+    assert!(model.fix(1, [0.; 3], [0.; 3]).is_none());
+    let mut sum = [0.; 6];
+    let mut lag = [0.; 6];
+    let mut prev = [0.; 6];
+    for _ in 0..20000 {
+        let (pos, v) = model.fix(1, [0.; 3], [0.; 3]).unwrap();
+        for (j, x) in pos.into_iter().chain(v).enumerate() {
+            let x = if j < 2 { x.to_radians() * 6371000. } else { x };
+            sum[j] += x * x;
+            lag[j] += prev[j] * x;
+            prev[j] = x;
+        }
+    }
+    for (j, sigma) in [0.008, 0.008, 0.012, 0.01, 0.01, 0.012]
+        .into_iter()
+        .enumerate()
+    {
+        let rho = if j < 3 { 0.93 } else { 0.85 };
+        assert!((lag[j] / sum[j] - rho).abs() < 0.025);
+        assert!(((sum[j] / 20000. * (1. - rho * rho)).sqrt() / sigma - 1.).abs() < 0.08);
     }
 }

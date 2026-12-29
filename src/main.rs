@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
@@ -350,8 +350,6 @@ fn setup_simulation(
                     .and_then(|s| s.parse::<u32>().ok())
             });
             std::thread::spawn(move || {
-                let tick = Duration::from_secs_f64(dt);
-                let mut next = Instant::now();
                 let mut paused = stop_tick.is_some();
                 let mut pending_steps = stop_tick.unwrap_or(0);
                 loop {
@@ -377,13 +375,12 @@ fn setup_simulation(
                         // doesn't trigger a burst of catch-up ticks for the
                         // wall-clock time spent paused.
                         std::thread::sleep(Duration::from_millis(10));
-                        next = Instant::now();
                         continue;
                     }
                     if pending_steps > 0 {
                         pending_steps -= 1;
                     }
-                    if let Err(e) = sim.step() {
+                    if let Err(e) = sim.step_paced(!offline) {
                         error!("simulation stopped, retaining last snapshot: {e}");
                         break;
                     }
@@ -402,16 +399,6 @@ fn setup_simulation(
                             snap.armed = sim.armed(i);
                             snap.mode = sim.autopilot(i).map(|a| a.mode.name()).unwrap_or("HIL");
                         }
-                    }
-                    if offline {
-                        continue;
-                    }
-                    next += tick;
-                    let now = Instant::now();
-                    if next > now {
-                        std::thread::sleep(next - now);
-                    } else {
-                        next = now;
                     }
                 }
             });

@@ -30,6 +30,7 @@ pub struct IncomingPacket {
     pub channel: LinkChannel,
     pub source: Option<SocketAddr>,
     pub bytes: Vec<u8>,
+    pub received_ns: u64,
 }
 
 struct UdpEndpoint {
@@ -53,6 +54,7 @@ pub struct Link {
     seq_udp: Vec<u8>,
     seq_hil_tcp: Vec<u8>,
     rx_buf: Vec<u8>,
+    trace_clock: bool,
 }
 
 impl Link {
@@ -122,8 +124,25 @@ impl Link {
             identities,
             seq_udp: vec![0; n],
             seq_hil_tcp: vec![0; n],
+            trace_clock: std::env::var_os("KESTREL_TIMING").is_some(),
             rx_buf: vec![0; 65_535],
         })
+    }
+
+    /// Level-triggered readiness avoids losing a reply between the last
+    /// nonblocking read and entering the kernel. A disconnected HIL endpoint
+    /// waits on its listener so reconnects do not spin on EOF.
+    pub fn wait_hil(
+        &self,
+        pending: impl Fn(usize) -> bool,
+        deadline: std::time::Instant,
+    ) -> Result<(), String> {
+        let endpoints = self
+            .hil_tcp
+            .iter()
+            .enumerate()
+            .filter_map(|(i, h)| h.as_ref().filter(|_| pending(i)));
+        wait_readable(endpoints, deadline).map_err(|e| format!("HIL socket wait: {e}"))
     }
 
     pub fn len(&self) -> usize {
@@ -182,6 +201,7 @@ impl Link {
                 out.push(IncomingPacket {
                     vehicle: i,
                     channel: LinkChannel::Udp,
+                    received_ns: 0,
                     source: Some(src),
                     bytes,
                 });
@@ -215,11 +235,13 @@ impl Link {
                                 break;
                             }
                             Ok(len) => {
+                                let received_ns = if self.trace_clock { host_ns() } else { 0 };
                                 hil.pending.extend_from_slice(&self.rx_buf[..len]);
                                 for bytes in frames(&mut hil.pending) {
                                     out.push(IncomingPacket {
                                         vehicle: i,
                                         channel: LinkChannel::HilTcp,
+                                        received_ns,
                                         source: hil.peer,
                                         bytes,
                                     });
@@ -349,4 +371,121 @@ fn split_and_coalesced_tcp_frames() {
         assert_eq!(got, want);
         assert!(buf.is_empty());
     }
+}
+
+impl Link {
+    pub fn battery(&self, i: usize, port: u16, bytes: &[u8]) {
+        let _ = self.udp[i]
+            .socket
+            .send_to(bytes, (std::net::Ipv4Addr::LOCALHOST, port));
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn host_ns() -> u64 {
+    use rustix::time::{clock_gettime, ClockId};
+    let t = clock_gettime(ClockId::Monotonic);
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+}
+
+#[cfg(windows)]
+pub(crate) fn host_ns() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_nanos() as u64
+}
+
+fn wait_readable<'a>(
+    endpoints: impl Iterator<Item = &'a HilTcpEndpoint>,
+    deadline: std::time::Instant,
+) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use rustix::event::{poll, PollFd, PollFlags};
+        let mut fds: Vec<_> = endpoints
+            .map(|e| match &e.stream {
+                Some(s) => PollFd::new(s, PollFlags::IN),
+                None => PollFd::new(&e.listener, PollFlags::IN),
+            })
+            .collect();
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            let timeout = rustix::time::Timespec::try_from(left)
+                .map_err(|_| std::io::ErrorKind::InvalidInput)?;
+            match poll(&mut fds, Some(&timeout)) {
+                Err(rustix::io::Errno::INTR) => continue,
+                result => {
+                    result?;
+                    break;
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Networking::WinSock::{
+            WSAGetLastError, WSAPoll, POLLRDNORM, WSAEINTR, WSAPOLLFD,
+        };
+        let mut fds: Vec<_> = endpoints
+            .map(|e| WSAPOLLFD {
+                fd: e
+                    .stream
+                    .as_ref()
+                    .map_or_else(|| e.listener.as_raw_socket(), |s| s.as_raw_socket())
+                    as _,
+                events: POLLRDNORM,
+                revents: 0,
+            })
+            .collect();
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            let ms = left.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32;
+            // SAFETY: each socket is borrowed for the wait and fds is a live, contiguous array.
+            if unsafe { WSAPoll(fds.as_mut_ptr(), fds.len() as u32, ms) } >= 0 {
+                break;
+            }
+            let code = unsafe { WSAGetLastError() };
+            if code != WSAEINTR {
+                return Err(std::io::Error::from_raw_os_error(code));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn hil_readiness_survives_timeout_partial_data_and_disconnect() {
+    use std::time::Instant;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut e = HilTcpEndpoint {
+        listener,
+        local_addr: addr,
+        stream: None,
+        peer: None,
+        pending: Vec::new(),
+    };
+    let deadline = Instant::now() + Duration::from_millis(4);
+    wait_readable([&e].into_iter(), deadline).unwrap();
+    assert!(Instant::now() >= deadline);
+    let mut peer = TcpStream::connect(addr).unwrap();
+    let wait = |e: &HilTcpEndpoint| {
+        wait_readable([e].into_iter(), Instant::now() + Duration::from_millis(500)).unwrap()
+    };
+    wait(&e);
+    let socket = e.listener.accept().unwrap().0;
+    socket.set_nonblocking(true).unwrap();
+    e.stream = Some(socket);
+    for byte in [0xfd, 1] {
+        peer.write_all(&[byte]).unwrap();
+        wait(&e);
+        let mut b = [0];
+        e.stream.as_mut().unwrap().read_exact(&mut b).unwrap();
+        assert_eq!(b, [byte]);
+    }
+    drop(peer);
+    wait(&e);
+    assert_eq!(e.stream.as_mut().unwrap().read(&mut [0]).unwrap(), 0);
 }

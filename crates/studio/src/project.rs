@@ -29,10 +29,12 @@ impl Project {
         }
         if let Some((base, k)) = key.split_once("/physics/") {
             if let Some(raw) = self.edits.get(&format!("{base}/physics")) {
-                return serde_json::from_str::<Value>(raw)
+                if let Some(value) = serde_json::from_str::<Value>(raw)
                     .ok()
                     .and_then(|v| v.pointer(&format!("/{k}")).map(Value::to_string))
-                    .unwrap_or_default();
+                {
+                    return value;
+                }
             }
         }
         match self.data.pointer(key) {
@@ -47,8 +49,21 @@ impl Project {
             .map_err(|e| e.to_string())?;
         for (path, s) in &self.edits {
             if path.contains("/fdm/physics/") {
+                if let Some((base, _)) = path.split_once("/physics/power/") {
+                    let body = raw
+                        .pointer_mut(&format!("{base}/physics"))
+                        .ok_or("请先启用工作台")?;
+                    let mut power =
+                        serde_json::to_value(kestrel_config::physics::Power::default()).unwrap();
+                    if let Some(set) = body["power"].as_object() {
+                        power.as_object_mut().unwrap().extend(set.clone());
+                    }
+                    body["power"] = power;
+                }
                 let dst = raw.pointer_mut(path).ok_or("请先启用物理参数")?;
-                *dst = if dst.is_boolean() {
+                *dst = if path.ends_with("/cells") || path.ends_with("/px4_port") {
+                    Value::from(s.parse::<u16>().map_err(|_| "电池串数和端口需为整数")?)
+                } else if dst.is_boolean() {
                     Value::Bool(s.parse().map_err(|_| "旋向无效")?)
                 } else {
                     let x = s.trim().parse::<f64>().map_err(|_| "请输入完整数值")?;
@@ -243,4 +258,26 @@ mod tests {
         fs::write(&p.path, "changed").unwrap();
         assert!(p.save().is_err());
     }
+}
+
+#[test]
+fn legacy_physics_accepts_new_power_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("power.json");
+    std::fs::copy(crate::root().join("config/ironman650_payload.json"), &file).unwrap();
+    let mut project = Project::open(file.clone()).unwrap();
+    let base = "/vehicles/0/fdm/physics/power";
+    for (key, val) in [
+        ("enabled", "true"),
+        ("cells", "5"),
+        ("px4_port", "14280"),
+        ("kv", "380"),
+    ] {
+        project.edits.insert(format!("{base}/{key}"), val.into());
+    }
+    project.save().unwrap();
+    let loaded = Project::open(file).unwrap();
+    assert_eq!(loaded.value(&format!("{base}/cells")), "5");
+    assert_eq!(loaded.value(&format!("{base}/enabled")), "true");
+    assert_eq!(loaded.value(&format!("{base}/px4_port")), "14280");
 }

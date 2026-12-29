@@ -18,7 +18,67 @@ pub struct Motor {
     pub fall: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Power {
+    pub enabled: bool,
+    pub cells: u8,
+    pub capacity_ah: f64,
+    pub resistance: f64,
+    pub efficiency: f64,
+    pub aux_w: f64,
+    pub initial_soc: f64,
+    pub kv: f64,
+    pub diameter_in: f64,
+    pub ct: f64,
+    pub cq: f64,
+    pub px4_port: u16,
+}
+impl Default for Power {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            cells: 6,
+            capacity_ah: 8.,
+            resistance: 0.024,
+            efficiency: 0.82,
+            aux_w: 8.,
+            initial_soc: 1.,
+            kv: 420.,
+            diameter_in: 12.,
+            ct: 0.071,
+            cq: 0.0044,
+            px4_port: 0,
+        }
+    }
+}
+impl Power {
+    pub fn coefficients(&self) -> Result<(f64, f64, f64), String> {
+        if !(2..=10).contains(&self.cells)
+            || !(0.1..=200.).contains(&self.capacity_ah)
+            || !(0.0..=1.).contains(&self.resistance)
+            || !(0.1..=1.).contains(&self.efficiency)
+            || !(0.0..=1000.).contains(&self.aux_w)
+            || !(0.0..=1.).contains(&self.initial_soc)
+            || !(50.0..=3000.).contains(&self.kv)
+            || !(2.0..=40.).contains(&self.diameter_in)
+            || !(0.001..=0.5).contains(&self.ct)
+            || !(0.00001..=0.1).contains(&self.cq)
+        {
+            return Err("请检查电机、桨叶和电池参数".into());
+        }
+        let d = self.diameter_in * 0.0254;
+        let tau = std::f64::consts::TAU;
+        Ok((
+            self.kv * 3.7 * self.cells as f64 * 0.87 * tau / 60.,
+            1.225 * self.ct * d.powi(4) / tau.powi(2),
+            d * self.cq / self.ct,
+        ))
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Physics {
+    #[serde(default)]
+    pub power: Power,
     pub model: String,
     pub mass: f64,
     pub cg: Vec3,
@@ -114,6 +174,7 @@ impl Physics {
         };
         Some(Self {
             model: name.into(),
+            power: Power::default(),
             mass,
             cg: [0.; 3],
             inertia: [diag[0], diag[1], diag[2], 0., 0., 0.],
@@ -135,6 +196,18 @@ impl Physics {
                 pos: [0.; 3],
             }),
         })
+    }
+    pub fn resolved_motors(&self) -> Result<[Motor; 4], String> {
+        let mut motors = self.motors.clone();
+        if self.power.enabled {
+            let (omega, k, arm) = self.power.coefficients()?;
+            for m in &mut motors {
+                m.omega = omega;
+                m.k = k;
+                m.arm = arm;
+            }
+        }
+        Ok(motors)
     }
     pub fn assemble(&self) -> Result<Assembly, String> {
         let valid = |x: Vec3| x.iter().all(|v| v.abs() <= 100.);
@@ -158,7 +231,7 @@ impl Physics {
             return Err("惯量矩阵须正定，且主惯量须满足三角不等式".into());
         }
         let mut thrust = 0.;
-        for m in &self.motors {
+        for m in &self.resolved_motors()? {
             if !valid(m.pos)
                 || ![m.omega, m.k, m.arm, m.rise, m.fall]
                     .into_iter()
@@ -219,5 +292,19 @@ fn shifted_point_mass() {
     p.inertia[3] = 1.;
     assert!(p.assemble().is_err());
     p.inertia = [1., 1., 3., 0., 0., 0.];
+    assert!(p.assemble().is_err());
+}
+
+#[test]
+fn selected_motor_kit_and_validation() {
+    let mut p = Physics::preset("IronMan650").unwrap();
+    assert_eq!(p.resolved_motors().unwrap()[0].omega, 850.);
+    p.power.enabled = true;
+    let m = p.resolved_motors().unwrap();
+    assert!((m[0].omega * 60. / std::f64::consts::TAU - 8111.88).abs() < 0.01);
+    let base = p.assemble().unwrap();
+    p.power.diameter_in *= 2.;
+    assert!((p.assemble().unwrap().thrust / base.thrust - 16.).abs() < 1e-8);
+    p.power.cells = 11;
     assert!(p.assemble().is_err());
 }

@@ -17,11 +17,11 @@ Request frame:
     cmd = 3 (SHUTDOWN): [u8 3] (no response)
 
 Response to STEP / RESET:
-    [u8 0][N * 30 * f64 LE records]
+    [u8 0][N * 35 * f64 LE records]
 or, on error:
     [u8 1][u32 LE length][utf8 error message]
 
-Record layout (30 f64 per vehicle):
+Record layout (35 f64 per vehicle):
     0  lat_geod_deg
     1  lon_deg
     2  alt_msl_m (h-sl)
@@ -46,6 +46,7 @@ Record layout (30 f64 per vehicle):
     24..27 engine rpm (engines 0..3)
     28 abs_pressure_pa
     29 temperature_k
+    30..34 battery V, A, SOC fraction, discharged mAh, delivered Wh
 """
 
 import json
@@ -53,6 +54,7 @@ import math
 import random
 import os
 import struct
+from time import perf_counter_ns
 import sys
 
 FT_TO_M = 0.3048
@@ -67,7 +69,7 @@ CMD_SHUTDOWN = 3
 STATUS_OK = 0
 STATUS_ERROR = 1
 
-RECORD_LEN = 30
+RECORD_LEN = 35
 
 
 def _setup_protocol_stream():
@@ -397,6 +399,7 @@ class Vehicle:
             rpm[3],
             g("atmosphere/P-psf") * PSF_TO_PA,
             g("atmosphere/T-R") * (5.0 / 9.0),
+            *(self.quad.battery.record() if self.quad and self.quad.battery else [0.]*5),
         ]
 
 
@@ -451,6 +454,8 @@ def main():
         send_json({"ok": False, "error": "initialisation failed: %s" % exc})
         return 1
 
+    trace = open("bridge.csv", "w") if "KESTREL_TIMING" in os.environ else None
+    tick = 0
     stdin = sys.stdin.buffer
     try:
         while True:
@@ -464,6 +469,10 @@ def main():
                 payload = read_exact(stdin, payload_len)
                 if payload is None:
                     break
+                if trace:
+                    tick += 1
+                    begin = perf_counter_ns()
+                    integration = 0
                 values = struct.unpack("<%dd" % (4 + 4 * n), payload)
                 # values[0] = dt from the Rust scheduler (fdm dt is fixed at init)
                 wind = values[1:4]
@@ -473,10 +482,19 @@ def main():
                         controls = values[base : base + 4]
                         vehicle.apply_wind(wind)
                         vehicle.apply_controls(controls)
+                        if trace:
+                            before = perf_counter_ns()
                         ok = vehicle.fdm.run()
+                        if trace:
+                            integration += perf_counter_ns() - before
                         if ok is False:
                             raise RuntimeError("JSBSim run() failed for model '%s'" % vehicle.model)
-                    send_records([vehicle.record() for vehicle in vehicles])
+                    records = [vehicle.record() for vehicle in vehicles]
+                    if trace:
+                        compute = perf_counter_ns() - begin
+                    send_records(records)
+                    if trace:
+                        trace.write(f"{tick},{compute},{integration}\n")
                 except Exception as exc:
                     send_error("step failed: %s" % exc)
                     return 1
@@ -501,6 +519,9 @@ def main():
         except Exception:
             pass
         return 1
+    finally:
+        if trace:
+            trace.close()
     return 0
 
 

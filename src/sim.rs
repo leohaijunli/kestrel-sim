@@ -13,7 +13,7 @@
 //! 5. append a decimated row to the optional CSV log.
 
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{BufWriter, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -86,6 +86,8 @@ struct HilVehicleState {
     command: ActuatorCommand,
     armed: bool,
     timing: Timing,
+    battery_seq: u8,
+    gz_gps: crate::sensor_model::GzGps,
     last_rx_time: Option<f64>,
     sensors: Option<crate::sensor_model::SensorModel>,
 }
@@ -128,6 +130,12 @@ struct LogRow<'a> {
     act1: String,
     act2: String,
     act3: String,
+    volts: f64,
+    amps: f64,
+    soc: f64,
+    used_mah: f64,
+    used_wh: f64,
+    rpm_mean: f64,
 }
 
 struct CsvLog {
@@ -164,6 +172,9 @@ pub struct Simulation {
     sim_time: f64,
     tick: u64,
     shut_down: bool,
+    deadline: Option<Instant>,
+    trace: Option<BufWriter<File>>,
+    hil_trace: Option<BufWriter<File>>,
 }
 
 impl Simulation {
@@ -216,6 +227,8 @@ impl Simulation {
                 command: ActuatorCommand::zero(config.vehicles[i].fdm.kind().actuator_channels()),
                 armed: false,
                 timing: Timing::default(),
+                battery_seq: 0,
+                gz_gps: Default::default(),
                 last_rx_time: None,
                 sensors: if config.vehicles[i].sensors.enabled {
                     Some(crate::sensor_model::SensorModel::new(
@@ -257,6 +270,21 @@ impl Simulation {
             sim_time: 0.0,
             tick: 0,
             shut_down: false,
+            deadline: None,
+            hil_trace: if std::env::var_os("KESTREL_TIMING").is_some() {
+                Some(BufWriter::new(
+                    File::create("rust_hil.csv").map_err(|e| e.to_string())?,
+                ))
+            } else {
+                None
+            },
+            trace: if std::env::var_os("KESTREL_TIMING").is_some() {
+                Some(BufWriter::new(
+                    File::create("scheduler.csv").map_err(|e| e.to_string())?,
+                ))
+            } else {
+                None
+            },
         })
     }
 
@@ -303,45 +331,44 @@ impl Simulation {
 
     /// Advance by exactly one fixed timestep.
     pub fn step(&mut self) -> Result<(), String> {
+        self.step_paced(false)
+    }
+
+    /// Receive the previous frame's controls and integrate before waiting for
+    /// the next emission. Armed synchronous HIL stays paced even in offline mode.
+    pub fn step_paced(&mut self, realtime: bool) -> Result<(), String> {
         // 1. Receive and dispatch incoming MAVLink.
         // PX4 lockstep uses the preceding HIL_SENSOR timestamp. Never wait
         // indefinitely on a stalled/disconnected peer or during startup.
         let sent_us = (self.sim_time * 1e6).round() as u64;
         let period = Duration::from_secs_f64(self.config.dt);
-        let sync = |i: usize| {
-            self.config.vehicles[i]
-                .hil_tcp
-                .as_ref()
-                .is_some_and(|c| c.sync_actuators)
-        };
-        // Pace from the actual preceding emission, never repay scheduler debt.
-        if let Some(last) = self
+        let start = Instant::now();
+        let previous = self
             .hil
             .iter()
-            .enumerate()
-            .filter(|(i, h)| sync(*i) && h.armed)
-            .filter_map(|(_, h)| h.timing.sent)
-            .max()
-        {
-            std::thread::sleep(period.saturating_sub(last.elapsed()));
-        }
-        let start = Instant::now();
+            .zip(&self.config.vehicles)
+            .filter(|(h, v)| h.armed && v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators))
+            .filter_map(|(h, _)| h.timing.sent)
+            .max();
+        // Preserve the former reply budget (one frame plus 20 ms grace),
+        // anchored to the emission instead of restarting after a sleep.
+        let timeout = previous.unwrap_or(start) + period + Duration::from_millis(20);
         loop {
             for pkt in self.link.poll_recv() {
                 self.handle_packet(&pkt)?;
             }
-            if self.hil.iter().enumerate().all(|(i, h)| {
-                !h.armed
-                    || h.timing.reply >= sent_us
-                    || !self.config.vehicles[i]
+            let pending = |i: usize| {
+                self.hil[i].armed
+                    && self.hil[i].timing.reply < sent_us
+                    && self.config.vehicles[i]
                         .hil_tcp
                         .as_ref()
                         .is_some_and(|c| c.sync_actuators)
-            }) || start.elapsed() >= Duration::from_millis(20)
-            {
+            };
+            if !(0..self.hil.len()).any(pending) || Instant::now() >= timeout {
                 break;
             }
-            std::thread::sleep(Duration::from_micros(150));
+            self.link.wait_hil(pending, timeout)?;
         }
         for (i, h) in self.hil.iter_mut().enumerate() {
             if self.config.vehicles[i]
@@ -354,6 +381,7 @@ impl Simulation {
                     .map_err(|e| format!("vehicle {i} at {sent_us} us: {e}"))?;
             }
         }
+        let received = Instant::now();
         // 2. Actuator commands.
         let dt = self.config.dt;
         let n = self.config.vehicles.len();
@@ -371,15 +399,40 @@ impl Simulation {
             commands.push(cmd);
         }
 
+        let before = Instant::now();
         // 3. Advance flight dynamics.
         self.backend
             .step_all(&commands, self.config.wind_ned_mps, dt)?;
+        let after = Instant::now();
         self.last_commands = commands;
         self.tick += 1;
         self.sim_time = self.tick as f64 * dt;
 
         // 4. Emit telemetry / HIL sensors.
+        let paced = realtime || previous.is_some();
+        let target = self.deadline.unwrap_or(start + period);
+        if paced {
+            let remaining = target.saturating_duration_since(Instant::now());
+            if !remaining.is_zero() {
+                std::thread::sleep(remaining);
+            }
+        }
+        let emitted = Instant::now();
+        self.deadline = paced.then(|| next_deadline(target, period, emitted));
         self.emit_telemetry();
+        if let Some(log) = &mut self.trace {
+            writeln!(
+                log,
+                "{},{},{},{},{},{}",
+                self.tick,
+                previous.is_some() as u8,
+                received.duration_since(start).as_nanos(),
+                after.duration_since(before).as_nanos(),
+                emitted.duration_since(after).as_nanos(),
+                emitted.saturating_duration_since(target).as_nanos()
+            )
+            .map_err(|e| e.to_string())?;
+        }
 
         // 5. State snapshots for visual frontends (decimated to ~30 Hz).
         let rates = Rates::new(dt);
@@ -403,8 +456,7 @@ impl Simulation {
                 return Err(format!("duration must be finite and >= 0 (got {d})"));
             }
         }
-        let mut deadline = Instant::now();
-        let period = Duration::from_secs_f64(self.config.dt);
+        self.deadline = None;
         let start_sim = self.sim_time;
         while !crate::studio_control::stopping() {
             if let Some(d) = duration_s {
@@ -412,14 +464,7 @@ impl Simulation {
                     break;
                 }
             }
-            self.step()?;
-            if realtime {
-                // A missed real-time deadline is discarded even across disarm.
-                // Never advance several ticks to catch up with a previous stall.
-                let now = Instant::now();
-                deadline = next_deadline(deadline, period, now);
-                std::thread::sleep(deadline.saturating_duration_since(now));
-            }
+            self.step_paced(realtime)?;
         }
         Ok(())
     }
@@ -460,6 +505,18 @@ impl Simulation {
         }
         let (msgs, _consumed) = decode_available(&pkt.bytes);
         for (hdr, msg) in msgs {
+            if pkt.channel == LinkChannel::HilTcp {
+                if let (Some(trace), MavMessage::HIL_ACTUATOR_CONTROLS(d)) =
+                    (&mut self.hil_trace, &msg)
+                {
+                    writeln!(
+                        trace,
+                        "R,{},{},{},{}",
+                        pkt.vehicle, d.time_usec, hdr.sequence, pkt.received_ns
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
             self.handle_message(pkt.vehicle, pkt.channel, &hdr, &msg);
         }
         Ok(())
@@ -532,10 +589,20 @@ impl Simulation {
                     _ => None,
                 };
                 if let Some(raw) = raw {
-                    let cmd =
+                    let mut cmd =
                         v.resolved_hil_encoding()
                             .decode(kind, &raw, v.hil_channels.as_deref());
                     let hs = &mut self.hil[vehicle];
+                    // The Gazebo X500 ESC maps an armed unit command to
+                    // 150..1000 rad/s. Disarmed frames exit before this mapping.
+                    if hs.armed && sync {
+                        let min = v.hil_tcp.as_ref().map_or(0., |c| c.esc_idle_fraction);
+                        if min > 0. {
+                            for u in &mut cmd.channels {
+                                *u = armed_esc(*u, min);
+                            }
+                        }
+                    }
                     hs.command = cmd;
                     hs.last_rx_time = Some(self.sim_time);
                 }
@@ -602,6 +669,36 @@ impl Simulation {
                     let _ = self.link.send_batch(i, LinkChannel::Udp, &msgs);
                 }
             } else if hil_tcp {
+                if let Some(power) = v
+                    .jsbsim()
+                    .physics
+                    .as_ref()
+                    .map(|p| &p.power)
+                    .filter(|p| p.enabled && p.px4_port > 0 && due(tick, steps_for(0.1, dt)))
+                {
+                    let [volts, amps, soc, mah, wh] = telem.power;
+                    let mut cells = [u16::MAX; 10];
+                    cells[..power.cells as usize]
+                        .fill((volts * 1000. / power.cells as f64).round() as u16);
+                    let msg = MavMessage::BATTERY_STATUS(BATTERY_STATUS_DATA {
+                        voltages: cells,
+                        current_battery: (amps * 100.).round() as i16,
+                        current_consumed: mah.round() as i32,
+                        energy_consumed: (wh * 36.).round() as i32,
+                        battery_remaining: (soc * 100.).round() as i8,
+                        temperature: i16::MAX,
+                        ..BATTERY_STATUS_DATA::DEFAULT
+                    });
+                    let bytes = crate::mavlink_io::encode_batch(
+                        v.sysid,
+                        180,
+                        &mut self.hil[i].battery_seq,
+                        &[msg],
+                    );
+                    self.link.battery(i, power.px4_port, &bytes);
+                }
+                let gz_mode = v.hil_tcp.as_ref().is_some_and(|c| c.gz_navsat);
+                let state_due = due(tick, rates.hil_state);
                 // HIL MAVLink TCP link: stream sensors only over the dedicated
                 // TCP connection. Never emit a vehicle HEARTBEAT on this link.
                 if self.link.hil_tcp_connected(i) {
@@ -619,7 +716,7 @@ impl Simulation {
                                 sm,
                                 dt,
                             ));
-                            if due(tick, rates.hil_gps) {
+                            if !gz_mode && due(tick, rates.hil_gps) {
                                 msgs.push(hil_gps_message(
                                     &state,
                                     &home,
@@ -628,7 +725,7 @@ impl Simulation {
                                     sm,
                                 ));
                             }
-                            if due(tick, rates.hil_state) {
+                            if state_due {
                                 msgs.push(hil_state_quaternion_message(
                                     &state,
                                     &telem,
@@ -642,17 +739,36 @@ impl Simulation {
                         None => {
                             // Legacy HIL stream (no sensor model).
                             msgs.push(hil_sensor_message_legacy(&state, &telem, now_us));
-                            if due(tick, rates.hil_gps) {
+                            if !gz_mode && due(tick, rates.hil_gps) {
                                 msgs.push(hil_gps_message_legacy(&state, now_us));
                             }
-                            if due(tick, rates.hil_state) {
+                            if state_due {
                                 msgs.push(hil_state_quaternion_message_legacy(
                                     &state, &telem, now_us,
                                 ));
                             }
                         }
                     }
-                    let _ = self.link.send_batch(i, LinkChannel::HilTcp, &msgs);
+                    if v.hil_tcp.as_ref().is_some_and(|c| c.gz_x500_rates) {
+                        if let Some(MavMessage::HIL_SENSOR(sensor)) = msgs.first_mut() {
+                            sensor.fields_updated = mavlink::dialects::ardupilotmega::HilSensorUpdatedFlags::from_bits_truncate(x500_sensor_mask(tick));
+                        }
+                    }
+                    if gz_mode && navsat_due(tick, dt) {
+                        msgs.extend(crate::mavlink_io::gz_gps_message(
+                            &mut self.hil[i].gz_gps,
+                            v.sysid,
+                            &state,
+                            now_us,
+                            v.sensors.gps.satellites,
+                        ));
+                    }
+                    let sent_ns = self.hil_trace.as_ref().map(|_| crate::link::host_ns());
+                    let delivered = self.link.send_batch(i, LinkChannel::HilTcp, &msgs);
+                    if let (Ok(1), Some(ns), Some(log)) = (delivered, sent_ns, &mut self.hil_trace)
+                    {
+                        let _ = writeln!(log, "S,{i},{now_us},0,{ns}");
+                    }
                 }
             } else if self.link.udp_peer_count(i) > 0 {
                 // Generic HIL pass-through over UDP: stream HIL sensors to the
@@ -799,6 +915,12 @@ impl Simulation {
                 act1: format!("{:.4}", cmd.get(1)),
                 act2: format!("{:.4}", cmd.get(2)),
                 act3: format!("{:.4}", cmd.get(3)),
+                volts: telem.power[0],
+                amps: telem.power[1],
+                soc: telem.power[2],
+                used_mah: telem.power[3],
+                used_wh: telem.power[4],
+                rpm_mean: telem.engine_rpm.iter().sum::<f64>() / 4.,
             };
             if let Some(log) = self.log.as_mut() {
                 log.writer
@@ -888,15 +1010,82 @@ fn sync_window_and_watchdog() {
     assert_eq!(t.streak, 0);
 }
 
-fn next_deadline(last: Instant, period: Duration, now: Instant) -> Instant {
-    (last + period).max(now)
+// Keep the absolute phase for small wake-up jitter, but never compress the
+// next interval below 75% of a period. A stall discards all scheduler debt.
+fn next_deadline(target: Instant, period: Duration, emitted: Instant) -> Instant {
+    if emitted.saturating_duration_since(target) > period / 4 {
+        emitted + period
+    } else {
+        target + period
+    }
 }
+
 #[test]
 fn realtime_discards_scheduler_debt() {
+    let target = Instant::now();
+    let period = Duration::from_millis(4);
+    for late in [Duration::from_micros(1001), Duration::from_secs(20)] {
+        let resume = target + late;
+        assert_eq!(next_deadline(target, period, resume), resume + period);
+    }
+}
+
+#[test]
+fn small_wakeup_jitter_does_not_accumulate() {
     let start = Instant::now();
     let period = Duration::from_millis(4);
-    let resume = start + Duration::from_secs(20);
-    let first = next_deadline(start, period, resume);
-    assert_eq!(first, resume);
-    assert_eq!(next_deadline(first, period, resume), resume + period);
+    let mut target = start;
+    for _ in 0..250 {
+        target = next_deadline(target, period, target + Duration::from_micros(100));
+    }
+    assert_eq!(target, start + Duration::from_secs(1));
+}
+
+fn armed_esc(command: f64, idle: f64) -> f64 {
+    idle + (1. - idle) * command.clamp(0., 1.)
+}
+
+#[test]
+fn x500_esc_range() {
+    for (command, rad_s) in [
+        (-0.1, 150.),
+        (0., 150.),
+        (0.5, 575.),
+        (1., 1000.),
+        (1.1, 1000.),
+    ] {
+        assert!((1000. * armed_esc(command, 0.15) - rad_s).abs() < 1e-9);
+    }
+}
+
+// Fractional rate divider: 30 Hz is not an integer divisor of 250 Hz.
+fn navsat_due(tick: u64, dt: f64) -> bool {
+    let index = |t: u64| (t as f64 * dt * 30. + 1e-9).floor() as u64;
+    tick == 1 || index(tick.saturating_sub(1)) > index(tick.saturating_sub(2))
+}
+#[test]
+fn navsat_rate_is_unbiased() {
+    let ticks: Vec<_> = (1..=2500).filter(|t| navsat_due(*t, 0.004)).collect();
+    assert_eq!(ticks.len(), 300);
+    assert!(ticks.windows(2).all(|w| matches!(w[1] - w[0], 8 | 9)));
+}
+
+// PX4 SimulatorMavlink::SensorSource bit groups. The X500 has no pitot tube.
+fn x500_sensor_mask(tick: u64) -> u32 {
+    let phase = tick.saturating_sub(1) % 5;
+    let mag = if matches!(phase, 0 | 3) { 0x1c0 } else { 0 };
+    let baro = if phase == 0 { 0x1a00 } else { 0 };
+    0x3f | mag | baro
+}
+
+#[test]
+fn x500_sensor_update_counts() {
+    for (mask, count) in [(0x3f, 250), (0x1c0, 100), (0x1a00, 50), (0x400, 0)] {
+        assert_eq!(
+            (1..=250)
+                .filter(|t| x500_sensor_mask(*t) & mask == mask)
+                .count(),
+            count
+        );
+    }
 }

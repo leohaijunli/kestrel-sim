@@ -1,8 +1,21 @@
 import unittest, jsbsim, math
 from jsbsim_bridge import Vehicle
-from quad_profiles import PROFILES
+from quad_profiles import PROFILES, Quad
 
 class ProfileTest(unittest.TestCase):
+    def test_rotor_drag_algebra(self):
+        quad = object.__new__(Quad)
+        quad.p = dict(PROFILES['X500'], motors=[dict(pos=(.2, .1, -.05))])
+        quad.speed = [-500.]
+        state = {'velocities/u-aero-fps': 2/.3048, 'velocities/v-aero-fps': -1/.3048,
+                 'velocities/p-rad_sec': 2, 'velocities/q-rad_sec': 1, 'velocities/r-rad_sec': 3}
+        quad.rotor_drag(state)
+        for axis, v in [('x', 1.65), ('y', -.3)]:
+            self.assertAlmostEqual(state[f'external_reactions/drag{axis}0/magnitude']*4.44822161526,
+                                   -500*v*8.06428e-5)
+            self.assertAlmostEqual(state[f'external_reactions/rolling{axis}/magnitude-lbsft']*1.355817948,
+                                   -500*v*1e-6)
+
     def test_structure_contact(self):
         for model in PROFILES:
             with self.subTest(model=model):
@@ -31,6 +44,23 @@ class ProfileTest(unittest.TestCase):
             self.assertGreater(rec[10],0.)
             v.apply_controls([0.,1.,0.,0.])
             self.assertAlmostEqual(v.record()[21],2e-5*(500.*(1.-math.exp(-.004/.03)))**2)
+
+    def test_pack(self):
+        from quad_profiles import Battery
+        spec = dict(cells=6,capacity_ah=8.,resistance=.024,initial_soc=1.,efficiency=.8,aux_w=8.)
+        pack = Battery(spec)
+        self.assertAlmostEqual(pack.voltage,25.2)
+        pack.step(240.,1.)
+        self.assertAlmostEqual(pack.current*pack.voltage,308.)
+        self.assertAlmostEqual(pack.voltage,25.2-.024*pack.current)
+        self.assertAlmostEqual(pack.wh,308./3600)
+        self.assertAlmostEqual(pack.soc,1.-pack.mah/8000)
+        v=pack.voltage
+        pack.step(0.,1.)
+        self.assertGreater(pack.voltage,v)
+        pack.step(500.,1e6)
+        self.assertEqual(pack.scale(),0.)
+        self.assertAlmostEqual(pack.mah,8000.)
 
     def test_hover(self):
         for model,p in PROFILES.items():

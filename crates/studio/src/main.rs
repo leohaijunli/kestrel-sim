@@ -100,6 +100,7 @@ enum Msg {
     Speed(&'static str),
     Browse,
     Physics(bool),
+    PowerKit(usize),
     Section(usize),
     Projection(usize),
     Verify,
@@ -499,6 +500,28 @@ impl Studio {
                 Ok(None) => {}
                 Err(e) => self.status = e,
             },
+            Msg::PowerKit(i) => {
+                let (kv, d, ct, cq) = match i {
+                    0 => ("420", "12", "0.071", "0.0044"),
+                    1 => ("380", "13", "0.069", "0.0042"),
+                    _ => ("340", "14", "0.068", "0.0041"),
+                };
+                for (key, val) in [
+                    ("kv", kv),
+                    ("diameter_in", d),
+                    ("ct", ct),
+                    ("cq", cq),
+                    ("enabled", "true"),
+                ] {
+                    self.project.edits.insert(
+                        format!("/vehicles/{}/fdm/physics/power/{key}", self.vehicle),
+                        val.into(),
+                    );
+                }
+                self.invalidate();
+                self.props.clear();
+                self.selected = None;
+            }
             Msg::Section(i) => self.physics_section = i,
             Msg::Physics(enable) => {
                 let path = format!("/vehicles/{}/fdm", self.vehicle);
@@ -1988,7 +2011,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.7.2").color(MUTED)
+            text("KestrelSim   /   Studio v0.7.3").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

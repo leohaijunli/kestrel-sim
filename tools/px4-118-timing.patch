@@ -1,0 +1,54 @@
+diff --git a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
+index bf05f60..888fb74 100644
+--- a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
++++ b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
+@@ -34,6 +34,19 @@
+  ****************************************************************************/
+ 
+ #include "SimulatorMavlink.hpp"
++#include <sys/syscall.h>
++#include <unistd.h>
++#include <cstdio>
++#include <cstdlib>
++
++// Linux SITL only. Bypass PX4's simulated CLOCK_MONOTONIC.
++static unsigned long long host_ns()
++{
++    timespec ts{};
++    ::syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &ts);
++    return static_cast<unsigned long long>(ts.tv_sec) * 1000000000ULL + ts.tv_nsec;
++}
++
+ 
+ #include <px4_platform_common/log.h>
+ #include <px4_platform_common/time.h>
+@@ -528,6 +541,11 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
+ 
+ 	// Assume imu with id 0 is the primary imu an base lockstep based on this.
+ 	if (imu.id == 0) {
++        static FILE *rx = getenv("KESTREL_TIMING") ? fopen("px_sensor.csv", "w") : nullptr;
++        if (rx) {
++            fprintf(rx, "%llu,%llu\n", (unsigned long long)imu.time_usec, host_ns());
++        }
++
+ 		if (_lockstep_component == -1) {
+ 			_lockstep_component = px4_lockstep_register_component();
+ 		}
+@@ -1248,7 +1266,16 @@ void SimulatorMavlink::send_mavlink_message(const mavlink_message_t &aMsg)
+ 		len = ::sendto(_fd, buf, bufLen, 0, (struct sockaddr *)&_srcaddr, sizeof(_srcaddr));
+ 
+ 	} else {
+-		len = ::send(_fd, buf, bufLen, 0);
++		static FILE *tx = getenv("KESTREL_TIMING") ? fopen("px_tx.csv", "w") : nullptr;
++        const bool trace = tx && aMsg.msgid == MAVLINK_MSG_ID_HIL_ACTUATOR_CONTROLS;
++        const auto begin = trace ? host_ns() : 0ULL;
++        len = ::send(_fd, buf, bufLen, 0);
++        if (trace) {
++            const auto end = host_ns();
++            fprintf(tx, "%llu,%u,%llu,%llu,%d,%u\n",
++                    (unsigned long long)mavlink_msg_hil_actuator_controls_get_time_usec(&aMsg),
++                    (unsigned)aMsg.seq, begin, end, (int)len, (unsigned)bufLen);
++        }
+ 	}
+ 
+ 	if (len <= 0) {

@@ -31,7 +31,7 @@ impl Studio {
             for (label, value) in [
                 ("总质量", format!("{:.3} kg", a.mass)),
                 ("附加载荷", format!("{:.3} kg", a.mass - p.mass)),
-                ("总推力上限", format!("{:.1} N", a.thrust)),
+                ("额定总推力", format!("{:.1} N", a.thrust)),
                 ("推重比", format!("{ratio:.2}")),
                 ("等油门估算", format!("{:.1} %", 100. / ratio.sqrt())),
             ] {
@@ -114,7 +114,7 @@ impl Studio {
         };
         let sel = self.physics_section;
         let mut tabs = row![].spacing(6);
-        for (i, t) in ["机体与惯量", "M1", "M2", "M3", "M4", "载荷"]
+        for (i, t) in ["机体与惯量", "M1", "M2", "M3", "M4", "载荷", "动力与电池"]
             .iter()
             .enumerate()
         {
@@ -211,7 +211,95 @@ impl Studio {
             left = left.push(text("请检查输入，修正后将自动更新预览。").color(GOLD));
         }
         let mut right = column![].spacing(14);
+        let active = self.project.value(&format!("{key}/power/enabled")) == "true";
         match sel {
+            6 => {
+                let k = format!("{key}/power/enabled");
+                right = right
+                    .push(
+                        checkbox("启用桨叶选型和电池放电", active)
+                            .on_toggle(move |b| Msg::Edit(k.clone(), b.to_string())),
+                    )
+                    .push(
+                        text("四电机共用一组参数   /   估算预设")
+                            .size(14)
+                            .color(BLUE),
+                    );
+                let mut kits = row![].spacing(5);
+                for (i, label) in ["420 KV · 12″", "380 KV · 13″", "340 KV · 14″"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    kits = kits.push(
+                        button(text(label).size(14))
+                            .style(button::secondary)
+                            .on_press(Msg::PowerKit(i)),
+                    );
+                }
+                right = right
+                    .push(kits)
+                    .push(
+                        row![
+                            field("电机 KV   /   rpm/V", "power/kv"),
+                            field("桨径   /   in", "power/diameter_in")
+                        ]
+                        .spacing(10),
+                    )
+                    .push(
+                        row![
+                            field("推力系数 Ct", "power/ct"),
+                            field("转矩系数 Cq", "power/cq")
+                        ]
+                        .spacing(10),
+                    )
+                    .push(horizontal_rule(1))
+                    .push(text("锂聚合物电池   /   LiPo").color(BLUE))
+                    .push(
+                        row![
+                            field("串数 S", "power/cells"),
+                            field("容量   /   Ah", "power/capacity_ah"),
+                            field("初始 SOC   /   0–1", "power/initial_soc")
+                        ]
+                        .spacing(8),
+                    )
+                    .push(
+                        row![
+                            field("整包内阻   /   Ω", "power/resistance"),
+                            field("电驱效率   /   0–1", "power/efficiency"),
+                            field("机载功耗   /   W", "power/aux_w")
+                        ]
+                        .spacing(8),
+                    )
+                    .push(field("本地 PX4 电池端口   /   0 关闭", "power/px4_port"))
+                    .push(
+                        text("仅在已适配电池消息的 SITL 上启用端口。")
+                            .size(13)
+                            .color(MUTED),
+                    );
+                if let Some(p) = self.physics().filter(|p| p.power.enabled) {
+                    let s = p.power;
+                    let (omega, k, arm) = s.coefficients().unwrap();
+                    left = left
+                        .push(horizontal_rule(1))
+                        .push(
+                            text(format!(
+                                "{}S   ·   {:.1} Wh   ·   额定转速 {:.0} rpm",
+                                s.cells,
+                                s.capacity_ah * 3.7 * s.cells as f64,
+                                omega * 60. / std::f64::consts::TAU
+                            ))
+                            .color(GREEN),
+                        )
+                        .push(
+                            text(format!(
+                                "推力系数 {k:.3e}    /    反扭矩臂 {:.2} mm",
+                                arm * 1000.
+                            ))
+                            .size(14)
+                            .color(MUTED),
+                        );
+                }
+            }
             0 => {
                 right = right
                     .push(text("空机质量与重心").size(18))
@@ -277,17 +365,28 @@ impl Studio {
                             .on_toggle(move |v| Msg::Edit(k.clone(), v.to_string())),
                     )
                     .push(horizontal_rule(1))
-                    .push(text("电机与螺旋桨").size(18))
-                    .push(field("最大角速度   /   rad/s", &format!("{path}/omega")))
-                    .push(field("推力系数   /   N·s²/rad²", &format!("{path}/k")))
-                    .push(field("反扭矩与推力之比   /   m", &format!("{path}/arm")))
-                    .push(
-                        row![
-                            field("加速时间常数   /   s", &format!("{path}/rise")),
-                            field("减速时间常数   /   s", &format!("{path}/fall"))
-                        ]
-                        .spacing(10),
-                    );
+                    .push(text("电机与螺旋桨").size(18));
+                if active {
+                    right = right
+                        .push(
+                            text("转速、推力与反扭矩系数由动力选型统一计算。")
+                                .size(14)
+                                .color(BLUE),
+                        )
+                        .push(button("动力与电池").on_press(Msg::Section(6)));
+                } else {
+                    right = right
+                        .push(field("最大角速度   /   rad/s", &format!("{path}/omega")))
+                        .push(field("推力系数   /   N·s²/rad²", &format!("{path}/k")))
+                        .push(field("反扭矩与推力之比   /   m", &format!("{path}/arm")));
+                }
+                right = right.push(
+                    row![
+                        field("加速时间常数   /   s", &format!("{path}/rise")),
+                        field("减速时间常数   /   s", &format!("{path}/fall"))
+                    ]
+                    .spacing(10),
+                );
             }
         }
         let card = |body: iced::widget::Column<'static, Msg>| {

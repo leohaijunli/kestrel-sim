@@ -34,6 +34,12 @@ fn default_hil_tcp_bind() -> String {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HilTcpConfig {
+    /// Use the PX4 v1.18.0 Gazebo NavSat noise model at 30 Hz.
+    pub gz_navsat: bool,
+    /// Gate magnetometer and barometer updates to X500 sensor rates.
+    pub gz_x500_rates: bool,
+    /// Minimum armed motor angular speed divided by the configured maximum.
+    pub esc_idle_fraction: f64,
     /// Bound the wait for PX4's actuator reply to each armed sensor frame.
     pub sync_actuators: bool,
     pub bind: String,
@@ -44,6 +50,9 @@ impl Default for HilTcpConfig {
         Self {
             bind: default_hil_tcp_bind(),
             sync_actuators: false,
+            gz_navsat: false,
+            gz_x500_rates: false,
+            esc_idle_fraction: 0.,
         }
     }
 }
@@ -619,6 +628,19 @@ impl SimConfig {
                 ));
             }
             if let Some(hil) = &v.hil_tcp {
+                if !(0.0..1.0).contains(&hil.esc_idle_fraction)
+                    || (hil.esc_idle_fraction > 0.
+                        && (!hil.sync_actuators
+                            || !matches!(v.jsbsim().control, JsbsimControl::QuadX)))
+                {
+                    return Err("ESC 怠速比例必须在 [0,1) 内，且只用于同步四旋翼 HIL".into());
+                }
+                if hil.gz_x500_rates && (self.dt - 0.004).abs() > 1e-10 {
+                    return Err("X500 传感器调度需要 4 ms 仿真步长".into());
+                }
+                if hil.gz_navsat && self.dt > 1. / 30. {
+                    return Err("Gazebo GPS 需要至少 30 Hz 仿真频率".into());
+                }
                 if v.input_mode != InputMode::Hil {
                     return Err(format!(
                         "vehicle '{}': hil_tcp requires input_mode = \"hil\"",
@@ -1168,7 +1190,7 @@ pub fn jsbsim_request(config: &SimConfig) -> serde_json::Value {
             "systems_path": j.systems_path,
             "start_engines": j.start_engines,
             "init_properties": j.init_properties,
-            "physics": j.physics.as_ref().and_then(|p|p.assemble().ok().map(|a|json!({"body":a,"motors":p.motors}))),
+            "physics": j.physics.as_ref().and_then(|p|p.assemble().ok().map(|a|json!({"body":a,"motors":p.resolved_motors().ok(),"power":p.power}))),
             "weather": config.weather,
             "lat_deg": lat,
             "lon_deg": lon,
@@ -1187,4 +1209,12 @@ pub fn jsbsim_request(config: &SimConfig) -> serde_json::Value {
         "dt": config.dt,
         "vehicles": vehicles,
     })
+}
+
+#[test]
+fn x500_px4_118_scenario_validates() {
+    let config = SimConfig::from_json(include_str!("../../../config/x500_px4_gps.json")).unwrap();
+    let hil = config.vehicles[0].hil_tcp.as_ref().unwrap();
+    assert!(hil.gz_navsat && hil.gz_x500_rates && hil.sync_actuators);
+    assert_eq!(hil.esc_idle_fraction, 0.15);
 }

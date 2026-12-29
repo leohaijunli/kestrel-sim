@@ -537,3 +537,34 @@ pub fn statustext_message(severity: MavSeverity, text: &str) -> MavMessage {
 fn clamp_i16(v: f64) -> i16 {
     v.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16
 }
+
+/// PX4 v1.18 Gazebo NavSat equivalent on the HIL link. HIL_GPS encodes
+/// position uncertainty in cm, velocity in cm/s, and COG in centidegrees.
+pub fn gz_gps_message(
+    model: &mut crate::sensor_model::GzGps,
+    sysid: u8,
+    state: &VehicleState,
+    time_usec: u64,
+    sats: u8,
+) -> Option<MavMessage> {
+    let ([lat, lon, alt], [n, e, d]) = model.fix(
+        sysid,
+        [state.lat_deg, state.lon_deg, state.alt_msl_m],
+        state.vel_ned,
+    )?;
+    Some(MavMessage::HIL_GPS(HIL_GPS_DATA {
+        time_usec,
+        lat: (lat * 1e7).round() as i32,
+        lon: (lon * 1e7).round() as i32,
+        alt: (alt * 1000.).round() as i32,
+        vel: (n.hypot(e) * 100.).round() as u16,
+        vn: clamp_i16(n * 100.),
+        ve: clamp_i16(e * 100.),
+        vd: clamp_i16(d * 100.),
+        cog: (e.atan2(n).to_degrees().rem_euclid(360.) * 100.).round() as u16 % 36000,
+        eph: if sats >= 4 { 90 } else { 10000 },
+        epv: if sats >= 4 { 178 } else { 10000 },
+        fix_type: if sats >= 4 { 3 } else { 0 },
+        satellites_visible: sats,
+    }))
+}

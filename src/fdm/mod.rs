@@ -77,6 +77,8 @@ impl VehicleState {
 /// Extra quantities derived by an FDM for HUD / telemetry / control.
 #[derive(Clone, Debug, Default)]
 pub struct FdmTelemetry {
+    /// Terminal V, A, SOC fraction, used mAh and Wh.
+    pub power: [f64; 5],
     pub airspeed_mps: f64,
     pub groundspeed_mps: f64,
     /// Normalized throttle 0..1 (mean motor throttle for multirotors).

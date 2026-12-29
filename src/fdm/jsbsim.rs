@@ -17,7 +17,7 @@ use crate::config::{jsbsim_request, SimConfig};
 use crate::fdm::{ActuatorCommand, FdmBackend, FdmKind, FdmTelemetry, VehicleState};
 use crate::math::{quat_from_euler, quat_rotate, GeoHome, Vec3, GRAVITY};
 
-const RECORD_FIELDS: usize = 30;
+const RECORD_FIELDS: usize = 35;
 
 pub struct JsbsimBackend {
     child: Child,
@@ -170,6 +170,7 @@ impl JsbsimBackend {
             t.abs_pressure_pa = r[28];
             t.temperature_k = r[29];
             t.gear_wow = on_ground;
+            t.power.copy_from_slice(&r[30..35]);
         }
         Ok(())
     }
