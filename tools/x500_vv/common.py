@@ -14,7 +14,8 @@ MOTORS = [f"w{i}" for i in range(4)] + [f"t{i}" for i in range(4)]
 STATE = ["h", "vn", "ve", "vd", "roll", "pitch", "yaw", "p", "q", "r"]
 WRENCH = ["fx", "fy", "thrust", "reaction", "mx", "my", "mz"]
 TIME = ["step", "time_s"]
-PLAN_SHA256 = "9dee39c0cdd124842129c5bd603ba7178e6831dc3d3848c9dbdacbbef57c0528"
+PLAN_SHA256 = "7bade18401d10b13bd57cdb9299afee6d665db0e9c122ce8ac3dfb9b7b1350a7"
+LEGACY_SHA256 = "9dee39c0cdd124842129c5bd603ba7178e6831dc3d3848c9dbdacbbef57c0528"
 MODEL_HASHES = {
     "models/x500_base/model.sdf": "e807dca3406f7cd5cb3d545898601c3ec17e0e5242e25cf467a69df1812cf436",
     "models/x500/model.sdf": "cb76a4afd439f253a8c516b1fcd3528f80347619cfa46bebb620557054fbf125",
@@ -35,8 +36,8 @@ def load_plan(path):
     # Keep the acceptance criteria fixed even if both the local plan and a
     # new collection's manifest change. Allow a Git checkout with CRLF.
     text = path.read_text(encoding="utf-8")
-    if hashlib.sha256(text.encode("utf-8")).hexdigest() != PLAN_SHA256:
-        raise ValueError("Inputs or acceptance criteria differ from the frozen V&V 0.2 plan")
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() not in (PLAN_SHA256, LEGACY_SHA256):
+        raise ValueError("Inputs or acceptance criteria differ from the frozen V&V 0.2 / 0.2.1 plan")
     return json.loads(text)
 
 

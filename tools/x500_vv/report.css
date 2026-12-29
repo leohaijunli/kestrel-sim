@@ -110,7 +110,7 @@ button:hover,button:focus-visible { background: #155d76; color: white }
 @page {
   size: A4; margin: 15mm 14mm 15mm;
   @top-left { content: "KestrelSim    /    Verification & Validation"; color: #60798b; font: 8pt Report, sans-serif }
-  @top-right { content: "X500     ·     V&V 0.1 / 0.2"; color: #60798b; font: 8pt Report, sans-serif }
+  @top-right { content: "X500     ·     Open-loop V&V"; color: #60798b; font: 8pt Report, sans-serif }
   @bottom-left { content: "L0   /   L1      ·      X500                              Kestrel / JSBSim    +    Gazebo Harmonic"; color: #60798b; font: 7.8pt Report, sans-serif }
   @bottom-right { content: counter(page) "    /    " counter(pages); color: #355166; font: 8pt Report, sans-serif }
 }

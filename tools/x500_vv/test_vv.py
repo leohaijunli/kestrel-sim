@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from analyze import (coupling_balance, crossing, deceleration, derive, gate, horizontal_balance,
+from analyze import (yaw_edges, coupling_balance, crossing, deceleration, derive, gate, horizontal_balance,
                      motor_test, relative, static_test, stats, tilt_balance, verify, vertical_balance)
 from common import (COMMAND, HERE, MOTORS, STATE, TIME, WRENCH, commands, digest,
                     load_plan, pair, save, trace)
@@ -16,6 +16,17 @@ PLAN = load_plan(HERE / "plan.json")
 
 
 class MetricsTest(unittest.TestCase):
+    def test_reversal_gates(self):
+        case = PLAN["cases"]["D06"]
+        dr = np.sign(commands(case)[:, 0].astype(float) - commands(case)[:, 2])
+        g = dict(dr=dr)
+        self.assertTrue(all(x["passed"] for x in yaw_edges(PLAN, case, g, g)))
+        for delay, label in [(2, "zero"), (6, "zero_found")]:
+            k = dict(dr=np.roll(dr, delay))
+            failed = [x["metric"] for x in yaw_edges(PLAN, case, k, g) if not x["passed"]]
+            self.assertIn("edge141/peak", failed)
+            self.assertIn("edge261/" + label, failed)
+
     def test_signed_error_and_reference_span(self):
         a = stats(np.array([1., 2., 2.]), np.array([0., 2., 4.]), np.array([.004, .008, .012]))
         self.assertAlmostEqual(a["bias"], -1/3)
@@ -51,7 +62,7 @@ class MetricsTest(unittest.TestCase):
         k = {f"w{i}": speed for i in range(4)} | {f"t{i}": speed**2 for i in range(4)}
         g = {s: (np.r_[0, v[:-1]] if s.startswith("t") else v) for s, v in k.items()}
         rows, gates = motor_test(PLAN, case, k, g)
-        self.assertEqual(len(gates), 8)
+        self.assertEqual(len(gates), 16)
         self.assertEqual([r["limit_ms"] for r in rows], [4.]*4 + [6.4]*4)
         self.assertTrue(all(x["passed"] for x in gates))
         np.testing.assert_allclose([r["thrust50_diff_ms"] for r in rows], -4.)
@@ -69,9 +80,11 @@ class MetricsTest(unittest.TestCase):
         k["t0"][100:120] *= 1.051
         k["reaction"][600:620] *= -1
         rows, gates = static_test(PLAN, case, k, g)
-        self.assertEqual(len(gates), 37)
+        self.assertEqual(len(gates), 41)
         self.assertEqual([x["metric"] for x in gates if not x["passed"]],
                          ["all/200/t0", "M1/reaction_sign_errors"])
+        k["reaction"][600:620] *= -1.1
+        self.assertIn("M1/reaction", [x["metric"] for x in static_test(PLAN, case, k, g)[1] if not x["passed"]])
         self.assertIsNone(next(row for row in rows if row["channel"] == "reaction")["relative_pct"])
 
     def test_velocity_difference_and_average_deceleration(self):

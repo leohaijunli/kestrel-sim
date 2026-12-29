@@ -46,7 +46,7 @@ def verify(out):
     if set(plan["cases"]) != set(PLOTS) or set(manifest["cases"]) != set(PLOTS):
         raise ValueError("Expected the complete 250 Hz V&V 0.2 plan")
     if (not audit["pinned"] or audit["revision"] != manifest["model_revision"]
-            or audit["matched"] != len(audit["checks"]) or audit["matched"] != 49
+            or audit["matched"] != len(audit["checks"]) or audit["matched"] != (49 if plan["version"] == "0.2" else 57)
             or not all(row["match"] for row in audit["checks"].values())
             or audit["sha256"] != MODEL_HASHES
             or any(hashes.get("models_snapshot/"+name) != sha for name, sha in MODEL_HASHES.items())):
@@ -121,6 +121,8 @@ def static_test(plan, case, k, g):
             if key != "reaction":
                 gates.append(gate(f"{name}/{max(u)}/{key}", error, plan["limits"]["static_thrust_pct"]))
             elif len(active) == 1:
+                if "reaction_pct" in plan["limits"]:
+                    gates.append(gate(f"{name}/reaction", relative(abs(a), abs(b)), plan["limits"]["reaction_pct"]))
                 expected = 1 if active[0] < 2 else -1
                 wrong = int(a*expected <= 0 or b*expected <= 0)
                 gates.append(gate(f"{name}/reaction_sign_errors", wrong, 0, "count"))
@@ -166,8 +168,43 @@ def motor_test(plan, case, k, g):
             row["limit_ms"] = max(dt * plan["limits"]["motor_time_min_ticks"],
                                   row["g_duration_ms"] * plan["limits"]["motor_time_pct"] / 100)
             gates.append(gate(f"{direction}/M{motor+1}", abs(row["diff_ms"]), row["limit_ms"], "ms"))
+            if "thrust50_ms" in plan["limits"]:
+                gates.append(gate(f"{direction}/M{motor+1}/thrust50", abs(row["thrust50_diff_ms"]),
+                                  plan["limits"]["thrust50_ms"], "ms"))
             rows.append(row)
     return rows, gates
+
+
+def yaw_edges(plan, case, k, g):
+    """Index by command edges, never by peaks detected in the response."""
+    limits = plan["limits"]
+    width = limits["yaw_window_ticks"]
+    gates = []
+    segments = case["segments"]
+    for j, edge in enumerate(np.cumsum([s[0] for s in segments])[:-1], 1):
+        if edge < case["score_after_tick"]:
+            continue
+        part = slice(edge, edge + width)
+        peak = max(abs(k["dr"][part] - g["dr"][part]))
+        gates.append(gate(f"edge{edge+1}/peak", peak, limits["yaw_edge_peak_rad_s2"], "rad/s²"))
+        def differential(s):
+            return s[1]+s[2]-s[3]-s[4]
+        sign = np.sign(differential(segments[j]))
+        if sign * differential(segments[j-1]) >= 0:
+            continue
+        def zero(d):
+            values = d["dr"][edge-1:edge+width] * sign
+            for i, (a, b) in enumerate(zip(values, values[1:])):
+                if a < 0 <= b:
+                    return (i - a/(b-a))*1000*plan["dt_s"]
+            return None
+        tk, tg = zero(k), zero(g)
+        if tg is None:
+            raise ValueError("Missing reference yaw reversal")
+        gates.append(gate(f"edge{edge+1}/zero_found", int(tk is None), 0, "count"))
+        if tk is not None:
+            gates.append(gate(f"edge{edge+1}/zero", abs(tk-tg), limits["yaw_zero_ms"], "ms"))
+    return gates
 
 
 def deceleration(plan, key, k, g):
@@ -336,6 +373,9 @@ def physics_diagnostics(raw, plan, audit, pairs, dest):
     spin_reaction = np.zeros(len(g["r"]))
     for idx, direction, slowed, _, _, inertia_r in rotors:
         spin_reaction -= direction * inertia_r / slowed * np.diff(g[f"w{idx}"], prepend=0) / dt
+    k_spin = np.zeros_like(spin_reaction)
+    for idx, direction, slowed, _, _, inertia_r in rotors:
+        k_spin -= direction * inertia_r / slowed * np.diff(k[f"w{idx}"], prepend=0) / dt
     g_balance = izz_g * g["dr"] - g["mz"]
     k_balance = inertia["zz"] * k["dr"] - np.r_[0., k["mz"][:-1]]
     case = plan["cases"]["D06"]
@@ -349,6 +389,7 @@ def physics_diagnostics(raw, plan, audit, pairs, dest):
     yaw = dict(k_izz=inertia["zz"], g_izz=izz_g, g_residual_rms=rms(g_balance[start:]),
                g_spin_corrected_rms=rms((g_balance - spin_reaction)[start:]),
                error_without_spin_rms=rms((k["dr"]-g["dr"]+spin_reaction/izz_g)[start:]),
+               k_spin_corrected_rms=rms((k_balance-k_spin)[start:]),
                k_previous_moment_rms=rms(k_balance[start:]), edge_energy_pct=share,
                edge_steps=int(window.sum()), relative_rms_pct=100*rms((k["dr"]-g["dr"])[start:])/rms(g["dr"][start:]),
                max_spin_nm=float(max(abs(spin_reaction))),
@@ -356,8 +397,8 @@ def physics_diagnostics(raw, plan, audit, pairs, dest):
                               g_spin=float(spin_reaction[i]), g_mz=float(g["mz"][i]),
                               k_prev_mz=float(k["mz"][i-1])) for i in range(edges[2]-1, edges[2]+5)])
     np.savetxt(dest / "yaw_balance.csv", np.column_stack([g["time_s"], g_balance, spin_reaction,
-               g_balance - spin_reaction, k_balance]), delimiter=",", comments="",
-               header="time_s,g_izz_dr_minus_mz_Nm,g_spin_reaction_Nm,g_remainder_Nm,k_izz_dr_minus_prev_mz_Nm")
+               g_balance - spin_reaction, k_balance, k_spin, k_balance-k_spin]), delimiter=",", comments="",
+               header="time_s,g_izz_dr_minus_mz_Nm,g_spin_reaction_Nm,g_remainder_Nm,k_izz_dr_minus_prev_mz_Nm,k_spin_Nm,k_remainder_Nm")
     horizontal = {key: horizontal_balance(plan, key, pairs[key], (mass, m_g)) for key in ("D07", "D08")}
     hub = -audit["checks"]["M1.z_FRD"]["gazebo"]
     arm = audit["checks"]["M1.rolling"]["gazebo"]/audit["checks"]["M1.drag"]["gazebo"]
@@ -439,7 +480,14 @@ def score(out, repeat=None):
         else:
             gates = [gate(ch, item["stats"][ch]["nrmse_pct"], plan["limits"]["axis_nrmse_pct"])
                      for ch in case.get("gates", [])]
-        if not gates and name != "D03":
+        if plan["version"] == "0.2.1":
+            if name == "D03":
+                for key in ("rmse", "peak"):
+                    gates.append(gate("height_"+key, item["stats"]["dh"][key],
+                                      plan["limits"][f"height_{key}_m"], "m"))
+            elif name == "D06":
+                gates.extend(yaw_edges(plan, case, k, g))
+        if not gates and (name != "D03" or plan["version"] != "0.2"):
             raise ValueError(f"No acceptance criteria for {name}")
         item["gates"] = gates
         decisions.extend(dict(case=name, **g) for g in gates)
@@ -457,11 +505,14 @@ def score(out, repeat=None):
     return results, manifest, plan, pairs
 
 
-def analyze(out, repeat=None, metrics_only=False):
+def analyze(out, repeat=None, metrics_only=False, require_repeat=False):
     results, manifest, plan, pairs = score(out, repeat)
     if not metrics_only:
         from report import render
         render(out, results, manifest, plan, pairs, CHANNELS, PLOTS)
+    if require_repeat and not (results.get("repeat", {}).get("identical") and results["repeat"]["same_sources"]):
+        print("Strict repeat failed: missing repeat, different CSVs or collection sources")
+        return False
     return results["passed_checks"] == results["total_checks"]
 
 
@@ -471,6 +522,7 @@ if __name__ == "__main__":
     parser.add_argument("--compare", type=Path, help="second evidence directory, same plan")
     parser.add_argument("--metrics-only", action="store_true")
     parser.add_argument("--check", action="store_true", help="return 2 for out-of-limit results")
+    parser.add_argument("--require-repeat", action="store_true", help="require identical CSVs and sources")
     args = parser.parse_args()
-    passed = analyze(args.out.resolve(), args.compare, args.metrics_only)
-    sys.exit(2 if args.check and not passed else 0)
+    passed = analyze(args.out.resolve(), args.compare, args.metrics_only, args.require_repeat)
+    sys.exit(2 if (args.check or args.require_repeat) and not passed else 0)

@@ -1,11 +1,18 @@
 {
-  "version": "0.2",
+  "version": "0.2.1",
   "dt_s": 0.004,
   "height_m": 60,
   "motor_limit_rad_s": 1000,
   "seed": 42,
   "limits": {
     "static_thrust_pct": 5,
+    "reaction_pct": 5,
+    "thrust50_ms": 4.001,
+    "height_rmse_m": 0.05,
+    "height_peak_m": 0.10,
+    "yaw_edge_peak_rad_s2": 0.15,
+    "yaw_zero_ms": 4,
+    "yaw_window_ticks": 5,
     "motor_time_pct": 10,
     "motor_time_min_ticks": 1,
     "axis_nrmse_pct": 10,
@@ -31,7 +38,7 @@
       "segments": [[20,0,0,0,0], [100,300,300,300,300], [100,900,900,900,900], [100,300,300,300,300]]
     },
     "D03": {
-      "name": "垂直运动",
+      "name": "垂直运动", "gates": ["vz", "az"],
       "segments": [[20,0,0,0,0], [100,770,770,770,770], [200,880,880,880,880],
                    [100,770,770,770,770], [200,660,660,660,660], [100,770,770,770,770]]
     },

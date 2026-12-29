@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="X500 机架，KestrelSim 与 Gazebo Harmonic 四路同指令开环动力学对照，逐拍曲线、试验判据与误差诊断。">
-<title>X500 开环动力学对照 · KestrelSim 仿真可信度验证 0.1 / 0.2</title>
+<title>X500 开环动力学对照 · KestrelSim 仿真可信度验证 0.1 / {{ p.version }}</title>
 <style>{{ css|safe }}</style>
 </head>
 <body data-tick="{{ p.dt_s }}">
@@ -51,18 +51,18 @@
 <section id="top">
   <div class="kicker"><span class="meta">{{ m.started_utc[:10] }} · UTC</span>KestrelSim 仿真可信度验证（Verification &amp; Validation，V&amp;V）</div>
   <h1>X500 开环动力学对照报告</h1>
-  <p class="sub">V&amp;V 0.1 自动化框架 · 0.2 试验结果　|　Kestrel / JSBSim {{ m.jsbsim }} 与 Gazebo Harmonic {{ m.packages['gz-sim8'] }}</p>
-  <p class="lead"><strong>8 项试验全部完成。{{ passed }}/{{ gated }} 项有判据的试验通过，{{ r.passed_checks }}/{{ r.total_checks }} 个检查项达标。</strong> D03 垂直响应仅作观察。
+  <p class="sub">V&amp;V 0.1 自动化框架 · {{ p.version }} 试验结果　|　Kestrel / JSBSim {{ m.jsbsim }} 与 Gazebo Harmonic {{ m.packages['gz-sim8'] }}</p>
+  <p class="lead"><strong>8 项试验全部完成。{{ passed }}/{{ gated }} 项有判据的试验通过，{{ r.passed_checks }}/{{ r.total_checks }} 个检查项达标。</strong>
   两端回放相同的四路指令，各仿真 {{ (r.samples*p.dt_s)|f(2) }} 秒，按 4 ms 步长配对 {{ '{:,}'.format(r.samples) }} 次。未接入 PX4、EKF 和传感器。</p>
   <div class="scroll"><table class="summary left"><thead><tr><th>案例</th><th>同拍对照结果</th><th>预设判据</th><th>结论</th></tr></thead><tbody>
   {% for id, item in cases.items() %}
     <tr {% if id=='D06' %}class="emph"{% endif %}><td><a href="#{{ id }}">{{ id }}　{{ p.cases[id].name }}</a></td>
       <td>{{ headline(id) }}</td>
-      <td>{% if id=='D01' %}≤{{ lim.static_thrust_pct }}%，方向正确{% elif id=='D02' %}≤max(10% × G 时长, 4 ms){% elif id=='D03' %}未设阈值{% elif id in ['D04','D05','D06'] %}各通道 ≤{{ lim.axis_nrmse_pct }}%{% else %}≤{{ lim.horizontal_deceleration_pct }}%{% endif %}</td>
+      <td>{% if id=='D01' %}≤{{ lim.static_thrust_pct }}%，方向正确{% elif id=='D02' %}≤max(10% × G 时长, 4 ms){% elif id=='D03' %}{{ "高度 5/10 cm，速度与加速度 10%" if p.cases.D03.gates is defined else "未设阈值" }}{% elif id in ['D04','D05','D06'] %}各通道 ≤{{ lim.axis_nrmse_pct }}%{% else %}≤{{ lim.horizontal_deceleration_pct }}%{% endif %}</td>
       <td><span class="status {{ item.status }}">{{ status[item.status] }}</span></td></tr>
   {% endfor %}
   </tbody></table></div>
-  <p class="caption">双端数值按 Kestrel（K）/ Gazebo（G）排列，误差为 K − G。D04–D06 的 NRMSE 按 G 同窗峰峰值归一化；D07、D08 采用 0.16–0.48 s 平均减速度。每项试验可包含多个检查项。L0 源参数核对：{{ r.alignment_matches }}/49 匹配。</p>
+  <p class="caption">双端数值按 Kestrel（K）/ Gazebo（G）排列，误差为 K − G。D04–D06 的 NRMSE 按 G 同窗峰峰值归一化；D07、D08 采用 0.16–0.48 s 平均减速度。每项试验可包含多个检查项。L0 源参数核对：{{ r.alignment_matches }}/{{ audit.checks|length }} 匹配。</p>
   <h3>两处需要关注的瞬态</h3>
   {{ pic('transients','D02 升速和 D06 换向瞬间的逐拍响应与有符号误差') }}
   <p><strong><a href="#D02">推力时序。</a></strong>图中竖线为指令切换时刻。升速时，M1 推力达到变化量一半用时 {{ motor[0].k_thrust50_ms|f }} / {{ motor[0].g_thrust50_ms|f }} ms，Gazebo 比 Kestrel {{ '晚' if motor[0].thrust50_diff_ms < 0 else '早' }}约 {{ motor[0].thrust50_diff_ms|abs|f(1) }} ms。D02 全程总推力最大绝对差为 {{ cases.D02.stats.thrust.peak|f }} N，出现在 {{ cases.D02.stats.thrust.peak_s|f }} s 的{{ '降速' if cases.D02.stats.thrust.peak_s > motor[-1].edge_s else '升速' }}阶段。</p>
@@ -91,7 +91,7 @@
   <p><strong class="k">Kestrel</strong> 由 Rust 的 create_backend 和 step_all 调用生产 JSBSim 后端。输入先除以 1000 转成归一化通道。Rust 返回高度、速度、姿态、各桨转速和推力。附加外力、力矩来自同一个 request.json 的 JSBSim 回放；18 个共用字段逐拍比对，最大绝对差 {{ r.replay_max_abs|num }}，上限 1e−8。</p>
   <p><strong class="g">Gazebo</strong> 在四个原生 MulticopterMotorModel 更新之前写入 Actuators，物理更新前读取桨毂和机身外载荷，更新后读取实际关节速度与机身真值。保留 X500 的质量、惯量、碰撞体、关节与电机插件，省略地面、显示、故障和传感器。第一拍初始化电机组件，四路指令和电机载荷记为零。</p>
   <h3>2　参数与坐标</h3>
-  <p>源参数 {{ r.alignment_matches }}/49 项匹配：总质量、三个主轴惯量、每桨 11 项参数及步长。下表另列运行时从 JSBSim 属性换回 SI 的量。Gazebo 列为 SDF 按平行轴定理合成的初始值。</p>
+  <p>源参数 {{ r.alignment_matches }}/{{ audit.checks|length }} 项匹配：总质量、三个主轴惯量、每桨 {{ 11 if p.version == "0.2" else 13 }} 项参数及步长。下表另列运行时从 JSBSim 属性换回 SI 的量。Gazebo 列为 SDF 按平行轴定理合成的初始值。</p>
   <div class="scroll"><table><thead><tr><th>参考量</th><th>JSBSim 初态</th><th>Gazebo SDF</th><th>相对差</th></tr></thead><tbody>
     {% for key, label in [('mass_kg','质量 / kg'),('Ixx','Ixx / kg·m²'),('Iyy','Iyy / kg·m²'),('Izz','Izz / kg·m²')] %}
       {% set kv = diag.k_mass_kg if key == 'mass_kg' else diag.k_inertia_kg_m2[key[1:]] %}
@@ -99,12 +99,12 @@
       <tr><td>{{ label }}</td><td>{{ kv|f(9) }}</td><td>{{ gv|f(9) }}</td><td>{{ (100*(kv/gv-1))|abs|num }}%</td></tr>
     {% endfor %}
   </tbody></table></div>
-  <p>运行时三个主惯量相对 SDF 各约差 {{ (100*(diag.k_inertia_kg_m2.zz/audit.checks.Izz.gazebo-1))|abs|f(3) }}%。以 Izz 为例，用输入的 kg·m² 数值除以 JSBSim 读回的 slug·ft² 数值，得到 {{ (audit.checks.Izz.kestrel/diag.k_izz_slug_ft2)|f(6) }}；上表按 1 slug·ft² ≈ 1.355818 kg·m² 换算。保留此差异，未调整生产模型。</p>
+  <p>运行时三个主惯量相对 SDF 各约差 {{ (100*(diag.k_inertia_kg_m2.zz/audit.checks.Izz.gazebo-1))|abs|f(3) }}%。以 Izz 为例，用输入的 kg·m² 数值除以 JSBSim 读回的 slug·ft² 数值，得到 {{ (audit.checks.Izz.kestrel/diag.k_izz_slug_ft2)|f(6) }}；上表按 1 slug·ft² ≈ 1.355818 kg·m² 换算。保留此差异，未调整惯量参数。</p>
   <p>Gazebo 的组合质心在机身原点上方 {{ (audit.cg_flu_m[2]*1000)|f }} mm，速度按 v + ω × 偏移量换算。统一使用北东地（NED）和前右下（FRD）；推力标量、高度变化和爬升速度向上为正。净反扭矩为四桨气动反扭矩之和，外力矩还包含桨毂力对质心的力矩和滚动力矩。</p>
   <h3>3　误差与判定</h3>
   <p class="formula">e[n] = K[n] − G[n]　　RMSE = √mean(e²)　　NRMSE = RMSE / (max G − min G)</p>
   <p>按步号对齐，核验时间戳和四路输入。K 端时间按步号计算，并与 JSBSim 回放时钟比对；G 端取仿真时钟。角加速度与平动加速度均为相邻速度的后向差分，首拍使用给定初速度。P95 为 |e| 的第 95 百分位。峰值时刻取 |e| 首次达到最大值的步末。相对差以 Gazebo 对应量的绝对值为分母；参考峰峰值 ≤1e−8 时 NRMSE 留空，若为判据则拒绝计分。</p>
-  <p class="note">所有主指标直接使用同拍记录，不滤波、不平移。后文将跨拍对照、角动量平衡和力分解单列为诊断。每个有判据的案例须逐项满足限制。D03 未设开环阈值，不计入通过数。</p>
+  <p class="note">所有主指标直接使用同拍记录，不滤波、不平移。后文将跨拍对照、角动量平衡和力分解单列为诊断。每个有判据的案例须逐项满足限制。详细限值及逐项结果见 gates.csv。</p>
   <p class="caption">用例窗口、输入幅值、归一化方式、D06 外力矩与 D08 侧向判据在首次运行前写入试验计划。图中灰区为统计窗之前的记录，浅绿区标出特定取值窗口，虚竖线为指令切换，空心圈标出统计窗内绝对误差峰值。</p>
   <div class="links"><a href="raw/alignment.json">49 项核对明细</a><a href="raw/plan.json">输入与判据</a><a href="#top">回到总结 ↑</a></div>
 </section>
@@ -115,7 +115,7 @@
 {% set keys = plots[id] %}
 {% set focus = {'D01':'thrust','D02':'thrust','D03':'dh','D04':'p','D05':'q','D06':'dr','D07':'fx','D08':'fy'}[id] %}
 <section id="{{ id }}">
-  <div class="kicker"><span class="meta">{{ '固定机身' if c.get('fixed') else '自由运动' }}　·　{{ item.steps }} 拍　·　{{ (item.steps*p.dt_s)|f(2) }} s</span>V&amp;V 0.2　/　{{ id }}　<span class="status {{ item.status }}">{{ status[item.status] }}</span></div>
+  <div class="kicker"><span class="meta">{{ '固定机身' if c.get('fixed') else '自由运动' }}　·　{{ item.steps }} 拍　·　{{ (item.steps*p.dt_s)|f(2) }} s</span>V&amp;V {{ p.version }}　/　{{ id }}　<span class="status {{ item.status }}">{{ status[item.status] }}</span></div>
   <h2>{{ c.name }}</h2>
   <p class="sub">
   {% if id=='D01' %}同步升速至 1000 rad/s，再依次只驱动一桨至 800 rad/s。浅绿区为各有效档末 20 拍。
@@ -150,7 +150,7 @@
       <tr><td>{{ '四桨' if force.motor=='all' else force.motor }} · {{ force.rad_s }}</td><td>{{ force.kestrel|f(7) }}</td><td>{{ force.gazebo|f(7) }}</td><td>{{ force.relative_pct|num(3) }}%</td><td>{{ torque.kestrel|f(7) }}</td><td>{{ torque.gazebo|f(7) }}</td></tr>
     {% endfor %}
     </tbody></table></div>
-    <p>33 项推力对照中相对差最大为 <strong>{{ worst_thrust|num }}%</strong>，阈值 5%。反扭矩检验方向：M1、M2 应为正，M3、M4 应为负。四个单桨档的反扭矩最大绝对差 {{ worst_reaction|num }} N·m。四桨同速时正负相抵，跳过相对差计算。</p>
+    <p>33 项推力对照中相对差最大为 <strong>{{ worst_thrust|num }}%</strong>，阈值 5%。{% if p.version != "0.2" %}单桨反扭矩幅值差须 ≤5%。{% endif %}反扭矩检验方向：M1、M2 应为正，M3、M4 应为负。四个单桨档的反扭矩最大绝对差 {{ worst_reaction|num }} N·m。四桨同速时正负相抵，跳过相对差计算。</p>
     <p class="note">瞬态与稳态需分开看。{{ s.thrust.peak_s|f }} s 时，合推力最大绝对差为 {{ s.thrust.peak|f }} N，两端分别为 {{ s.thrust.k_at_peak|f }} / {{ s.thrust.g_at_peak|f }} N。<a href="#D02">D02</a> 对施力时序做了单独核算。</p>
   {% elif id=='D02' %}
     <h3>转速升降时长与单桨推力到达时间</h3>
@@ -159,7 +159,7 @@
       <tr><td>{{ '升' if row.direction=='rise' else '降' }} · {{ row.motor }}</td><td>{{ row.k_duration_ms|f(3) }}</td><td>{{ row.g_duration_ms|f(3) }}</td><td>{{ row.diff_ms|abs|num(3) }}</td><td>{{ row.limit_ms|f(3) }}</td><td>{{ row.k_thrust50_ms|f }}</td><td>{{ row.g_thrust50_ms|f }}</td></tr>
     {% endfor %}
     </tbody></table></div>
-    <p class="caption">转速升段取 10%→90%，降段取 90%→10%，线性插值首次越阈时刻。允许差为 max(4 ms，G 时长的 10%)。t50 从指令边沿量至本桨前后稳态推力中点，仅作诊断。插值小数位不代表子毫秒测量能力。</p>
+    <p class="caption">转速升段取 10%→90%，降段取 90%→10%，线性插值首次越阈时刻。允许差为 max(4 ms，G 时长的 10%)。t50 从指令边沿量至本桨前后稳态推力中点{% if p.version != "0.2" %}，时间差上限 4.001 ms{% endif %}。插值小数位不代表子毫秒测量能力。</p>
     <p>两端用相同的推力系数 k。用本拍桨速 kω[n]² 核算 Kestrel 单桨推力，用上拍桨速 kω[n−1]² 核算 Gazebo 单桨推力，最大残差分别为 {{ diag.motors.k_force_residual|num(3) }} 和 {{ diag.motors.g_force_residual|num(3) }} N。对比 K 上拍和 G 本拍总推力时，RMSE 为 {{ diag.motors.one_tick_thrust_rmse|num(3) }} N；原始同拍 RMSE 为 {{ s.thrust.rmse|f(4) }} N。</p>
     <p class="note">转速升降时长与施力延迟是两个量。{{ s.thrust.peak_s|f }} s 时，合推力为 {{ s.thrust.k_at_peak|f }} / {{ s.thrust.g_at_peak|f }} N，同拍绝对差达到 {{ s.thrust.peak|f }} N。上表中的时长判据只反映转速越过相应区间的时间。</p>
     <div class="screen"><a href="curves/motor_edges.png">{{ pic('motor_edges', '总推力上升与下降阶跃的逐拍放大图') }}</a></div>
@@ -173,13 +173,13 @@
     <p>把上述推力项和重力项的差各累加两次，估算对末拍高度差的贡献。另列两端实际高度差与逐拍累加爬升速度差之间的偏差，记为位置更新项。末拍合计 {{ (v.final_error_m*100)|f }} cm。</p>
     <div class="scroll"><table><thead><tr><th>高度差分解</th><th>推力与速度积分</th><th>有效重力</th><th>位置更新</th><th>余项</th></tr></thead>
     <tbody><tr><td>2.880 s / cm</td><td>{{ (v.final_thrust_m*100)|f }}</td><td>{{ (v.final_gravity_m*100)|f }}</td><td>{{ (v.final_position_m*100)|f }}</td><td>{{ (v.final_remainder_m*100)|num(3) }}</td></tr></tbody></table></div>
-    <p class="note">全程 {{ item.steps }} 拍均参与统计。此例只量化同一输入下的响应差别，未采用闭环定高精度作为通过条件。</p>
+    <p class="note">全程 {{ item.steps }} 拍均参与统计。{% if p.version != "0.2" %}高度 RMSE ≤5 cm，峰值差 ≤10 cm，垂向速度及加速度 NRMSE 各 ≤10%。{% endif %}此例只量化同一输入下的响应差别，未采用闭环定高精度作为通过条件。</p>
   {% elif id in ['D04','D05','D06'] %}
     {% set w, acc, torque, angle = keys %}
     <p class="caption">统计从第 {{ item.first_scored_step }} 拍（{{ s[w].first_s|f }} s）至 {{ s[w].last_s|f }} s，共 {{ s[w].n }} 拍。预设判据：{% for ch in c.gates %}{{ channels[ch][0] }}{{ '、' if not loop.last }}{% endfor %}的 NRMSE 各 ≤10%。</p>
     {% if id=='D06' %}
       <p class="note watch"><strong>在 {{ s.dr.peak_s|f }} s，</strong>偏航角加速度为 {{ s.dr.k_at_peak|f(4) }} / {{ s.dr.g_at_peak|f(4) }} rad/s²。角加速度峰值误差为 {{ s.dr.peak|f(4) }} rad/s²。<a href="#yaw">查看第一次换向后的力矩平衡。</a></p>
-      <p>角速度最大绝对差为 {{ s.r.peak|f(5) }} rad/s，出现在 {{ s.r.peak_s|f }} s。外力矩 NRMSE 为 {{ s.mz.nrmse_pct|f }}%，其中包含气动反扭矩和桨盘阻力力矩。关节内部的角动量交换另计。</p>
+      <p>角速度最大绝对差为 {{ s.r.peak|f(5) }} rad/s，出现在 {{ s.r.peak_s|f }} s。外力矩 NRMSE 为 {{ s.mz.nrmse_pct|f }}%，其中包含气动反扭矩和桨盘阻力力矩。关节内部的角动量交换另计。{% if p.version != "0.2" %}每次切换后 20 ms 内角加速度峰值差须 ≤0.15 rad/s²，两次反转均须过零，过零时差 ≤4 ms。{% endif %}</p>
     {% else %}
       {% set cross = 'pitch_deg' if id=='D04' else 'roll_deg' %}
       <h3>差动换向与角速度响应</h3>
@@ -223,7 +223,7 @@
 {% elif id=='D06' %}
 <section id="yaw">
   <div class="kicker"><span class="meta">D06　/　0.54–0.64 s</span>偏航瞬态诊断</div>
-  <h2>差动换向后，为什么角加速度会短时异号？</h2>
+  <h2>差动换向时的旋翼角动量交换</h2>
   <p class="sub">0.560 s 指令反转。Gazebo 的旋翼是有惯量的独立关节，Kestrel 将其质量和惯量合并到刚体。</p>
   {{ pic('yaw_edge','偏航角速度、角加速度和误差逐拍放大') }}
   <p class="caption">每个标记代表 4 ms 采样。下表追踪第一次反转。角加速度取模型角速度的差分，后三列力矩单位均为 N·m。</p>
@@ -232,8 +232,8 @@
   </tbody></table></div>
   <h3>用关节实测转速复核角动量</h3>
   <p>令 ω1…ω4 为恢复缩放后的桨速幅值。单桨轴向惯量 Ir = 2.649858 × 10⁻⁵ kg·m²，关节速度缩放比 10。以 FRD 向下为正，在本次近似纯偏航运动中，旋翼加减速对机体的影响可写成：</p>
-  <div class="formula">Mspin = (Ir / 10) × Δ(ω1 + ω2 − ω3 − ω4) / Δt<br>Gazebo：Izz × Δr / Δt ≈ Mz[n] + Mspin[n]<br>Kestrel：Izz × Δr / Δt ≈ Mz[n−1]</div>
-  <p>在 0.564 s，G 端 Mspin 为 {{ y.reversal[1].g_spin|f(5) }} N·m，与 {{ y.reversal[1].g_mz|f(5) }} N·m 的外力矩相加后为 {{ (y.reversal[1].g_spin+y.reversal[1].g_mz)|f(5) }} N·m。计入该项后，G 端角动量平衡残差 RMS 从 {{ y.g_residual_rms|num }} 降至 {{ y.g_spin_corrected_rms|num }} N·m；K 端按上拍外力矩核算的残差为 {{ y.k_previous_moment_rms|num }} N·m。</p>
+  <div class="formula">Mspin = (Ir / 10) × Δ(ω1 + ω2 − ω3 − ω4) / Δt<br>Gazebo：Izz × Δr / Δt ≈ Mz[n] + Mspin[n]<br>Kestrel：Izz × Δr / Δt ≈ Mz[n−1]{% if p.version != "0.2" %} + Mspin[n]{% endif %}</div>
+  <p>在 0.564 s，G 端 Mspin 为 {{ y.reversal[1].g_spin|f(5) }} N·m，与 {{ y.reversal[1].g_mz|f(5) }} N·m 的外力矩相加后为 {{ (y.reversal[1].g_spin+y.reversal[1].g_mz)|f(5) }} N·m。计入该项后，G 端角动量平衡残差 RMS 从 {{ y.g_residual_rms|num }} 降至 {{ y.g_spin_corrected_rms|num }} N·m；K 端仅用上拍外力矩的残差为 {{ y.k_previous_moment_rms|num }} N·m。{% if p.version != "0.2" %}计入本拍旋翼反作用后为 {{ y.k_spin_corrected_rms|num }} N·m。{% endif %}</p>
   <p>从 G 角加速度扣除 Mspin / Izz 做诊断，双端 RMSE 由 {{ yaw.rmse|num }} 变为 {{ y.error_without_spin_rms|num }} rad/s²。{% if y.error_without_spin_rms < 0.2*yaw.rmse %}旋翼角动量交换能解释本次大部分尖峰。{% endif %}该分解没有改写模型或原始记录。</p>
   <p class="note watch"><strong>判据对分母敏感。</strong>预设分母为 Gazebo 峰峰值 {{ yaw.g_span|f(4) }} rad/s²，得到 {{ yaw.nrmse_pct|f(3) }}%。若改按参考信号 RMS 归一化，数值为 {{ y.relative_rms_pct|f(2) }}%，只作敏感性说明。做快速偏航控制研究时应优先复核这些瞬态。</p>
   <div class="links"><a href="traces/yaw_balance.csv" download>角动量平衡 CSV</a><a href="curves/yaw_edge.png" download>放大图 PNG</a><a href="#D06">返回 D06</a><a href="#top">回到总结 ↑</a></div>
@@ -272,7 +272,7 @@
     <tr><th>分析与制图</th><td>NumPy {{ r.analysis_environment.numpy }} · Matplotlib {{ r.report_environment.matplotlib }} · WeasyPrint {{ r.report_environment.WeasyPrint }}</td></tr>
   </tbody></table></div>
   {% if r.repeat is defined %}
-    <h3>跨版本复测</h3>
+    <h3>独立复测</h3>
     <p>另一次完整采集使用 Gazebo {{ r.repeat.packages['gz-sim8'] }}、Physics {{ r.repeat.packages['gz-physics7'] }}、DART {{ r.repeat.dart }}，输入计划相同。{{ '两次采集的源文件摘要全部一致。' if r.repeat.same_sources else '两次采集的源文件摘要有差异，详见清单。' }}八组指令、Kestrel、JSBSim 回放及 Gazebo 原始 CSV 共 {{ r.repeat.sha256_match|length }} 份，{{ r.repeat.sha256_match.values()|select|list|length }} 份逐字节相同。该结果仅覆盖本次版本组合及固定工况。</p>
     <p class="caption">比较的是同一端在两次运行中的输出。Kestrel 与 Gazebo 之间的差值见各项试验。日志、动态库、场景文件路径和运行时刻未纳入 CSV 一致性计数。</p>
   {% endif %}

@@ -3,6 +3,45 @@ from jsbsim_bridge import Vehicle
 from quad_profiles import PROFILES, Quad
 
 class ProfileTest(unittest.TestCase):
+    def test_x500_shaft_impulse(self):
+        # No prior aerodynamic torque on the first step.
+        for a, b in ((.8, .6), (.6, .8), (.7, .7)):
+            v = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60), .004)
+            v.apply_controls([a, a, b, b])
+            self.assertEqual(v.fdm.get_sim_time(), 0.)
+            self.assertEqual(v.fdm['x500/shaft-alpha-rad-sec2'], 0.)
+            self.assertTrue(v.fdm.run())
+            self.assertAlmostEqual(v.fdm.get_sim_time(), .004)
+            izz = v.fdm["inertia/izz-slugs_ft2"] * 1.355817948
+            w = v.quad.speed
+            self.assertAlmostEqual(v.record()[11]*izz, (w[0]+w[1]-w[2]-w[3])*2.649858234714004e-6, places=9)
+
+    def test_workbench_stock_and_payload(self):
+        stock = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60), .004)
+        p = stock.quad.p
+        for extra in (0., .5):
+            body = dict(mass=p["mass"] + extra, cg=[0., 0., 0.], inertia=[*p["inertia"], 0., 0., 0.])
+            v = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60,
+                        physics=dict(body=body, motors=p["motors"])), .004)
+            v.apply_controls([.8, .8, .6, .6])
+            v.fdm.run()
+            if not extra:
+                stock.apply_controls([.8, .8, .6, .6])
+                stock.fdm.run()
+            self.assertGreater(v.record()[11], .006)
+            self.assertAlmostEqual(v.record()[11], stock.record()[11], places=9)
+
+    def test_asymmetric_inertia_and_cg(self):
+        stock = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60), .004)
+        body = dict(mass=2.2, cg=[.03,.02,-.01], inertia=[.03,.04,.05,.001,.002,-.003])
+        v = Vehicle(jsbsim, dict(model="X500", alt_msl_m=60,
+                    physics=dict(body=body, motors=stock.quad.p["motors"])), .004)
+        for axis, target in zip(("xx","yy","zz","xy","xz","yz"), body["inertia"]):
+            self.assertAlmostEqual(v.fdm[f"inertia/i{axis}-slugs_ft2"] * 1.355817948,
+                                   target, delta=abs(target)*.0001)
+        for axis, target in zip("xyz", (-.03,.02,.01)):
+            self.assertAlmostEqual(v.fdm[f"inertia/cg-{axis}-in"]*.0254, target, places=6)
+
     def test_rotor_drag_algebra(self):
         quad = object.__new__(Quad)
         quad.p = dict(PROFILES['X500'], motors=[dict(pos=(.2, .1, -.05))])

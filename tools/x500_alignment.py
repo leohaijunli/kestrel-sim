@@ -61,6 +61,7 @@ def audit_sdf(root, revision):
         if motor.findtext("linkName") != f"rotor_{i}":
             raise ValueError("Incorrect motor link")
         for key, tag in [
+            ("slowdown", "rotorVelocitySlowdownSim"),
             ("k", "motorConstant"),
             ("torque", "momentConstant"),
             ("drag", "rotorDragCoefficient"),
@@ -70,6 +71,7 @@ def audit_sdf(root, revision):
             ("down", "timeConstantDown"),
         ]:
             compare(f"M{i+1}.{key}", float(motor.findtext(tag)), p[key])
+        compare(f"M{i+1}.rotor_izz", float(links[i+1].findtext("inertial/inertia/izz")), p["rotor_izz"])
         a, b = LAYOUT[i]
         for j, expected in enumerate((a * p["xy"][0], b * p["xy"][1], -p["hub"])):
             compare(
@@ -92,7 +94,7 @@ def audit_sdf(root, revision):
             x.get("type"): float(x.findtext("update_rate")) for x in base.findall(".//sensor")
         },
         pending=[
-            "rotor inertia in motion",
+            "rotating transverse inertia and gyroscopic coupling",
             "contacts",
             "gravity and atmosphere",
             "sensor rates, noise, latency",

@@ -47,7 +47,7 @@ def prepare(px4, out, board, timing_patch=False):
     for name in ["px4", "px4-gz_bridge", "px4-simulator_mavlink"]:
         require((build / "bin" / name).is_file(), f"Missing {name}")
     check = audit(gz)
-    require(check["pinned"] and check["matched"] == len(check["checks"]) == 49, "X500 audit failed")
+    require(check["pinned"] and check["matched"] == len(check["checks"]) == 57, "X500 audit failed")
     params = {p["name"] for p in json.loads((build / "parameters.json").read_text())["parameters"]}
     common = dict(
         MPC_XY_CRUISE=5,
