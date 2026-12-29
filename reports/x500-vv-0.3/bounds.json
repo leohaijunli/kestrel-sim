@@ -1,0 +1,30 @@
+{
+  "density": {
+    "standard_kg_m3": 1.2179627309480061,
+    "low_kg_m3": 1.0337507511623836,
+    "theoretical_T_and_Q_ratio": 0.848754009375771,
+    "theoretical_hover_speed_ratio": 1.0854481445092643,
+    "max_actual_delta_N": {
+      "k": 0.0,
+      "g": 0.0
+    }
+  },
+  "reconstructed_rotor_work": {
+    "k": {
+      "drag_J": 107.74486429695955,
+      "storage_change_J": 14.284799978183319,
+      "peak_storage_J": 28.76799807986729,
+      "positive_shaft_J": 148.7093364241727,
+      "negative_shaft_abs_J": 26.67967214902982,
+      "net_shaft_J": 122.02966427514289
+    },
+    "g": {
+      "drag_J": 107.53107518081916,
+      "storage_change_J": 14.284799978183322,
+      "peak_storage_J": 28.7679980798673,
+      "positive_shaft_J": 147.8096346477928,
+      "negative_shaft_abs_J": 25.993759488790307,
+      "net_shaft_J": 121.81587515900249
+    }
+  }
+}

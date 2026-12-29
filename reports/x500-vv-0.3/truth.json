@@ -1,0 +1,25 @@
+{
+  "seconds": 223.736,
+  "expected": 44748,
+  "sent": 44748,
+  "tx_hz": 200.00357564272178,
+  "grid_verified": true,
+  "tx_gap_us": {
+    "4000": 33561,
+    "8000": 11186
+  },
+  "uorb_snapshot_hz": {
+    "vehicle_attitude_groundtruth": 200,
+    "vehicle_angular_velocity_groundtruth": 200,
+    "vehicle_local_position_groundtruth": 200,
+    "vehicle_global_position_groundtruth": 200,
+    "sensor_gyro": 250,
+    "sensor_accel": 250
+  },
+  "ulog_recorded_hz": {
+    "vehicle_attitude_groundtruth": 100.00178782136089,
+    "vehicle_angular_velocity_groundtruth": 100.00178782136089,
+    "vehicle_local_position_groundtruth": 50.000893910680446,
+    "vehicle_global_position_groundtruth": 10.002860514177424
+  }
+}
