@@ -28,7 +28,7 @@ def plot(folders, target):
         elapsed, ns, _ = np.loadtxt(path / "cadence.csv", delimiter=",", skiprows=1).T
         wall, cpu = np.loadtxt(path / "resources.csv", delimiter=",", usecols=(0, 1)).T
         arm = float((path / "arm_time").read_text())
-        edges = np.arange(0, int(t[-1]), 2)
+        edges = np.arange(0, int(t[-1]) + 1, 2)
         i = np.searchsorted(elapsed / 1e6, edges)
         seconds = arm + np.r_[0.0, np.cumsum(ns) / 1e9][i]
         mid = edges[:-1] + 1
@@ -53,7 +53,7 @@ def plot(folders, target):
         ax.spines[["top", "right"]].set_visible(False)
         ax.set_title(title, loc="left", weight="bold", fontsize=12)
         ax.set_xlabel("仿真时间  /  s", fontsize=9)
-        ax.set_xlim(0, 220)
+        ax.set_xlim(left=0, right=max(line.get_xdata()[-1] for line in axes[0, 0].lines) + 1)
     axes[0, 1].axhline(0.98, color="#637487", ls=":", lw=1)
     axes[1, 0].set_ylim(bottom=0)
     axes[1, 1].set_ylim(bottom=0)
