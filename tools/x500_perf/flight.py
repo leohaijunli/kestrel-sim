@@ -1,0 +1,179 @@
+"""One isolated local PX4 SITL benchmark. Uses a pre-staged PX4/Gazebo environment."""
+
+import argparse
+import os
+import signal
+import subprocess as sp
+import time
+import sys
+from pathlib import Path
+from pymavlink import mavutil
+
+root = Path(__file__).resolve().parents[2]
+cli = argparse.ArgumentParser()
+cli.add_argument("stack", choices=["gazebo", "kestrel"])
+cli.add_argument("out", type=Path)
+cli.add_argument("stage", type=Path)
+cli.add_argument("sim", type=Path)
+cli.add_argument("bridge_python", type=Path)
+args = cli.parse_args()
+d = args.out.resolve()
+d.mkdir(parents=True)
+(d / "logs").mkdir()
+stage = args.stage.resolve()
+os.chdir(d)
+env = dict(
+    os.environ,
+    KESTREL_HOLD_LOCKSTEP="1",
+    KESTREL_TIMING="1",
+    KESTREL_STAGES="1",
+    GZ_SIM_SERVER_CONFIG_PATH=str(stage / "probed.config"),
+    FLIGHT_SIM_PYTHON=str(args.bridge_python),
+    FLIGHT_SIM_BRIDGE=str(root / "python/jsbsim_bridge.py"),
+    PYTHONPATH="",
+    JSBSIM_DEBUG="0",
+)
+env.update(
+    dict(
+        line.split(" ", 1)[1].split("=", 1)
+        for line in (stage / "p06" / f"x500-{args.stack}.env").read_text().splitlines()
+        if line.startswith("export ")
+    )
+)
+env["PATH"] = env["PX4_BUILD"] + "/bin:" + env["PATH"]
+env["KS_CONFIG"] = str(root / "config/x500_px4_gps.json")
+cmd = ["/usr/bin/python3", str(root / "tools/x500_perf/schedule.py")]
+jobs = []
+
+
+def start(name, argv, **kw):
+    p = sp.Popen(argv, stdout=open(name + "log", "w"), stderr=sp.STDOUT, **kw)
+    jobs.append(p)
+    return p
+
+
+def ctl(*params):
+    return sp.check_output(
+        ["px4-" + params[0], *params[1:]], env=env, text=True, timeout=8, stderr=sp.STDOUT
+    )
+
+
+def check(test, msg):
+    if not test:
+        raise RuntimeError(msg)
+
+
+def wait_for(key, timeout):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        check(px.poll() is None, "SITL exited")
+        log = Path("pxlog").read_text(errors="ignore")
+        if key in log:
+            return
+        if "Disarmed by" in log:
+            raise RuntimeError("Unexpected disarm")
+        time.sleep(0.05)
+    raise TimeoutError(key)
+
+
+try:
+    if args.stack == "kestrel":
+        sim = start(
+            "sim",
+            cmd + [str(args.sim), "--config", env["KS_CONFIG"], "--duration", "900", "--realtime"],
+            env=env,
+            process_group=0,
+        )
+        Path("simpid").write_text(str(sim.pid))
+        time.sleep(1)
+        check(sim.poll() is None, "Simulator exited")
+    px = start(
+        "px",
+        cmd + ["px4", "-d", env["PX4_TEST_ETC"]],
+        env=env,
+        process_group=jobs[0].pid if jobs else 0,
+    )
+    Path("pxpid").write_text(str(px.pid))
+    grp = os.getpgid(px.pid)
+    obs = start(
+        "observer",
+        [sys.executable, str(root / "tools/x500_observe.py")],
+        env=dict(env, PYTHONPATH=env["R"] + "/lib/python3/dist-packages"),
+    )
+    hb = start(
+        "heartbeat",
+        [
+            sys.executable,
+            "-c",
+            """
+from pymavlink import mavutil
+import time
+m=mavutil.mavlink_connection("udpout:127.0.0.1:18570",source_system=255,source_component=190)
+while True:
+    m.mav.heartbeat_send(6,8,0,0,4)
+    time.sleep(.8)
+""",
+        ],
+        env=env,
+    )
+    wait_for("Ready for takeoff!", 90)
+    time.sleep(3)
+    check(obs.poll() is None and hb.poll() is None, "observer/heartbeat exited")
+    check(
+        Path(f"/proc/{px.pid}/exe").resolve() == Path(env["PX4_BUILD"] + "/bin/px4").resolve(),
+        "Not staged SITL",
+    )
+    check(ctl("param", "show", "-q", "SYS_AUTOSTART").strip() == "4001", "airframe")
+    check("Disarmed" in ctl("commander", "status"), "armed")
+    telemetry = ctl("listener", "telemetry_status")
+    Path("telemetry.txt").write_text(telemetry)
+    check("heartbeat_type_gcs: True" in telemetry, "GCS heartbeat")
+    sp.run(
+        [sys.executable, str(root / "tools/px4_box60.py"), "--site", "x500"], check=True, timeout=40
+    )
+    time.sleep(1)
+    if ctl("param", "show", "-q", "CAL_BARO0_OFF").strip() != "0.0000":
+        ctl("param", "set", "CAL_BARO0_OFF", "0")
+        time.sleep(2)
+    mission = ctl("listener", "mission_result")
+    Path("mission.txt").write_text(mission)
+    check(
+        all(x in mission for x in ("valid: True", "seq_total: 31", "mission_id: 377191504")),
+        mission,
+    )
+    Path("params.txt").write_text(ctl("param", "show"))
+    ctl("commander", "mode", "auto:mission")
+    time.sleep(1)
+    check("navigation mode: mission" in ctl("commander", "status").lower(), "mode")
+    check("check: OK" in ctl("commander", "check"), "preflight")
+    Path("arm_time").write_text(str(time.monotonic()))
+    print(ctl("commander", "arm"), flush=True)
+    wait_for("Takeoff detected", 25)
+    Path("rates.txt").write_text(ctl("uorb", "top", "-1"))
+    wait_for("Disarmed by landing", 420)
+    Path("end_time").write_text(str(time.monotonic()))
+    time.sleep(4)
+    check("Disarmed" in ctl("commander", "status"), "not disarmed")
+    Path("finish.txt").write_text(ctl("listener", "mission_result"))
+    print("Landing verified", flush=True)
+finally:
+    if "px" in globals() and px.poll() is None:
+        try:
+            ctl("shutdown")
+        except Exception:
+            pass
+        try:
+            px.wait(5)
+        except sp.TimeoutExpired:
+            pass
+    if "grp" in globals():
+        try:
+            os.killpg(grp, signal.SIGINT)
+        except ProcessLookupError:
+            pass
+    for p in jobs:
+        if p.poll() is None:
+            try:
+                p.wait(1)
+            except sp.TimeoutExpired:
+                p.terminate()
