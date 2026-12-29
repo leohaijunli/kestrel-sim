@@ -1,0 +1,387 @@
+diff --git a/msg/ActuatorOutputs.msg b/msg/ActuatorOutputs.msg
+index 3209e54..d6f01a1 100644
+--- a/msg/ActuatorOutputs.msg
++++ b/msg/ActuatorOutputs.msg
+@@ -1,4 +1,5 @@
+ uint64 timestamp				# time since system start (microseconds)
++uint64 timestamp_sample    # SITL motor source sample in microseconds, zero if unavailable
+ uint8 NUM_ACTUATOR_OUTPUTS		= 16
+ uint8 NUM_ACTUATOR_OUTPUT_GROUPS	= 4	# for sanity checking
+ uint32 noutputs				# valid outputs
+diff --git a/src/lib/mixer_module/mixer_module.cpp b/src/lib/mixer_module/mixer_module.cpp
+index e47fed8..9580d20 100644
+--- a/src/lib/mixer_module/mixer_module.cpp
++++ b/src/lib/mixer_module/mixer_module.cpp
+@@ -31,6 +31,7 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "mixer_module.hpp"
+ 
+ #include <uORB/Publication.hpp>
+@@ -523,9 +524,16 @@ MixingOutput::limitAndUpdateOutputs(float outputs[MAX_ACTUATORS], bool has_updat
+ 		}
+ 	}
+ 
+-	/* now return the outputs to the driver */
++	hrt_abstime ks_sample = 0;
++    const bool ks_motor = _function_allocated[0] &&
++        (strcmp(_param_prefix, "PWM_MAIN") == 0 || strcmp(_param_prefix, "SIM_GZ_EC") == 0) &&
++        _function_allocated[0]->getLatestSampleTimestamp(ks_sample);
++    if (ks_motor) { KS_STAGE(output_begin, ks_sample); }
++    /* now return the outputs to the driver */
+ 	if (_interface.updateOutputs(_current_output_value, _max_num_outputs, has_updates)) {
++		if (ks_motor) { KS_STAGE(output_end, ks_sample); }
+ 		actuator_outputs_s actuator_outputs{};
++		actuator_outputs.timestamp_sample = ks_motor ? ks_sample : 0;
+ 		setAndPublishActuatorOutputs(_max_num_outputs, actuator_outputs);
+ 
+ 		updateLatencyPerfCounter(actuator_outputs);
+diff --git a/src/lib/mixer_module/mixer_module.hpp b/src/lib/mixer_module/mixer_module.hpp
+index 8f98df5..33c33f1 100644
+--- a/src/lib/mixer_module/mixer_module.hpp
++++ b/src/lib/mixer_module/mixer_module.hpp
+@@ -100,6 +100,15 @@ public:
+ class MixingOutput : public ModuleParams
+ {
+ public:
++	hrt_abstime motorSampleTime() const
++	{
++		hrt_abstime stamp = 0;
++		if (_function_allocated[0]) {
++			_function_allocated[0]->getLatestSampleTimestamp(stamp);
++		}
++		return stamp;
++	}
++
+ 	static constexpr int MAX_ACTUATORS = OutputModuleInterface::MAX_ACTUATORS;
+ 
+ 	enum class SchedulingPolicy {
+diff --git a/src/modules/control_allocator/ControlAllocator.cpp b/src/modules/control_allocator/ControlAllocator.cpp
+index 2a2ae39..52b3d21 100644
+--- a/src/modules/control_allocator/ControlAllocator.cpp
++++ b/src/modules/control_allocator/ControlAllocator.cpp
+@@ -39,6 +39,7 @@
+  * @author Julien Lecoeur <julien.lecoeur@gmail.com>
+  */
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "ControlAllocator.hpp"
+ 
+ #include <drivers/drv_hrt.h>
+@@ -380,6 +381,7 @@ ControlAllocator::Run()
+ 
+ 	// Run allocator on torque changes
+ 	if (_vehicle_torque_setpoint_sub.update(&vehicle_torque_setpoint)) {
++		KS_STAGE(alloc_start, vehicle_torque_setpoint.timestamp_sample);
+ 		_torque_sp = matrix::Vector3f(vehicle_torque_setpoint.xyz);
+ 
+ 		// the topic is also written externally; one non-finite component would reach every actuator
+@@ -750,6 +752,7 @@ ControlAllocator::publish_actuator_controls()
+ 		actuator_motors.control[i] = NAN;
+ 	}
+ 
++	KS_STAGE(motors_pub, actuator_motors.timestamp_sample);
+ 	_actuator_motors_pub.publish(actuator_motors);
+ 
+ 	// servos
+diff --git a/src/modules/mc_att_control/mc_att_control_main.cpp b/src/modules/mc_att_control/mc_att_control_main.cpp
+index 0e73c71..4e1c3af 100644
+--- a/src/modules/mc_att_control/mc_att_control_main.cpp
++++ b/src/modules/mc_att_control/mc_att_control_main.cpp
+@@ -43,6 +43,7 @@
+  *
+  */
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "mc_att_control.hpp"
+ 
+ #include <drivers/drv_hrt.h>
+@@ -353,7 +354,9 @@ MulticopterAttitudeControl::Run()
+ 				_quat_reset_counter = v_att.quat_reset_counter;
+ 			}
+ 
++			KS_STAGE(att_start, v_att.timestamp_sample);
+ 			Vector3f rates_sp = _attitude_control.update(q);
++			KS_STAGE(att_end, v_att.timestamp_sample);
+ 
+ 			const hrt_abstime now = hrt_absolute_time();
+ 			autotune_attitude_control_status_s pid_autotune;
+diff --git a/src/modules/mc_pos_control/MulticopterPositionControl.cpp b/src/modules/mc_pos_control/MulticopterPositionControl.cpp
+index 9801ab8..a85d2ff 100644
+--- a/src/modules/mc_pos_control/MulticopterPositionControl.cpp
++++ b/src/modules/mc_pos_control/MulticopterPositionControl.cpp
+@@ -31,6 +31,7 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "MulticopterPositionControl.hpp"
+ 
+ #include <float.h>
+@@ -568,6 +569,7 @@ void MulticopterPositionControl::Run()
+ 			const hrt_abstime now = hrt_absolute_time();
+ 
+ 			// Run position control
++			KS_STAGE(pos_start, vehicle_local_position.timestamp_sample);
+ 			if (_control.update(dt)) {
+ 
+ 				// Valid control update - store for fallback
+@@ -594,6 +596,7 @@ void MulticopterPositionControl::Run()
+ 				}
+ 			}
+ 
++			KS_STAGE(pos_end, vehicle_local_position.timestamp_sample);
+ 			// Publish internal position control setpoints
+ 			// on top of the input/feed-forward setpoints these containt the PID corrections
+ 			// This message is used by other modules (such as Landdetector) to determine vehicle intention.
+diff --git a/src/modules/mc_rate_control/MulticopterRateControl.cpp b/src/modules/mc_rate_control/MulticopterRateControl.cpp
+index 7bfb830..b4028df 100644
+--- a/src/modules/mc_rate_control/MulticopterRateControl.cpp
++++ b/src/modules/mc_rate_control/MulticopterRateControl.cpp
+@@ -31,6 +31,7 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "MulticopterRateControl.hpp"
+ 
+ #include <drivers/drv_hrt.h>
+@@ -128,6 +129,7 @@ MulticopterRateControl::Run()
+ 	if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
+ 
+ 		const hrt_abstime now = angular_velocity.timestamp_sample;
++		KS_STAGE(rate_start, now);
+ 
+ 		// Guard against too small (< 0.125ms) and too large (> 20ms) dt's.
+ 		const float dt = math::constrain(((now - _last_run) * 1e-6f), 0.000125f, 0.02f);
+@@ -216,8 +218,10 @@ MulticopterRateControl::Run()
+ 			}
+ 
+ 			// run rate controller
++			KS_STAGE(pid_start, now);
+ 			Vector3f torque_setpoint =
+ 				_rate_control.update(rates, _rates_setpoint, angular_accel, dt, _maybe_landed || _landed);
++			KS_STAGE(pid_end, now);
+ 
+ 			// apply low-pass filtering on yaw axis to reduce high frequency torque caused by rotor acceleration
+ 			torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);
+@@ -261,6 +265,7 @@ MulticopterRateControl::Run()
+ 
+ 			vehicle_torque_setpoint.timestamp_sample = angular_velocity.timestamp_sample;
+ 			vehicle_torque_setpoint.timestamp = hrt_absolute_time();
++			KS_STAGE(torque_pub, now);
+ 			_vehicle_torque_setpoint_pub.publish(vehicle_torque_setpoint);
+ 
+ 			updateActuatorControlsStatus(vehicle_torque_setpoint, dt);
+diff --git a/src/modules/sensors/vehicle_angular_velocity/VehicleAngularVelocity.cpp b/src/modules/sensors/vehicle_angular_velocity/VehicleAngularVelocity.cpp
+index 23111d2..cd6f08e 100644
+--- a/src/modules/sensors/vehicle_angular_velocity/VehicleAngularVelocity.cpp
++++ b/src/modules/sensors/vehicle_angular_velocity/VehicleAngularVelocity.cpp
+@@ -31,6 +31,7 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "VehicleAngularVelocity.hpp"
+ 
+ #include <px4_platform_common/log.h>
+@@ -944,6 +945,7 @@ bool VehicleAngularVelocity::CalibrateAndPublish(const hrt_abstime &timestamp_sa
+ 		_angular_acceleration.copyTo(angular_velocity.xyz_derivative);
+ 
+ 		angular_velocity.timestamp = hrt_absolute_time();
++		KS_STAGE(angular_pub, timestamp_sample);
+ 		_vehicle_angular_velocity_pub.publish(angular_velocity);
+ 
+ 		// shift last publish time forward, but don't let it get further behind than the interval
+diff --git a/src/modules/simulation/gz_bridge/GZBridge.cpp b/src/modules/simulation/gz_bridge/GZBridge.cpp
+index 21279f0..5764890 100644
+--- a/src/modules/simulation/gz_bridge/GZBridge.cpp
++++ b/src/modules/simulation/gz_bridge/GZBridge.cpp
+@@ -31,6 +31,7 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "GZBridge.hpp"
+ 
+ #include <uORB/Subscription.hpp>
+@@ -432,6 +433,8 @@ void GZBridge::airspeedCallback(const gz::msgs::AirSpeed &msg)
+ void GZBridge::imuCallback(const gz::msgs::IMU &msg)
+ {
+ 	const uint64_t timestamp = hrt_absolute_time();
++	KS_STAGE(imu_begin, timestamp);
++	KS_STAGE(sensor_begin, timestamp);
+ 
+ 	// FLU -> FRD
+ 	static const auto q_FLU_to_FRD = gz::math::Quaterniond(0, 1, 0, 0);
+@@ -448,6 +451,7 @@ void GZBridge::imuCallback(const gz::msgs::IMU &msg)
+ 					    msg.angular_velocity().y(),
+ 					    msg.angular_velocity().z()));
+ 
++	KS_STAGE(gyro_pub, timestamp);
+ 	_px4_gyro.update(timestamp, gyro_b.X(), gyro_b.Y(), gyro_b.Z());
+ }
+ 
+diff --git a/src/modules/simulation/pwm_out_sim/PWMSim.cpp b/src/modules/simulation/pwm_out_sim/PWMSim.cpp
+index 9fb09ba..45279a5 100644
+--- a/src/modules/simulation/pwm_out_sim/PWMSim.cpp
++++ b/src/modules/simulation/pwm_out_sim/PWMSim.cpp
+@@ -90,6 +90,7 @@ bool PWMSim::updateOutputs(float outputs[MAX_ACTUATORS], unsigned num_outputs, u
+ 			}
+ 		}
+ 
++		actuator_outputs.timestamp_sample = _mixing_output.motorSampleTime();
+ 		actuator_outputs.timestamp = hrt_absolute_time();
+ 		_actuator_outputs_sim_pub.publish(actuator_outputs);
+ 		return true;
+diff --git a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
+index bf05f60..0e4404f 100644
+--- a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
++++ b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
+@@ -33,7 +33,21 @@
+  *
+  ****************************************************************************/
+ 
++#include <px4_platform_common/ks_stage.hpp>
+ #include "SimulatorMavlink.hpp"
++#include <sys/syscall.h>
++#include <unistd.h>
++#include <cstdio>
++#include <cstdlib>
++
++// Linux SITL only. Bypass PX4's simulated CLOCK_MONOTONIC.
++static unsigned long long host_ns()
++{
++    timespec ts{};
++    ::syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &ts);
++    return static_cast<unsigned long long>(ts.tv_sec) * 1000000000ULL + ts.tv_nsec;
++}
++
+ 
+ #include <px4_platform_common/log.h>
+ #include <px4_platform_common/time.h>
+@@ -122,7 +136,10 @@ void SimulatorMavlink::actuator_controls_from_outputs(mavlink_hil_actuator_contr
+ {
+ 	memset(msg, 0, sizeof(mavlink_hil_actuator_controls_t));
+ 
+-	msg->time_usec = hrt_absolute_time();
++	// Carry the actual mixer source stamp rather than the time the sender woke.
++	static const bool source_stamp = getenv("KESTREL_SOURCE_STAMP") != nullptr;
++	msg->time_usec = source_stamp ? _actuator_outputs.timestamp_sample : hrt_absolute_time();
++	KS_STAGE(control_source, _actuator_outputs.timestamp_sample);
+ 
+ 	bool armed = (_vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED);
+ 
+@@ -270,6 +287,7 @@ void SimulatorMavlink::update_sensors(const hrt_abstime &time, const mavlink_hil
+ 				_last_gyro_fifo.x[0] = sensors.xgyro / GYRO_FIFO_SCALE;
+ 				_last_gyro_fifo.y[0] = sensors.ygyro / GYRO_FIFO_SCALE;
+ 				_last_gyro_fifo.z[0] = sensors.zgyro / GYRO_FIFO_SCALE;
++				KS_STAGE(gyro_pub, time);
+ 
+ 				_px4_gyro[sensors.id].updateFIFO(_last_gyro_fifo);
+ 			}
+@@ -528,6 +546,12 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
+ 
+ 	// Assume imu with id 0 is the primary imu an base lockstep based on this.
+ 	if (imu.id == 0) {
++		KS_STAGE(imu_begin, imu.time_usec);
++		static FILE *rx = getenv("KESTREL_TIMING") ? fopen("px_sensor.csv", "w") : nullptr;
++        if (rx) {
++            fprintf(rx, "%llu,%llu\n", (unsigned long long)imu.time_usec, host_ns());
++        }
++
+ 		if (_lockstep_component == -1) {
+ 			_lockstep_component = px4_lockstep_register_component();
+ 		}
+@@ -554,6 +578,7 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
+ 	last_time = now_us;
+ #endif
+ 
++	KS_STAGE(sensor_begin, now_us);
+ 	update_sensors(now_us, imu);
+ 
+ 	if (imu.id == 0) {
+@@ -638,7 +663,16 @@ void SimulatorMavlink::handle_message_hil_state_quaternion(const mavlink_message
+ 		hil_lpos.vy = hil_state.vy / 100.0f;
+ 		hil_lpos.vz = hil_state.vz / 100.0f;
+ 		matrix::Eulerf euler = matrix::Quatf(hil_attitude.q);
+-		matrix::Vector3f acc(hil_state.xacc / 1000.f, hil_state.yacc / 1000.f,  hil_state.zacc / 1000.f);
++		// Kestrel sends body specific force in milli-g. Local truth needs NED dv/dt.
++		matrix::Vector3f acc(hil_state.xacc / 1000.f, hil_state.yacc / 1000.f, hil_state.zacc / 1000.f);
++		static const bool body_mg = getenv("KESTREL_BODY_MG") != nullptr;
++
++		if (body_mg) {
++			constexpr float gravity = 9.80665f;
++			acc = matrix::Dcmf(matrix::Quatf(hil_attitude.q)) * (acc * gravity);
++			acc(2) += gravity;
++			hil_lpos.timestamp_sample = hil_state.time_usec;
++		}
+ 		hil_lpos.ax = acc(0);
+ 		hil_lpos.ay = acc(1);
+ 		hil_lpos.az = acc(2);
+@@ -1248,7 +1282,16 @@ void SimulatorMavlink::send_mavlink_message(const mavlink_message_t &aMsg)
+ 		len = ::sendto(_fd, buf, bufLen, 0, (struct sockaddr *)&_srcaddr, sizeof(_srcaddr));
+ 
+ 	} else {
+-		len = ::send(_fd, buf, bufLen, 0);
++		static FILE *tx = getenv("KESTREL_TIMING") ? fopen("px_tx.csv", "w") : nullptr;
++        const bool trace = tx && aMsg.msgid == MAVLINK_MSG_ID_HIL_ACTUATOR_CONTROLS;
++        const auto begin = trace ? host_ns() : 0ULL;
++        len = ::send(_fd, buf, bufLen, 0);
++        if (trace) {
++            const auto end = host_ns();
++            fprintf(tx, "%llu,%u,%llu,%llu,%d,%u\n",
++                    (unsigned long long)mavlink_msg_hil_actuator_controls_get_time_usec(&aMsg),
++                    (unsigned)aMsg.seq, begin, end, (int)len, (unsigned)bufLen);
++        }
+ 	}
+ 
+ 	if (len <= 0) {
+@@ -1307,8 +1350,10 @@ void SimulatorMavlink::send()
+ 			_battery_status_sub.update(&_battery_status);
+ 
+ 			// Wait for other modules, such as logger or ekf2
++			KS_STAGE(barrier_begin, hrt_absolute_time());
+ 			px4_lockstep_wait_for_components();
+ 
++			KS_STAGE(sender_wake, hrt_absolute_time());
+ 			send_controls();
+ 		}
+ 	}
+diff --git a/platforms/common/include/px4_platform_common/ks_stage.hpp b/platforms/common/include/px4_platform_common/ks_stage.hpp
+new file mode 100644
+index 0000000..72cf60f
+--- /dev/null
++++ b/platforms/common/include/px4_platform_common/ks_stage.hpp
+@@ -0,0 +1,29 @@
++// Linux SITL diagnostic only. All clocks below bypass simulated PX4 time.
++// One buffered file per call site. The host and thread timestamps are taken
++// before writing the record, and no uORB message is modified.
++#pragma once
++#include <sys/syscall.h>
++#include <unistd.h>
++#include <cstdio>
++#include <cstdlib>
++#include <cstdint>
++#include <ctime>
++#include <cstring>
++namespace ks_stage {
++static inline uint64_t ns(clockid_t clock_id)
++{
++    timespec ts{};
++    ::syscall(SYS_clock_gettime, clock_id, &ts);
++    return static_cast<uint64_t>(ts.tv_sec) * 1000000000ULL + ts.tv_nsec;
++}
++static inline void mark(FILE *file, uint64_t sample)
++{
++    static thread_local const uint64_t tid = static_cast<uint64_t>(::syscall(SYS_gettid));
++    const uint64_t row[] = {sample, ns(CLOCK_MONOTONIC), ns(CLOCK_THREAD_CPUTIME_ID), tid};
++    (void)fwrite(row, sizeof(row), 1, file);
++}
++}
++#define KS_STAGE(label, sample) do { \
++    static FILE *const ks_file = getenv("KESTREL_STAGES") ? fopen("stage_" #label ".bin", "ab") : nullptr; \
++    if (ks_file) { ks_stage::mark(ks_file, (sample)); } \
++} while (false)

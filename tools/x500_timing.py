@@ -78,12 +78,23 @@ def analyze(folder):
     ):
         raise ValueError("Expected one complete armed interval and matching JSBSim trace")
     compute, integrate = bridge[armed[:, 0] - 1, 1:].T
-    wait, roundtrip, pace, late = armed[:, 2:].T
+    wait, roundtrip, pace, late = armed[:, 2:6].T
     residual = roundtrip - compute
     if (residual < 0).any() or (integrate > compute).any():
         raise ValueError("Inconsistent timings")
-    # Target increments by one period, rebased to actual release if >1 ms late.
-    interval = 4000000 + late[1:] - np.where(late[:-1] > 1000000, 0, late[:-1])
+    if scheduler.shape[1] == 7:
+        # P0.5 uses bounded catch-up. Measure actual transmit timestamps.
+        tx = {}
+        for row in trace_rows(folder / "rust_hil.csv"):
+            if row.startswith(b"S,0,"):
+                _, _, stamp, _, ns = row.split(b",")
+                tx[int(stamp)] = int(ns)
+        interval = np.diff([tx[(tick-1)*4000] for tick in armed[:, 0]])
+        if not (interval > 0).all():
+            raise ValueError("Non-monotonic transmit clock")
+    else:
+        # Historical P0.4 pacing rebased after 1 ms.
+        interval = 4000000 + late[1:] - np.where(late[:-1] > 1000000, 0, late[:-1])
     return dict(
         frames=len(armed),
         interval=summary(interval),
@@ -95,7 +106,7 @@ def analyze(folder):
         ipc_and_serialization=summary(residual),
         pacing=summary(pace),
         emission_late=summary(late),
-        rebased=int(np.sum(late > 1000000)),
+        rebased=int(np.sum(late > 1000000)) if scheduler.shape[1] == 6 else None,
         backend_over_4ms=int(np.sum(roundtrip > 4000000)),
         reply_over_4ms=int(np.sum(wait > 4000000)),
     )

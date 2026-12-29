@@ -4557,6 +4557,7 @@ dependencies = [
 name = "kestrel-studio"
 version = "0.1.0"
 dependencies = [
+ "csv",
  "iced",
  "kestrel-config",
  "mavlink",

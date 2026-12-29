@@ -102,20 +102,6 @@ def send_records(records):
     proto_out.write(struct.pack("<B", STATUS_OK) + struct.pack("<%dd" % len(flat), *flat))
 
 
-def read_exact(stream, n):
-    chunks = []
-    remaining = n
-    while remaining > 0:
-        chunk = stream.read(remaining)
-        if not chunk:
-            if remaining == n:
-                return None
-            raise EOFError("unexpected EOF while reading frame")
-        chunks.append(chunk)
-        remaining -= len(chunk)
-    return b"".join(chunks)
-
-
 def clamp(v, lo, hi):
     if v < lo:
         return lo
@@ -457,23 +443,27 @@ def main():
     trace = open("bridge.csv", "w") if "KESTREL_TIMING" in os.environ else None
     tick = 0
     stdin = sys.stdin.buffer
+    n = len(vehicles)
+    step = struct.Struct("<%dd" % (4 + 4 * n))
+    payload = bytearray(step.size)
+    command = bytearray(1)
+    record = struct.Struct("<%dd" % RECORD_LEN)
+    reply = bytearray(1 + n * record.size)
+    reply[0] = STATUS_OK
     try:
         while True:
-            head = read_exact(stdin, 1)
-            if head is None:
+            if not stdin.readinto(command):
                 break
-            cmd = head[0]
+            cmd = command[0]
             if cmd == CMD_STEP:
-                n = len(vehicles)
-                payload_len = 8 + 24 + n * 4 * 8
-                payload = read_exact(stdin, payload_len)
-                if payload is None:
-                    break
+                # BufferedReader.readinto fills the payload unless it reaches EOF.
+                if stdin.readinto(payload) != step.size:
+                    raise EOFError("truncated step payload")
                 if trace:
                     tick += 1
                     begin = perf_counter_ns()
                     integration = 0
-                values = struct.unpack("<%dd" % (4 + 4 * n), payload)
+                values = step.unpack(payload)
                 # values[0] = dt from the Rust scheduler (fdm dt is fixed at init)
                 wind = values[1:4]
                 try:
@@ -492,7 +482,14 @@ def main():
                     records = [vehicle.record() for vehicle in vehicles]
                     if trace:
                         compute = perf_counter_ns() - begin
-                    send_records(records)
+                    for i, row in enumerate(records):
+                        record.pack_into(reply, 1 + i * record.size, *row)
+                    written = proto_out.write(reply)
+                    while written < len(reply):
+                        count = proto_out.write(memoryview(reply)[written:])
+                        if not count:
+                            raise BrokenPipeError("incomplete JSBSim response")
+                        written += count
                     if trace:
                         trace.write(f"{tick},{compute},{integration}\n")
                 except Exception as exc:

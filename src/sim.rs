@@ -214,6 +214,7 @@ pub struct Simulation {
     tick: u64,
     shut_down: bool,
     deadline: Option<Instant>,
+    phase: Option<Instant>,
     trace: Option<BufWriter<File>>,
     hil_trace: Option<BufWriter<File>>,
     truth_trace: Option<BufWriter<File>>,
@@ -314,6 +315,7 @@ impl Simulation {
             tick: 0,
             shut_down: false,
             deadline: None,
+            phase: None,
             truth_trace: if std::env::var_os("KESTREL_TIMING").is_some() {
                 Some(BufWriter::new(
                     File::create("hil_truth.csv").map_err(|e| e.to_string())?,
@@ -512,6 +514,11 @@ impl Simulation {
 
         // 4. Emit telemetry / HIL sensors.
         let paced = realtime || previous.is_some();
+        let synchronized = self
+            .hil
+            .iter()
+            .zip(&self.config.vehicles)
+            .any(|(h, v)| h.armed && v.hil_tcp.as_ref().is_some_and(|c| c.sync_actuators));
         let target = self.deadline.unwrap_or(start + period);
         if paced {
             let remaining = target.saturating_duration_since(Instant::now());
@@ -520,18 +527,26 @@ impl Simulation {
             }
         }
         let emitted = Instant::now();
-        self.deadline = paced.then(|| next_deadline(target, period, emitted));
+        let phase = if was_armed == synchronized {
+            self.phase.unwrap_or(target)
+        } else {
+            target
+        };
+        let (next_phase, next_target) = next_deadline(phase, period, emitted);
+        self.phase = paced.then_some(next_phase);
+        self.deadline = paced.then_some(next_target);
         self.emit_telemetry()?;
         if let Some(log) = &mut self.trace {
             writeln!(
                 log,
-                "{},{},{},{},{},{}",
+                "{},{},{},{},{},{},{}",
                 self.tick,
-                was_armed as u8,
+                synchronized as u8,
                 received.duration_since(start).as_nanos(),
                 after.duration_since(before).as_nanos(),
                 emitted.duration_since(after).as_nanos(),
-                emitted.saturating_duration_since(target).as_nanos()
+                emitted.saturating_duration_since(target).as_nanos(),
+                crate::link::host_ns()
             )
             .map_err(|e| e.to_string())?;
         }
@@ -559,6 +574,7 @@ impl Simulation {
             }
         }
         self.deadline = None;
+        self.phase = None;
         let start_sim = self.sim_time;
         while !crate::studio_control::stopping() {
             if let Some(d) = duration_s {
@@ -761,6 +777,15 @@ impl Simulation {
             let kind = v.fdm.kind();
             let hil_tcp = v.hil_tcp.is_some();
             let direct = v.input_mode == InputMode::Direct;
+            let gps_due = if v.sensors.enabled {
+                let period = v.sensors.gps.period_s;
+                tick == 1
+                    || period <= 0.
+                    || ((self.sim_time + 1e-12) / period).floor()
+                        > ((self.sim_time - dt + 1e-12) / period).floor()
+            } else {
+                due(tick, rates.hil_gps)
+            };
             let state = self.backend.state(i).clone();
             let telem = self.backend.telemetry(i).clone();
 
@@ -853,7 +878,7 @@ impl Simulation {
                                 sm,
                                 dt,
                             ));
-                            if !gz_mode && due(tick, rates.hil_gps) {
+                            if !gz_mode && gps_due {
                                 msgs.push(hil_gps_message(
                                     &state,
                                     &home,
@@ -876,7 +901,7 @@ impl Simulation {
                         None => {
                             // Legacy HIL stream (no sensor model).
                             msgs.push(hil_sensor_message_legacy(&state, &telem, now_us));
-                            if !gz_mode && due(tick, rates.hil_gps) {
+                            if !gz_mode && gps_due {
                                 msgs.push(hil_gps_message_legacy(&state, now_us));
                             }
                             if state_due {
@@ -937,7 +962,7 @@ impl Simulation {
                             sm,
                             dt,
                         ));
-                        if due(tick, rates.hil_gps) {
+                        if gps_due {
                             msgs.push(hil_gps_message(&state, &home, now_us, self.sim_time, sm));
                         }
                         if due(tick, rates.hil_state) {
@@ -953,7 +978,7 @@ impl Simulation {
                     }
                     None => {
                         msgs.push(hil_sensor_message_legacy(&state, &telem, now_us));
-                        if due(tick, rates.hil_gps) {
+                        if gps_due {
                             msgs.push(hil_gps_message_legacy(&state, now_us));
                         }
                         if due(tick, rates.hil_state) {
@@ -1169,35 +1194,45 @@ fn sync_window_and_watchdog() {
     assert_eq!(t.streak, 0);
 }
 
-// Keep the absolute phase for small wake-up jitter, but never compress the
-// next interval below 75% of a period. A stall discards all scheduler debt.
-fn next_deadline(target: Instant, period: Duration, emitted: Instant) -> Instant {
-    if emitted.saturating_duration_since(target) > period / 4 {
+// Keep simulation dt fixed. Recover a temporary host delay gradually, with
+// no step skipping, no back-to-back bursts, and no debt after a long pause.
+fn next_deadline(phase: Instant, period: Duration, emitted: Instant) -> (Instant, Instant) {
+    let late = emitted.saturating_duration_since(phase);
+    let next = if late >= Duration::from_secs(1) {
         emitted + period
     } else {
-        target + period
-    }
+        phase + period
+    };
+    (next, next.max(emitted + (period - period / 4)))
 }
 
 #[test]
-fn realtime_discards_scheduler_debt() {
-    let target = Instant::now();
-    let period = Duration::from_millis(4);
-    for late in [Duration::from_micros(1001), Duration::from_secs(20)] {
-        let resume = target + late;
-        assert_eq!(next_deadline(target, period, resume), resume + period);
-    }
+fn prearm_phase_rejects_stale_commands() {
+    let mut t = Timing::default();
+    assert!(!t.pending(false, 4000, true));
+    assert!(!t.accept(4000, 8000, true));
+    assert!(t.pending(false, 8000, true));
+    assert!(!t.pending(false, 8000, false));
+    assert!(t.accept(8000, 8000, true));
+    assert!(!t.pending(true, 8000, true));
+    assert!(t.pending(true, 12000, false));
 }
 
 #[test]
-fn small_wakeup_jitter_does_not_accumulate() {
+fn bounded_phase_recovery() {
     let start = Instant::now();
-    let period = Duration::from_millis(4);
-    let mut target = start;
+    let dt = Duration::from_millis(4);
+    let mut emitted = start + Duration::from_millis(24);
+    let mut phase = start;
     for _ in 0..250 {
-        target = next_deadline(target, period, target + Duration::from_micros(100));
+        let (next, target) = next_deadline(phase, dt, emitted);
+        assert!(target >= emitted + Duration::from_millis(3));
+        phase = next;
+        emitted = target;
     }
-    assert_eq!(target, start + Duration::from_secs(1));
+    assert_eq!(emitted, start + Duration::from_secs(1));
+    let resume = start + Duration::from_secs(20);
+    assert_eq!(next_deadline(start, dt, resume), (resume + dt, resume + dt));
 }
 
 fn armed_esc(command: f64, idle: f64) -> f64 {
@@ -1247,15 +1282,4 @@ fn x500_sensor_update_counts() {
             count
         );
     }
-}
-#[test]
-fn prearm_phase_rejects_stale_commands() {
-    let mut t = Timing::default();
-    assert!(!t.pending(false, 4000, true));
-    assert!(!t.accept(4000, 8000, true));
-    assert!(t.pending(false, 8000, true));
-    assert!(!t.pending(false, 8000, false));
-    assert!(t.accept(8000, 8000, true));
-    assert!(!t.pending(true, 8000, true));
-    assert!(t.pending(true, 12000, false));
 }

@@ -9,8 +9,10 @@ pub struct Replay {
     tracks: Vec<Vec<VehicleSnapshot>>,
     phases: Vec<Vec<[f64; 4]>>,
     cursor: f64,
+    start: f64,
     end: f64,
     paused: bool,
+    looping: bool,
 }
 
 fn speed(command: f32) -> f64 {
@@ -154,6 +156,13 @@ pub fn load(
         .unwrap_or_else(|_| "0".into())
         .parse::<f64>()?;
     anyhow::ensure!((0.0..=end).contains(&cursor), "start time outside log");
+    let (start, end) = if let Ok(stop) = std::env::var("KESTREL_END_SEC") {
+        let stop = stop.parse::<f64>()?;
+        anyhow::ensure!(cursor < stop && stop <= end, "invalid clip end");
+        (cursor, stop)
+    } else {
+        (0., end)
+    };
     super::export::Capture::setup(cfg.dt, commands);
     let initial = tracks.iter().map(|v| interpolate(v, cursor)).collect();
     commands.insert_resource(SimResource {
@@ -164,8 +173,10 @@ pub fn load(
         tracks,
         phases,
         cursor,
+        start,
         end,
         paused: false,
+        looping: false,
     });
     Ok(())
 }
@@ -183,11 +194,20 @@ pub fn advance(
     if let Some(job) = capture {
         r.cursor = job.timestamp();
     } else {
+        if keys.just_pressed(KeyCode::KeyL) {
+            r.looping = !r.looping;
+        }
         if keys.just_pressed(KeyCode::Space) {
+            if r.paused && r.cursor >= r.end {
+                r.cursor = r.start;
+            }
             r.paused = !r.paused;
         }
         if !r.paused {
             r.cursor += clock.delta_secs_f64();
+            if r.looping && r.cursor >= r.end && r.end > r.start {
+                r.cursor = r.start + (r.cursor - r.start) % (r.end - r.start);
+            }
         }
         if keys.just_pressed(KeyCode::ArrowLeft) {
             r.cursor -= 5.;
@@ -196,9 +216,9 @@ pub fn advance(
             r.cursor += 5.;
         }
         if keys.just_pressed(KeyCode::Home) {
-            r.cursor = 0.;
+            r.cursor = r.start;
         }
-        r.cursor = r.cursor.clamp(0., r.end);
+        r.cursor = r.cursor.clamp(r.start, r.end);
         if r.cursor >= r.end {
             r.paused = true;
         }
@@ -232,8 +252,10 @@ mod tests {
             phases: vec![phases(&track)],
             tracks: vec![track],
             cursor: 1.15,
+            start: 0.,
             end: 2.,
             paused: true,
+            looping: false,
         };
         let angle = replay.angle(0, 1);
         replay.cursor = 0.1;

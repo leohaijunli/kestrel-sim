@@ -2,6 +2,7 @@ mod cad;
 mod diagram;
 mod project;
 mod properties;
+mod review;
 mod runs;
 mod snapshot;
 mod tuning;
@@ -94,7 +95,10 @@ enum Msg {
     Archive(bool),
     Clean(bool),
     Start(String),
-    Duration(String),
+    End(String),
+    Range(f64, f64),
+    Refresh,
+    Loaded(u64, Result<std::sync::Arc<review::Review>, String>),
     Play(bool),
     Fps(&'static str),
     Speed(&'static str),
@@ -144,7 +148,9 @@ struct Studio {
     archive: bool,
     clean: bool,
     start: String,
-    duration: String,
+    end: String,
+    review: Option<std::sync::Arc<review::Review>>,
+    review_generation: u64,
     fps: &'static str,
     speed: &'static str,
     unit: &'static str,
@@ -165,6 +171,7 @@ struct Studio {
     vehicle: usize,
     status: String,
     child: Option<Child>,
+    output: Option<PathBuf>,
     resolution: String,
     samples: String,
     shadows: bool,
@@ -253,7 +260,9 @@ fn main() -> iced::Result {
                     archive: true,
                     clean: false,
                     start: "0".into(),
-                    duration: String::new(),
+                    end: String::new(),
+                    review: None,
+                    review_generation: 0,
                     fps: "24",
                     speed: "1",
                     unit: "mm",
@@ -272,6 +281,7 @@ fn main() -> iced::Result {
                     vehicle: 0,
                     status: String::new(),
                     child: None,
+                    output: None,
                     resolution: "1280x720".into(),
                     samples: "4".into(),
                     shadows: true,
@@ -283,6 +293,8 @@ fn main() -> iced::Result {
                     == Some(std::ffi::OsStr::new("1"))
                 {
                     Task::done(Msg::Launch)
+                } else if std::env::var("KESTREL_STUDIO_PAGE").as_deref() == Ok("10") {
+                    Task::done(Msg::Refresh)
                 } else {
                     Task::none()
                 },
@@ -295,6 +307,27 @@ impl Studio {
         self.sample = None;
         self.generation += 1;
         self.listening = false;
+    }
+    fn refresh(&mut self) -> Task<Msg> {
+        self.review_generation += 1;
+        self.review = None;
+        let entries = runs::list(&self.project);
+        self.run = self
+            .run
+            .take()
+            .filter(|id| entries.contains(id))
+            .or_else(|| entries.into_iter().next());
+        let Some(id) = &self.run else {
+            self.status = "暂无归档记录".into();
+            return Task::none();
+        };
+        let dir = runs::root(&self.project).join(id);
+        let generation = self.review_generation;
+        self.status = "正在分析记录…".into();
+        Task::perform(
+            async move { review::Review::load(&dir).map(std::sync::Arc::new) },
+            move |r| Msg::Loaded(generation, r),
+        )
     }
     fn launch(&mut self, replay: bool, video: bool, grid: bool) -> Result<(), String> {
         if self.child.is_some() {
@@ -310,6 +343,7 @@ impl Studio {
         let bin = std::env::current_exe()
             .map_err(|e| e.to_string())?
             .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        let mut clip = None;
         let config = if replay {
             let id = self
                 .run
@@ -320,13 +354,11 @@ impl Studio {
             if !path.join("flight.csv").is_file() {
                 return Err("记录已移动".into());
             }
-            if !self
-                .start
-                .parse::<f64>()
-                .is_ok_and(|n| n.is_finite() && n >= 0.)
-            {
-                return Err("请输入非负开始时间".into());
-            }
+            let review = match &self.review {
+                Some(r) => r.clone(),
+                None => std::sync::Arc::new(review::Review::load(&path)?),
+            };
+            clip = Some(review.interval(&self.start, &self.end)?);
             path.join("config.json")
         } else {
             for v in &cfg.vehicles {
@@ -345,15 +377,21 @@ impl Studio {
             self.project.save()?;
             if self.archive {
                 self.run = None;
+                self.review = None;
+                self.review_generation += 1;
+                self.start = "0".into();
+                self.end.clear();
                 runs::prepare(&self.project)?
             } else {
                 self.project.path.clone()
             }
         };
         let csv = config.with_file_name("flight.csv");
+        let mut output = None;
         let mut cmd = if video {
             let mut c = Command::new(python());
             let out = config.with_file_name(format!("render-{}.mp4", runs::stamp()));
+            output = Some(out.clone());
             c.arg(root().join("tools/native_video.py"))
                 .arg(&out)
                 .arg("--binary")
@@ -370,9 +408,8 @@ impl Studio {
                     "--speed",
                     self.speed,
                 ]);
-            if !self.duration.is_empty() {
-                c.arg("--seconds").arg(&self.duration);
-            }
+            let (a, b) = clip.ok_or("缺少导出区间")?;
+            c.arg("--seconds").arg(format!("{:.9}", b - a));
             c.stderr(std::fs::File::create(out.with_extension("log")).map_err(|e| e.to_string())?);
             c
         } else {
@@ -398,14 +435,17 @@ impl Studio {
             .env("KESTREL_RESOLUTION", &self.resolution)
             .env("KESTREL_MSAA", &self.samples)
             .env("KESTREL_SHADOWS", if self.shadows { "1" } else { "0" });
-        if replay {
-            cmd.env("KESTREL_REPLAY_CSV", csv)
+        cmd.env_remove("KESTREL_END_SEC");
+        if let Some((_, b)) = clip {
+            cmd.env("KESTREL_END_SEC", b.to_string())
+                .env("KESTREL_REPLAY_CSV", csv)
                 .env("KESTREL_START_SEC", &self.start);
         }
         if headless {
             cmd.arg("--realtime");
         }
         self.child = Some(cmd.spawn().map_err(|e| e.to_string())?);
+        self.output = output;
         Ok(())
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -415,6 +455,7 @@ impl Studio {
             Msg::CutAt(t) => self.cut_at = t,
             Msg::ChooseCut(t, i) => {
                 self.slot = i;
+                self.end.clear();
                 self.start = t.clone();
                 self.cut_at = t;
             }
@@ -488,11 +529,32 @@ impl Studio {
                 }
             }
 
-            Msg::Run(v) => self.run = Some(v),
+            Msg::Run(v) => {
+                self.run = Some(v);
+                self.start = "0".into();
+                self.end.clear();
+                return self.refresh();
+            }
+            Msg::Refresh => return self.refresh(),
+            Msg::Loaded(generation, result) => {
+                if self.review_generation == generation {
+                    match result {
+                        Ok(r) => {
+                            self.review = Some(r);
+                            self.status.clear()
+                        }
+                        Err(e) => self.status = format!("记录读取失败 · {e}"),
+                    }
+                }
+            }
+            Msg::Range(a, b) => {
+                self.start = a.to_string();
+                self.end = b.to_string();
+            }
             Msg::Archive(v) => self.archive = v,
             Msg::Clean(v) => self.clean = v,
             Msg::Start(v) => self.start = v,
-            Msg::Duration(v) => self.duration = v,
+            Msg::End(v) => self.end = v,
             Msg::Fps(v) => self.fps = v,
             Msg::Speed(v) => self.speed = v,
             Msg::Browse => match cad::choose() {
@@ -647,7 +709,10 @@ impl Studio {
             Msg::Close | Msg::Discard => return iced::exit(),
             Msg::Page(i) => {
                 self.page = i;
-                self.closing = false
+                self.closing = false;
+                if i == 10 && self.review.is_none() && self.child.is_none() {
+                    return self.refresh();
+                }
             }
             Msg::Tab(i) => self.tab = i,
             Msg::Airframe(model) => {
@@ -772,11 +837,28 @@ impl Studio {
                 if let Some(child) = &mut self.child {
                     match child.try_wait() {
                         Ok(Some(code)) => {
-                            self.status = format!("仿真结束  {code}");
-                            self.child = None
+                            self.status = match self.output.take() {
+                                Some(path) if code.success() && path.is_file() => {
+                                    format!("已导出 {}", path.display())
+                                }
+                                Some(path) => format!(
+                                    "导出未完成，详见 {}",
+                                    path.with_extension("log").display()
+                                ),
+                                None => format!("仿真结束  {code}"),
+                            };
+                            self.child = None;
+                            if self.page == 10 && self.review.is_none() && code.success() {
+                                return self.refresh();
+                            }
                         }
                         Err(e) => self.status = e.to_string(),
-                        _ => {}
+                        Ok(None) => {
+                            if let Some(path) = &self.output {
+                                self.status = review::progress(&path.with_extension("log"))
+                                    .unwrap_or_else(|| "正在准备场景…".into())
+                            }
+                        }
                     }
                 }
             }
@@ -884,7 +966,9 @@ impl Studio {
                 .style(button::secondary)
                 .on_press_maybe(dirty.then_some(Msg::Undo)),
             button("保存").style(button::secondary).on_press(Msg::Save),
-            button(if self.child.is_some() {
+            button(if self.output.is_some() {
+                "停止导出"
+            } else if self.child.is_some() {
                 "停止仿真"
             } else {
                 "保存并启动"
@@ -1171,67 +1255,182 @@ impl Studio {
             }
             10 => {
                 let entries = runs::list(p);
-                let chosen = self.run.clone().or_else(|| entries.first().cloned());
-                let ready = chosen.is_some() && self.child.is_none();
-                body = body
-                    .push(
-                        checkbox("每次启动时单独保存飞行记录", self.archive)
-                            .on_toggle(Msg::Archive),
-                    )
-                    .push(
-                        text(runs::root(p).display().to_string())
-                            .color(MUTED)
-                            .size(13),
-                    )
-                    .push(
-                        pick_list(entries, chosen, Msg::Run)
-                            .placeholder("启动一次仿真后选择记录")
+                let ready = self.child.is_none();
+                body = body.push(
+                    row![
+                        pick_list(entries, self.run.clone(), Msg::Run)
+                            .placeholder("选择飞行记录")
                             .width(Fill),
-                    )
-                    .push(
+                        button("刷新")
+                            .style(button::secondary)
+                            .on_press_maybe(ready.then_some(Msg::Refresh)),
+                        checkbox("自动归档", self.archive).on_toggle(Msg::Archive)
+                    ]
+                    .spacing(12)
+                    .align_y(iced::Center),
+                );
+                if let Some(r) = &self.review {
+                    let range = r.interval(&self.start, &self.end);
+                    let (a, b) = range.clone().unwrap_or((0., r.end));
+                    let valid = ready && range.is_ok();
+                    let mut cues = row![button("整段")
+                        .style(button::secondary)
+                        .on_press(Msg::Range(0., r.end))]
+                    .spacing(8);
+                    if let Some((lift, down)) = r.airborne {
+                        cues =
+                            cues.push(button("起飞").style(button::secondary).on_press(
+                                Msg::Range((lift - 2.).max(0.), (lift + 12.).min(r.end)),
+                            ))
+                            .push(
+                                button("空中段")
+                                    .style(button::secondary)
+                                    .on_press(Msg::Range(lift, down)),
+                            );
+                    }
+                    if let Some(t) = r.landing {
+                        let stop = r
+                            .airborne
+                            .filter(|(_, d)| *d > t)
+                            .map_or(r.end, |(_, d)| (d + 3.).min(r.end));
+                        cues = cues.push(
+                            button("降落")
+                                .style(button::secondary)
+                                .on_press(Msg::Range(t, stop)),
+                        );
+                    }
+                    body = body
+                        .push(
+                            row![
+                                text("相对高度   /   m").color(BLUE),
+                                horizontal_space(),
+                                text(format!("峰值 {:.1} m     全长 {:.3} s", r.peak, r.end))
+                                    .size(14)
+                                    .color(MUTED)
+                            ]
+                            .align_y(iced::Center),
+                        )
+                        .push(
+                            image(r.chart(a, b, false))
+                                .width(Fill)
+                                .height(100)
+                                .content_fit(iced::ContentFit::Fill),
+                        )
+                        .push(row![
+                            text("0 s").size(13).color(MUTED),
+                            horizontal_space(),
+                            text(format!("{:.1} s", r.end * 0.5)).size(13).color(MUTED),
+                            horizontal_space(),
+                            text(format!("{:.3} s", r.end)).size(13).color(MUTED)
+                        ])
+                        .push(cues)
+                        .push(text("回放快捷键    空格 暂停或继续    Home 返回起点    L 开关选段循环").size(13).color(MUTED))
+                        .push(
+                            row![
+                                text("起点  s").color(iced::color!(0x4ce5b1)).width(70),
+                                text_input("0", &self.start).width(96).on_input(Msg::Start),
+                                iced::widget::slider(0.0..=r.end, a, move |v| Msg::Start(format!(
+                                    "{:.3}",
+                                    v.min((b - 0.001).max(0.))
+                                )))
+                                .step(0.001)
+                            ]
+                            .spacing(12)
+                            .align_y(iced::Center),
+                        )
+                        .push(
+                            row![
+                                text("终点  s").color(iced::color!(0xffb562)).width(70),
+                                text_input("到末尾", &self.end).width(96).on_input(Msg::End),
+                                iced::widget::slider(0.0..=r.end, b, move |v| Msg::End(format!(
+                                    "{:.3}",
+                                    v.max(a + 0.001)
+                                )))
+                                .step(0.001)
+                            ]
+                            .spacing(12)
+                            .align_y(iced::Center),
+                        );
+                    if let Err(e) = &range {
+                        body = body.push(text(e.clone()).color(iced::color!(0xffae68)));
+                    }
+                    body = body
+                        .push(horizontal_rule(1))
+                        .push(
+                            row![
+                                text(if p.value("/director/enabled") == "true" {
+                                    "导演时间轴"
+                                } else {
+                                    lens(&p.value("/camera/mode"))
+                                })
+                                .color(BLUE),
+                                horizontal_space(),
+                                button("设置摄像机")
+                                    .style(button::secondary)
+                                    .on_press(Msg::Page(11)),
+                                button("导演")
+                                    .style(button::secondary)
+                                    .on_press(Msg::Page(12))
+                            ]
+                            .spacing(10)
+                            .align_y(iced::Center),
+                        )
+                        .push(
+                            row![
+                                button("预览片段")
+                                    .on_press_maybe(valid.then_some(Msg::Play(false))),
+                                checkbox("隐藏 HUD", self.clean).on_toggle(Msg::Clean)
+                            ]
+                            .spacing(18)
+                            .align_y(iced::Center),
+                        )
+                        .push(horizontal_rule(1))
+                        .push(
+                            row![
+                                text("MP4").color(BLUE),
+                                text("帧率"),
+                                pick_list(["24", "25", "30", "60"], Some(self.fps), Msg::Fps),
+                                text("倍速"),
+                                pick_list(["1", "2", "4", "8"], Some(self.speed), Msg::Speed)
+                            ]
+                            .spacing(12)
+                            .align_y(iced::Center),
+                        );
+                    let fps = self.fps.parse::<f64>().unwrap();
+                    let speed = self.speed.parse::<f64>().unwrap();
+                    let frames = (((b - a) * 1e9).round() / 1e9 / (speed / fps)).ceil();
+                    body = body.push(
                         row![
-                            text(if p.value("/director/enabled") == "true" {
-                                "导演时间轴"
+                            button("导出片段").on_press_maybe(valid.then_some(Msg::Play(true))),
+                            text(if range.is_ok() {
+                                format!("预计 {:.2} s · {:.0} 帧", frames / fps, frames)
                             } else {
-                                lens(&p.value("/camera/mode"))
-                            }),
-                            button("设置摄像机").on_press(Msg::Page(11)),
-                            button("导演").on_press(Msg::Page(12))
+                                "请检查时间范围".into()
+                            })
+                            .size(15)
+                            .color(MUTED)
                         ]
-                        .spacing(14)
+                        .spacing(15)
                         .align_y(iced::Center),
-                    )
-                    .push(
-                        row![
-                            text("起始时间  s").width(128),
-                            text_input("0", &self.start).on_input(Msg::Start)
-                        ]
-                        .align_y(iced::Center),
-                    )
-                    .push(checkbox("隐藏 HUD", self.clean).on_toggle(Msg::Clean))
-                    .push(button("播放记录").on_press_maybe(ready.then_some(Msg::Play(false))))
-                    .push(
-                        text("空格暂停或继续     ← / → 跳转 5 秒     Home 回到起点")
-                            .size(14)
-                            .color(MUTED),
-                    )
-                    .push(horizontal_rule(1))
-                    .push(text("原生视频   /   MP4").color(BLUE))
-                    .push(
-                        row![
-                            text("仿真时长  s").width(128),
-                            text_input("到末尾", &self.duration).on_input(Msg::Duration),
-                            text("帧率"),
-                            pick_list(["24", "25", "30", "60"], Some(self.fps), Msg::Fps),
-                            text("倍速"),
-                            pick_list(["1", "2", "4", "8"], Some(self.speed), Msg::Speed)
-                        ]
-                        .spacing(8)
-                        .align_y(iced::Center),
-                    )
-                    .push(
-                        button("导出到记录目录").on_press_maybe(ready.then_some(Msg::Play(true))),
                     );
+                } else {
+                    body = body.push(
+                        text("开启自动归档，运行一次仿真后即可查看航迹、选取片段并导出视频。")
+                            .color(MUTED),
+                    );
+                }
+                body = body.push(
+                    text(
+                        self.run
+                            .as_ref()
+                            .map(|id| runs::root(p).join(id))
+                            .unwrap_or_else(|| runs::root(p))
+                            .display()
+                            .to_string(),
+                    )
+                    .size(13)
+                    .color(MUTED),
+                );
                 &[]
             }
             11 => {
@@ -1918,6 +2117,37 @@ impl Studio {
             ]
             .spacing(12),
         );
+        if self.page == 10 {
+            info = column![text("飞行摘要").size(19)].padding(18).spacing(12);
+            if let Some(r) = &self.review {
+                let range = r.interval(&self.start, &self.end);
+                let (a, b) = range.clone().unwrap_or((0., r.end));
+                info = info
+                    .push(text(format!("主机 · {}", r.name)).color(MUTED).size(14))
+                    .push(image(r.chart(a, b, true)).width(Fill))
+                    .push(text("水平航迹    /    上北 · 右东").color(MUTED).size(13))
+                    .push(horizontal_rule(1))
+                    .push(detail("水平航程", format!("{:.1} m", r.distance)))
+                    .push(detail("最大地速", format!("{:.1} m/s", r.max_speed)))
+                    .push(detail("相对高度峰值", format!("{:.1} m", r.peak)))
+                    .push(horizontal_rule(1))
+                    .push(text("选段时长").size(15).color(MUTED))
+                    .push(
+                        text(if range.is_ok() {
+                            format!("{:.3} s", b - a)
+                        } else {
+                            "—".into()
+                        })
+                        .color(BLUE)
+                        .size(26),
+                    )
+                    .push(
+                        text("绿色为起点，橙色为终点。蓝线显示选中的航段。")
+                            .size(14)
+                            .color(MUTED),
+                    );
+            }
+        }
         if self.page == 12 {
             info=column![text("导演监看").size(18),text("G   四画面 / 单画面").color(BLUE),
                 text("单击画面切换到该机位，Enter 恢复时间轴。").size(14).color(MUTED),

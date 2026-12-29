@@ -168,9 +168,32 @@ pub fn hil_sensor_message_legacy(
     })
 }
 
+// Both GPS messages use clockwise centidegrees from north. At walking
+// speeds below 0.1 m/s an azimuth inferred from noise is not meaningful.
+fn gps_motion([n, e, _]: [f64; 3], offset_deg: f64, valid: bool) -> (u16, u16) {
+    let speed = n.hypot(e);
+    if !valid || !speed.is_finite() {
+        return (u16::MAX, u16::MAX);
+    }
+    let vel = (speed * 100.).round().min(65534.) as u16;
+    let cog = if speed < 0.1 || !offset_deg.is_finite() {
+        u16::MAX
+    } else {
+        (((e.atan2(n).to_degrees() + offset_deg).rem_euclid(360.) * 100.).round() as u16) % 36000
+    };
+    (vel, cog)
+}
+
+fn accuracy_cm(m: f64) -> u16 {
+    if m.is_finite() && m >= 0. {
+        (m * 100.).round().min(65534.) as u16
+    } else {
+        u16::MAX
+    }
+}
+
 pub fn hil_gps_message_legacy(state: &VehicleState, time_usec: u64) -> MavMessage {
-    let (_, _, yaw) = quat_to_euler(state.quat);
-    let cog_deg = (yaw.to_degrees().rem_euclid(360.0)) * 100.0;
+    let (vel, cog) = gps_motion(state.vel_ned, 0., true);
     MavMessage::HIL_GPS(HIL_GPS_DATA {
         time_usec,
         lat: (state.lat_deg * 1e7).round() as i32,
@@ -178,13 +201,11 @@ pub fn hil_gps_message_legacy(state: &VehicleState, time_usec: u64) -> MavMessag
         alt: (state.alt_msl_m * 1000.0).round() as i32,
         eph: 100,
         epv: 100,
-        vel: (state.ground_speed_mps() * 100.0)
-            .round()
-            .clamp(0.0, u16::MAX as f64) as u16,
+        vel,
         vn: clamp_i16(state.vel_ned[0] * 100.0),
         ve: clamp_i16(state.vel_ned[1] * 100.0),
         vd: clamp_i16(state.vel_ned[2] * 100.0),
-        cog: (cog_deg.round().clamp(0.0, 35_999.0)) as u16,
+        cog,
         fix_type: 3,
         satellites_visible: 10,
     })
@@ -287,8 +308,7 @@ pub fn hil_gps_message(
     t_sim: f64,
     sm: &mut SensorModel,
 ) -> MavMessage {
-    let (_, _, yaw) = quat_to_euler(state.quat);
-    let cog_deg_true = yaw.to_degrees().rem_euclid(360.0);
+    let cog_deg_true = state.vel_ned[1].atan2(state.vel_ned[0]).to_degrees();
     let (pos_err_ned, vel_ned, eph, epv, cog_deg, sats) = sm.gps_fix(
         t_sim,
         time_usec,
@@ -303,21 +323,20 @@ pub fn hil_gps_message(
     let lat = state.lat_deg + (pos_err_ned[0] / 6378137.0).to_degrees();
     let lon = state.lon_deg + (pos_err_ned[1] / (6378137.0 * cos_lat)).to_degrees();
     let alt = state.alt_msl_m - pos_err_ned[2];
+    let (vel, cog) = gps_motion(vel_ned, cog_deg - cog_deg_true, sats >= 4);
     MavMessage::HIL_GPS(HIL_GPS_DATA {
         time_usec,
         lat: (lat * 1e7).round() as i32,
         lon: (lon * 1e7).round() as i32,
         alt: (alt * 1000.0).round() as i32,
-        eph: (eph.round().clamp(0.0, 65535.0)) as u16,
-        epv: (epv.round().clamp(0.0, 65535.0)) as u16,
-        vel: (state.ground_speed_mps() * 100.0)
-            .round()
-            .clamp(0.0, u16::MAX as f64) as u16,
+        eph: accuracy_cm(eph),
+        epv: accuracy_cm(epv),
+        vel,
         vn: clamp_i16(vel_ned[0] * 100.0),
         ve: clamp_i16(vel_ned[1] * 100.0),
         vd: clamp_i16(vel_ned[2] * 100.0),
-        cog: (cog_deg.round().clamp(0.0, 35_999.0)) as u16,
-        fix_type: 3,
+        cog,
+        fix_type: if sats >= 4 { 3 } else { 0 },
         satellites_visible: sats,
     })
 }
@@ -482,8 +501,7 @@ pub fn sys_status_message() -> MavMessage {
 }
 
 pub fn gps_raw_int_message(state: &VehicleState, time_usec: u64) -> MavMessage {
-    let (_, _, yaw) = quat_to_euler(state.quat);
-    let cog_deg = (yaw.to_degrees().rem_euclid(360.0)) * 100.0;
+    let (vel, cog) = gps_motion(state.vel_ned, 0., true);
     MavMessage::GPS_RAW_INT(GPS_RAW_INT_DATA {
         time_usec,
         lat: (state.lat_deg * 1e7).round() as i32,
@@ -491,10 +509,8 @@ pub fn gps_raw_int_message(state: &VehicleState, time_usec: u64) -> MavMessage {
         alt: (state.alt_msl_m * 1000.0).round() as i32,
         eph: 100,
         epv: 100,
-        vel: (state.ground_speed_mps() * 100.0)
-            .round()
-            .clamp(0.0, u16::MAX as f64) as u16,
-        cog: (cog_deg.round().clamp(0.0, 35_999.0)) as u16,
+        vel,
+        cog,
         fix_type: GpsFixType::GPS_FIX_TYPE_3D_FIX,
         satellites_visible: 10,
     })
@@ -552,19 +568,63 @@ pub fn gz_gps_message(
         [state.lat_deg, state.lon_deg, state.alt_msl_m],
         state.vel_ned,
     )?;
+    let (vel, cog) = gps_motion([n, e, d], 0., sats >= 4);
     Some(MavMessage::HIL_GPS(HIL_GPS_DATA {
         time_usec,
         lat: (lat * 1e7).round() as i32,
         lon: (lon * 1e7).round() as i32,
         alt: (alt * 1000.).round() as i32,
-        vel: (n.hypot(e) * 100.).round() as u16,
+        vel,
         vn: clamp_i16(n * 100.),
         ve: clamp_i16(e * 100.),
         vd: clamp_i16(d * 100.),
-        cog: (e.atan2(n).to_degrees().rem_euclid(360.) * 100.).round() as u16 % 36000,
+        cog,
         eph: if sats >= 4 { 90 } else { 10000 },
         epv: if sats >= 4 { 178 } else { 10000 },
         fix_type: if sats >= 4 { 3 } else { 0 },
         satellites_visible: sats,
     }))
+}
+
+#[test]
+fn gps_ned_track_and_accuracy() {
+    use crate::sensor_model::SensorModelConfig;
+    let mut cfg = SensorModelConfig::default();
+    cfg.gps.pos_sigma_m = 1.5;
+    cfg.gps.alt_sigma_m = 3.;
+    cfg.gps.vel_sigma_mps = 0.;
+    cfg.gps.cog_sigma_deg = 0.;
+    cfg.gps.satellites = 10;
+    let state = VehicleState {
+        vel_ned: [0., 5., -8.],
+        ..Default::default()
+    };
+    let MavMessage::HIL_GPS(g) = hil_gps_message(
+        &state,
+        &GeoHome::default(),
+        4000,
+        0.004,
+        &mut SensorModel::new(&cfg),
+    ) else {
+        panic!()
+    };
+    assert_eq!(
+        (g.eph, g.epv, g.vel, g.cog, g.vd),
+        (300, 600, 500, 9000, -800)
+    );
+    cfg.gps.satellites = 3;
+    let MavMessage::HIL_GPS(bad) = hil_gps_message(
+        &state,
+        &GeoHome::default(),
+        4000,
+        0.004,
+        &mut SensorModel::new(&cfg),
+    ) else {
+        panic!()
+    };
+    assert_eq!((bad.fix_type, bad.cog), (0, u16::MAX));
+    assert_eq!(gps_motion([0., -5., 0.], 0., true), (500, 27000));
+    assert_eq!(gps_motion([0.; 3], 0., true), (0, u16::MAX));
+    assert_eq!(gps_motion([1., 0., 0.], -0.001, true), (100, 0));
+    assert_eq!(accuracy_cm(0.905), 91);
 }

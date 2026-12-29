@@ -25,7 +25,8 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(px4, out, board, timing_patch=False):
+def prepare(px4, out, board, timing_patch=False, stages=False, lockstep=False):
+    stages = stages or lockstep
     build = px4 / "build" / board
     gz = px4 / "Tools/simulation/gz"
     version = (build / "src/lib/version/build_git_version.h").read_text()
@@ -36,9 +37,22 @@ def prepare(px4, out, board, timing_patch=False):
         "Expected PX4 v1.18.0 source and build",
     )
     subprocess.run(["git", "-C", gz, "diff", "--quiet", "HEAD", "--"], check=True)
-    patch = ROOT / "tools/px4-118-timing.patch"
+    timing_patch = timing_patch or stages
+    patch = ROOT / ("tools/px4-118-stages.patch" if stages else "tools/px4-118-timing.patch")
+    if lockstep:
+        patch = ROOT / "tools/px4-118-lockstep.patch"
+        binary = (build / "bin/px4").read_bytes()
+        require(all(k in binary for k in (b"KESTREL_SOURCE_STAMP", b"KESTREL_BODY_MG",
+                                           b"stage_control_source.bin")), "Rebuild P0.4 SITL")
     if timing_patch:
         diff = subprocess.check_output(["git", "-C", px4, "diff", "--no-color", "HEAD", "--"])
+        if stages:
+            header = "platforms/common/include/px4_platform_common/ks_stage.hpp"
+            extra = subprocess.run(["git", "-C", px4, "diff", "--no-index", "/dev/null", header],
+                                   stdout=subprocess.PIPE)
+            require(extra.returncode == 1, "Missing stage header")
+            diff += extra.stdout
+            require(b"stage_imu_begin.bin" in (build / "bin/px4").read_bytes(), "Rebuild stages")
         require(diff == patch.read_bytes(), "Expected only the exact PX4 timing patch")
         binary = (build / "bin/px4").read_bytes()
         require(b"px_tx.csv" in binary and b"px_sensor.csv" in binary, "Rebuild traced SITL")
@@ -105,6 +119,8 @@ def prepare(px4, out, board, timing_patch=False):
                 "X500 profile or test site mismatch",
             )
             env.update(KS_CONFIG=str(file))
+            if lockstep:
+                env.update(KESTREL_SOURCE_STAMP=1, KESTREL_BODY_MG=1, KESTREL_HOLD_LOCKSTEP=1)
         env.update({"PX4_PARAM_" + k: v for k, v in settings.items()})
         cases[name] = dict(
             site="x500",
@@ -152,7 +168,7 @@ def prepare(px4, out, board, timing_patch=False):
         x500=check,
     )
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print("Validated 2 cases and 49 X500 checks. No simulation started.")
+    print("Validated 2 cases and 57 X500 checks. No simulation started.")
 
 
 if __name__ == "__main__":
@@ -161,5 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("--board", default="px4_sitl_default")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timing-patch", action="store_true", help="Verify the exact P0 instrumentation diff")
+    parser.add_argument("--stages", action="store_true", help="Verify combined P0 + P0.1 instrumentation")
+    parser.add_argument("--lockstep", action="store_true", help="Verify P0.3/P0.4 SITL and enable source timestamps and body-mG conversion")
     args = parser.parse_args()
-    prepare(args.px4.resolve(), args.output.resolve(), args.board, args.timing_patch)
+    prepare(args.px4.resolve(), args.output.resolve(), args.board, args.timing_patch, args.stages, args.lockstep)

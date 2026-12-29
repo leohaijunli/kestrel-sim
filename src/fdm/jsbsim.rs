@@ -29,6 +29,9 @@ pub struct JsbsimBackend {
     home: GeoHome,
     n: usize,
     shutdown_sent: bool,
+    request: Vec<u8>,
+    response: Vec<u8>,
+    decoded: Vec<f64>,
 }
 
 impl JsbsimBackend {
@@ -105,29 +108,19 @@ impl JsbsimBackend {
             home,
             n,
             shutdown_sent: false,
+            request: Vec::with_capacity(33 + n * 32),
+            response: vec![0; n * RECORD_FIELDS * 8],
+            decoded: vec![0.; n * RECORD_FIELDS],
         };
-        let initial = match backend.read_response() {
-            Ok(flat) => flat,
-            Err(e) => {
-                backend.shutdown();
-                return Err(format!("failed to read initial bridge state: {e}"));
-            }
-        };
-        if let Err(e) = backend.refresh_states(&initial) {
+        if let Err(e) = backend.read_response() {
             backend.shutdown();
             return Err(e);
         }
         Ok(backend)
     }
 
-    fn refresh_states(&mut self, flat: &[f64]) -> Result<(), String> {
-        if flat.len() < self.n * RECORD_FIELDS {
-            return Err(format!(
-                "bridge returned {} values, expected at least {}",
-                flat.len(),
-                self.n * RECORD_FIELDS
-            ));
-        }
+    fn refresh_states(&mut self) -> Result<(), String> {
+        let flat = &self.decoded;
         for i in 0..self.n {
             let base = i * RECORD_FIELDS;
             let r = &flat[base..base + RECORD_FIELDS];
@@ -175,26 +168,25 @@ impl JsbsimBackend {
         Ok(())
     }
 
-    fn read_response(&mut self) -> Result<Vec<f64>, String> {
+    fn read_response(&mut self) -> Result<(), String> {
         let mut status = [0u8; 1];
         self.stdout
             .read_exact(&mut status)
             .map_err(|e| format!("failed to read bridge status: {e}"))?;
         match status[0] {
             0 => {
-                let mut bytes = vec![0u8; self.n * RECORD_FIELDS * 8];
                 self.stdout
-                    .read_exact(&mut bytes)
+                    .read_exact(&mut self.response)
                     .map_err(|e| format!("failed to read bridge records: {e}"))?;
-                let mut out = Vec::with_capacity(self.n * RECORD_FIELDS);
-                for chunk in bytes.as_chunks::<8>().0 {
+                // Validate the entire batch before publishing any vehicle state.
+                for (index, chunk) in self.response.as_chunks::<8>().0.iter().enumerate() {
                     let value = f64::from_le_bytes(*chunk);
                     if !value.is_finite() {
-                        return Err(format!("non-finite JSBSim output at field {}", out.len()));
+                        return Err(format!("non-finite JSBSim output at field {index}"));
                     }
-                    out.push(value);
+                    self.decoded[index] = value;
                 }
-                Ok(out)
+                self.refresh_states()
             }
             1 => {
                 let mut len_bytes = [0u8; 4];
@@ -270,7 +262,8 @@ impl FdmBackend for JsbsimBackend {
                 controls.len()
             ));
         }
-        let mut frame = Vec::with_capacity(1 + 8 + 24 + self.n * 32);
+        let frame = &mut self.request;
+        frame.clear();
         frame.push(1u8);
         frame.extend_from_slice(&dt.to_le_bytes());
         for x in wind_ned {
@@ -286,11 +279,9 @@ impl FdmBackend for JsbsimBackend {
             }
         }
         self.stdin
-            .write_all(&frame)
-            .and_then(|_| self.stdin.flush())
+            .write_all(frame)
             .map_err(|e| format!("failed to write bridge step: {e}"))?;
-        let flat = self.read_response()?;
-        self.refresh_states(&flat)
+        self.read_response()
     }
 
     fn reset_all(&mut self) -> Result<(), String> {
@@ -298,8 +289,7 @@ impl FdmBackend for JsbsimBackend {
             .write_all(&[2u8])
             .and_then(|_| self.stdin.flush())
             .map_err(|e| format!("failed to write bridge reset: {e}"))?;
-        let flat = self.read_response()?;
-        self.refresh_states(&flat)
+        self.read_response()
     }
 
     fn shutdown(&mut self) {

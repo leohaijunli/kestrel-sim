@@ -300,7 +300,11 @@ impl SensorModel {
         } else {
             1.0 / 250.0
         };
-        if !self.gps_valid || t_sim - self.last_gps_t >= period - 1e-12 {
+        // Use the same absolute boundaries as the HIL emitter, even when
+        // a GPS period is not an integer number of physics ticks.
+        if !self.gps_valid
+            || ((t_sim + 1e-12) / period).floor() > ((self.last_gps_t + 1e-12) / period).floor()
+        {
             let dt_period = if self.gps_valid {
                 t_sim - self.last_gps_t
             } else {
