@@ -69,6 +69,19 @@ Contains information licensed under the [Open Government Licence – Canada](htt
 Source: Natural Resources Canada, [HRDEM Vancouver Island Sunshine Coast 2018, 1 m DTM](https://datacube.services.geo.ca/api/collections/hrdem-lidar/items/BC-Vancouver_Island_Sunshine_Coast_2018-1m).
 The 3 km terrain_surface.png is cropped, reprojected and encoded by KestrelSim with Copernicus GLO-30 filling missing elevations.
 
+## Saanich horizon
+
+The 901 × 901 farm_horizon.png is an elevation grid at 60 m spacing
+in an azimuthal equidistant projection centred at 48.55614, −123.38194.
+Samples are unsigned decimetres, north up. Run
+`python tools/build_horizon.py Copernicus_DSM_COG_10_N48_00_W124_00_DEM.tif`
+with rasterio and numpy. The 54 km grid surrounds the local 3 km scene.
+The horizon uses elevation-dependent illustrative colours.
+
+Modified Copernicus DEM data. © DLR e.V. 2010–2014 and © Airbus Defence
+and Space GmbH 2014–2018, provided under COPERNICUS by the European Union
+and ESA. All rights reserved.
+
 ## Orchard / local 3D Tiles
 
 The positions and estimated heights in assets/tiles/tileset.json derive from the 2018 NRCan HRDEM DSM and DTM linked above. Contains information licensed under the Open Government Licence – Canada. The estimates are not a surveyed tree inventory.
@@ -166,9 +179,14 @@ python tools/import_field.py --meadow uncut_grass_oilpt20_2k_ue_mid.zip --soil s
 The importer packs tangent-space normal XY, occlusion and roughness into
 linear data textures. Albedo stays sRGB. It bakes the USD point instancers,
 simplifies the wood, approximates leaf clusters and uses vertex colors for
-the aspens. Dynamic wind and Unreal materials are omitted. Tree positions
-are artistic additions to the local farm, not measured obstacle locations.
+the aspens. Unreal materials and skeletal animation are omitted.
+Tree models may only be updated at existing georeferenced canopy points.
+The estimates are not a collision map. Shared primitive and material handles
+enable Bevy automatic GPU instancing for compatible passes. Per-instance
+rotation follows simulation time, horizontal wind and a visual approximation
+of rotor wash near the first aircraft. Root positions never move. This does
+not feed back into the dynamics.
 The runtime requires both surface packs for blending, and both plant packs
-for the new groves. Missing packs retain the original field. Set
+for tree upgrades at existing locations. Missing packs retain the original field. Set
 `KESTREL_NO_MEGASCANS=1` to disable all local Quixel content, including
 the earlier moss and grass clumps. Never publish these standalone assets.

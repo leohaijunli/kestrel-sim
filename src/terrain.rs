@@ -114,7 +114,7 @@ pub fn load_normal_map(assets: &AssetServer) -> Handle<Image> {
 /// bytes, so for `R16Uint` the sample is a big-endian u16 pair, while an
 /// 8-bit image would simply be `byte / 255`. We detect the format and decode
 /// accordingly.
-fn sample_height_m(img: &Image, idx_px: usize) -> f32 {
+pub(super) fn sample_height_m(img: &Image, idx_px: usize) -> f32 {
     let format = img.texture_descriptor.format;
     let data = match img.data.as_ref() {
         Some(d) => d.as_slice(),
@@ -380,12 +380,7 @@ pub fn spawn_terrain_if_ready(
         ));
     }
     let mut cover = crate::field::Cover::default();
-    if himg.width() == 3001
-        && himg.height() == 3001
-        && spec.patch_m == 3000.
-        && std::env::var_os("KESTREL_NO_DETAIL").is_none()
-        && std::env::var_os("KESTREL_NO_TILES").is_none()
-    {
+    if himg.width() == 3001 && himg.height() == 3001 && spec.patch_m == 3000. {
         let meta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("assets/terrain/terrain_meta.json");
         let site = std::fs::read(meta)
@@ -394,16 +389,21 @@ pub fn spawn_terrain_if_ready(
         if site
             .is_some_and(|m| m["site"]["lat_deg"] == 48.55614 && m["site"]["lon_deg"] == -123.38194)
         {
-            cover.farm = true;
-            for &(pos, r) in &bases.0 {
-                cover.stamp(pos, r);
+            crate::horizon::spawn(commands, meshes, materials, himg, spec.pad_height);
+            if std::env::var_os("KESTREL_NO_DETAIL").is_none()
+                && std::env::var_os("KESTREL_NO_TILES").is_none()
+            {
+                cover.farm = true;
+                for &(pos, r) in &bases.0 {
+                    cover.stamp(pos, r);
+                }
+                crate::field::populate(&mut cover, commands, meshes, materials, assets, |x, z| {
+                    let i = (z.round() + 1500.) as usize * 3001 + (x.round() + 1500.) as usize;
+                    let blend = ((x.hypot(z) - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9))
+                        .clamp(0., 1.);
+                    (sample_height_m(himg, i) - spec.pad_height) * blend
+                });
             }
-            crate::field::populate(&mut cover, commands, meshes, materials, assets, |x, z| {
-                let i = (z.round() + 1500.) as usize * 3001 + (x.round() + 1500.) as usize;
-                let blend =
-                    ((x.hypot(z) - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0., 1.);
-                (sample_height_m(himg, i) - spec.pad_height) * blend
-            });
         }
     }
     let surface = Mesh3d(meshes.add(mesh));

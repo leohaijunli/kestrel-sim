@@ -98,17 +98,25 @@ def aspen(file, variant):
         twig, leaves = cache[branch]
         add(twig, matrix, [93, 81, 52])
         # Group neighbouring leaves into larger folded blades for a static mid LOD.
-        for leaf, local in leaves[::4]:
+        # Denser, tapered crowns. Shade the inner branches and keep sunlit
+        # tips varied without baking a fixed world-space sun direction.
+        radial = np.linalg.norm(matrix[3, [0, 2]])
+        exposure = min(1., .26*radial + .043*matrix[3, 1])
+        tone = rng.uniform(.91, 1.09)
+        for leaf, local in leaves[::3]:
             if leaf not in cache:
                 p = next(p for p in Usd.PrimRange(leaf) if p.IsA(UsdGeom.Mesh))
                 v = np.asarray(UsdGeom.Mesh(p).GetPointsAttr().Get())
                 length = np.ptp(v[:, 1])
                 width = np.ptp(v[:, 0])
-                cache[leaf] = (np.array([[0,0,0],[-width,length*.8,0],
-                                         [0,length*1.7,width*.37],[width,length*.8,0]]),
-                               np.array([[0,1,2],[0,2,3]]))
-            shade = np.clip(.76 + matrix[3,1]*.022 + rng.uniform(-.22,.17), .52, 1.3)
-            add(cache[leaf], local @ matrix, np.array([98,128,48])*shade)
+                # Folded lamina, anchored at the original USD petiole.
+                shape = np.array([[0, 0, 0], [-.92, .51, .12], [-.75, 1.15, .22],
+                                  [0, 1.63, -.24], [.78, 1.15, .18], [.96, .51, .12],
+                                  [0, .73, -.34]])
+                cache[leaf] = (shape * [width, length, width],
+                               np.array([[6, i, (i+1) % 6] for i in range(6)]))
+            shade = (.48 + .62*exposure) * tone * rng.uniform(.84, 1.15)
+            add(cache[leaf], local @ matrix, np.array([83+27*exposure, 131, 53])*shade)
 
     vertices, faces, colors = zip(*parts)
     offsets = np.cumsum([0]+[len(v) for v in vertices[:-1]])

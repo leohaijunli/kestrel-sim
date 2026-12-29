@@ -27,6 +27,8 @@ mod shots;
 #[derive(Resource)]
 struct Atmosphere(kestrel_sim::config::Weather);
 mod field;
+mod horizon;
+mod vegetation;
 mod hud;
 mod scenery;
 mod stl;
@@ -119,6 +121,7 @@ fn main() {
             (
                 spawn_terrain_when_ready,
                 tiles::foliage,
+                vegetation::animate.after(replay::advance),
                 sync_aircraft_from_sim,
                 toggle_inset,
                 animate_props_from_sim,
@@ -207,6 +210,8 @@ fn setup_simulation(
         .unwrap_or_else(|_| config_path.display().to_string());
     info!("resolved config path: {config_path_display}");
     let loaded = SimConfig::from_file(&config_path);
+    let flow = loaded.as_ref().map(|c| c.wind_ned_mps).unwrap_or_default();
+    commands.insert_resource(vegetation::Wind(Vec2::new(flow[1] as f32, -flow[0] as f32)));
     let mut camera = loaded
         .as_ref()
         .map(|c| c.camera.clone())

@@ -156,72 +156,6 @@ pub fn populate(
             );
         }
     }
-    // Irregular hedges beside drainage ditches and the northern field margin.
-    for (x, z, dx, dz, n) in [
-        (-230., -199., 146., 0., 80),
-        (-84., -205., -9., -65., 38),
-        (9., -195., 14., -3., 11),
-        (-338., -199., 76., 0., 39),
-        (-390., -257., 7., 37., 25),
-    ] {
-        for i in 0..n {
-            if rand() < 0.18 {
-                continue;
-            }
-            let f = i as f32 / n as f32;
-            let (a, b) = (x + f * dx + rand() * 1.8, z + f * dz + rand() * 1.8);
-            let size = 1.4 + rand() * 2.6;
-            cover.stamp(Vec2::new(a, b), size * 0.81);
-            let variant = if i % 3 == 0 {
-                "tiles/tree3.glb"
-            } else {
-                "tiles/tree2.glb"
-            };
-            commands.spawn((
-                WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(variant))),
-                Transform {
-                    translation: Vec3::new(a, elevation(a, b) - size * 0.29, b),
-                    rotation: Quat::from_rotation_y(rand() * 6.28),
-                    scale: Vec3::new(size * 1.52, size * 0.84, size * 1.45),
-                },
-            ));
-        }
-    }
-    // Mixed-age shrubs in loose clusters on the north side of the ditch.
-    // Keep the southern farm access clear and sample each root separately.
-    for (x, z) in [
-        (-219., -202.),
-        (-196., -202.),
-        (-184., -201.),
-        (-158., -202.),
-        (-139., -202.),
-        (-116., -201.),
-        (-98., -204.),
-    ] {
-        for j in 0..7 {
-            let a = x + rand() * 12. - 6.;
-            let b = z + rand() * 3. - 1.5;
-            let h = if j == 0 {
-                4.8 + rand() * 3.6
-            } else {
-                1.2 + rand() * 3.1
-            };
-            let path = if j % 2 == 0 {
-                "tiles/tree3.glb"
-            } else {
-                "tiles/tree2.glb"
-            };
-            commands.spawn((
-                WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(path))),
-                Transform {
-                    translation: Vec3::new(a, elevation(a, b) - h * 0.13, b),
-                    rotation: Quat::from_rotation_y(rand() * std::f32::consts::TAU),
-                    scale: Vec3::new(h * 1.2, h, h * 1.1),
-                },
-            ));
-            cover.stamp(Vec2::new(a, b), h * 0.71);
-        }
-    }
     // Keep the detailed meadow layer local. Split long strips into cells so
     // frustum culling and distance fades work independently for each lens.
     let grass = materials.add(StandardMaterial {
@@ -488,59 +422,6 @@ fn scans(
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     let mut random = placement_rng();
-    let trees = ["megascans/aspenA.glb", "megascans/aspenB.glb"];
-    let shrub = "megascans/willow/scene.gltf";
-    if trees.iter().all(|p| root.join(p).is_file()) && root.join(shrub).is_file() {
-        let trees = trees.map(|p| assets.load(GltfAssetLabel::Scene(0).from_asset(p)));
-        let willows = [0, 1, 2].map(|i| assets.load(GltfAssetLabel::Scene(i).from_asset(shrub)));
-        // Leave the launch corridor open. Stagger crowns and understory separately.
-        for (x, z, n) in [
-            (-16., -34., 3),
-            (17., -42., 4),
-            (-29., -75., 3),
-            (31., -86., 4),
-            (-72., -155., 5),
-            (-128., -198., 4),
-            (67., 10., 3),
-            (-112., -31., 3),
-        ] {
-            for i in 0..n {
-                let a = x + (i as f32 - n as f32 * 0.5) * 4.5;
-                let b = z + (random() - 0.5) * 10.;
-                let scale = 0.68 + random() * 0.45;
-                cover.stamp(Vec2::new(a, b), scale * 4.);
-                commands.spawn((
-                    WorldAssetRoot(trees[i % 2].clone()),
-                    Transform::from_xyz(a, height(a, b) - 0.19, b)
-                        .with_scale(Vec3::new(scale * 1.25, scale, scale * 1.25))
-                        .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU)),
-                ));
-            }
-        }
-        for (x, z, n) in [
-            (-8., -18., 6),
-            (9., -21., 8),
-            (-15., -32., 7),
-            (16., -42., 9),
-            (-80., -153., 10),
-            (-117., -200., 12),
-            (42., -73., 7),
-        ] {
-            for i in 0..n {
-                let a = x + (random() - 0.5) * 9.;
-                let b = z + (random() - 0.5) * 4.;
-                let scale = 0.72 + random() * 0.59;
-                cover.stamp(Vec2::new(a, b), scale * 1.6);
-                commands.spawn((
-                    WorldAssetRoot(willows[i % 3].clone()),
-                    Transform::from_xyz(a, height(a, b) - 0.07, b)
-                        .with_scale(Vec3::splat(scale))
-                        .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU)),
-                ));
-            }
-        }
-    }
-    let mut random = placement_rng();
     let moss = "megascans/moss/scene.gltf";
     if root.join(moss).is_file() {
         let scene = assets.load(GltfAssetLabel::Scene(0).from_asset(moss));
@@ -570,9 +451,7 @@ fn scans(
     if !root.join(grass).is_file() {
         return;
     }
-    let variants: Vec<_> = (0..6)
-        .map(|i| assets.load(GltfAssetLabel::Scene(i).from_asset(grass)))
-        .collect();
+    let variants = [0, 3, 6, 1, 4, 7].map(|i| crate::vegetation::Plant::load(assets, grass, i));
     // Taper the cut grass near the pad. Use cheaper meshes for distant stands.
     for (cx, cz, w, d, n) in [
         (0., 0., 21., 18., 235),
@@ -591,12 +470,13 @@ fn scans(
             let size = (0.66 + random() * 0.64) * ((r - 1.) / 3.).clamp(0.38, 1.);
             cover.stamp(Vec2::new(x, z), 0.72 * size);
             let variant = lod + (random() * 3.) as usize;
-            commands.spawn((
-                WorldAssetRoot(variants[variant].clone()),
+            variants[variant].place(
+                commands,
                 Transform::from_xyz(x, height(x, z) - 0.009, z)
                     .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU))
                     .with_scale(Vec3::splat(size)),
-            ));
+                1.,
+            );
         }
     }
 }

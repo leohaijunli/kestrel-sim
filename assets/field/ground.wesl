@@ -26,8 +26,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     // Unwrapped coordinates give the sampler a continuous pixel footprint.
     let rot = vec2(xy.x*0.8-xy.y*0.6,xy.x*0.6+xy.y*0.8);
     let fine = textureSample(turf,turf_sampler,xy/9.5).g;
-    let coarse = textureSample(turf,turf_sampler,rot/38.0).g;
-    let meadow = textureSample(turf,turf_sampler,vec2(xy.y,-xy.x)/117.0).g;
+    // Use a continuous, world-space warp rather than identical field tiles.
+    let offset = vec2(sin(xy.y*0.083+xy.x*0.045),sin(xy.x*0.057-xy.y*0.027));
+    let coarse = textureSample(turf,turf_sampler,(rot+offset*2.6)/38.0).g;
+    let meadow = textureSample(turf,turf_sampler,(vec2(xy.y,-xy.x)+offset*5.3)/117.0).g;
+    let aerial = textureSample(turf,turf_sampler,(xy+offset*8.0)/263.0).g;
+    let far_weight = smoothstep(0.065,0.42,footprint);
     let cover = textureSampleLevel(cover_map,cover_sampler,xy/1024.0+vec2(0.5),0.0).rg;
     let edge = max(abs(xy.x),abs(xy.y));
     let roots = cover.r*(1.0-smoothstep(490.0,511.0,edge));
@@ -39,12 +43,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let wheel = 1.0-smoothstep(0.12,0.38+0.4*footprint,abs(abs(lane)-0.84));
     let warp = sin(xy.y*0.052)+0.35*sin(xy.x*0.17+xy.y*0.08);
     let row_axis = mix(xy.x,xy.y,cover.g*smoothstep(-194.0,-190.0,xy.y)*(1.0-smoothstep(-18.0,-12.0,xy.y)));
-    let rows = sin(3.4*row_axis+warp)*0.055*(1.0-smoothstep(0.09,0.61,footprint));
+    let rows = sin(3.4*row_axis+warp)*0.026*(1.0-smoothstep(0.05,0.26,footprint));
     let detail = (fine-0.119)*8.0 + (coarse-0.119)*4.6 + (meadow-0.119)*1.9;
     let strength = mask*(1.0-smoothstep(0.48,1.9,footprint));
-    let variation = clamp(detail+rows,-0.44,0.46);
+    let macro_detail = (aerial-0.119)*3.1 + (meadow-0.119)*3.6 + (coarse-0.119)*2.5;
+    let variation = clamp(mix(detail,macro_detail,far_weight)+rows,-0.36,0.39);
     let tint = mix(vec3(0.81,0.93,0.83),vec3(1.06,1.02,0.72),smoothstep(0.06,0.19,meadow));
-    let grass = base*mix(vec3(1.0),tint*(1.0+variation),strength);
+    let pasture = mix(tint,vec3(0.86,1.0,0.88),far_weight*0.48);
+    let grass = base*mix(vec3(1.0),pasture*(1.0+variation),strength);
     let gravel = vec3(0.225,0.182,0.116)*clamp(1.0+detail*0.68,0.65,1.32);
     let surface = mix(grass,gravel,verge*(0.26+0.55*wheel));
     // Use the same root footprints as the placed clumps. A second, smaller

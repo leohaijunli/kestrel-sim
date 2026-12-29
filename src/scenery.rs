@@ -8,7 +8,7 @@ use bevy::{
     },
 };
 
-fn noise(x: f32, y: f32) -> f32 {
+pub(super) fn noise(x: f32, y: f32) -> f32 {
     let hash = |i: i32, j: i32| {
         let v = (i as u32).wrapping_mul(1597334677) ^ (j as u32).wrapping_mul(3812015801);
         let h = (v ^ (v >> 16)).wrapping_mul(2246822519);
@@ -51,27 +51,8 @@ fn sky(d: Vec3, sun: Vec3, coverage: f32) -> Vec3 {
     }
     let disc = ((cosine - 0.99995) * 32000.).clamp(0., 1.);
     rgb = rgb.lerp(Vec3::new(1., 0.994, 0.87), disc * (1. - coverage).powi(2));
-    // Layered distant silhouettes outside the local terrain patch.
-    if h < 0.15 {
-        for n in 0..4 {
-            let k = n as f32;
-            let mut height = 0.012 + (3. - k) * 0.018;
-            for (f, w) in [
-                (5., 0.054),
-                (15., 0.023),
-                (42., 0.011),
-                (125., 0.004),
-                (300., 0.004),
-                (800., 0.0025),
-            ] {
-                height += (noise(d.x * f + 19. * k, d.z * f) - 0.5) * w;
-            }
-            let grain = noise(d.x * 78. + h * 22., d.z * 78. - h * 13.);
-            let tint = Vec3::new(0.76, 0.80, 0.83) - Vec3::new(0.086, 0.063, 0.05) * k
-                + Vec3::splat((height - h).max(0.) * 0.65 + (grain - 0.5) * 0.048);
-            rgb = rgb.lerp(tint, ((height - h) * 360. + 0.5).clamp(0., 1.));
-        }
-    }
+    // The terrain supplies the skyline. Match the haze below the horizon.
+    rgb = Vec3::new(0.66, 0.76, 0.82).lerp(rgb, (h.max(0.)*14.).min(1.));
     rgb
 }
 pub fn daylight(size: u32, sun: Vec3, coverage: f32) -> Image {

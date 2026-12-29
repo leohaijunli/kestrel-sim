@@ -78,11 +78,56 @@ pub fn load(mut commands: Commands, assets: Res<AssetServer>, mut bases: ResMut<
             return;
         }
     }
+    // Replace selected crowns in place, never invent a new tree location.
+    let paths = ["megascans/aspenA.glb", "megascans/aspenB.glb"];
+    let shrub = "megascans/willow/scene.gltf";
+    let plants = (std::env::var_os("KESTREL_NO_MEGASCANS").is_none()
+        && std::env::var_os("KESTREL_NO_DETAIL").is_none()
+        && paths.iter().all(|p| root.join(p).is_file())
+        && root.join(shrub).is_file())
+    .then(|| {
+        (
+            paths.map(|p| crate::vegetation::Plant::load(&assets, p, 0)),
+            [2, 5, 9].map(|i| crate::vegetation::Plant::load(&assets, shrub, i)),
+        )
+    });
     let mut count = 0;
+    let mut replaced = 0;
     visit(
         set.root,
         Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
         &mut |uri, tf| {
+            if let Some((aspens, willows)) = &plants {
+                let h = stand_height(&tf);
+                let pos = tf.translation.xz();
+                let variant = count % 2;
+                if pos.length() < 325. && matches!(uri.as_str(), "tree2.glb" | "tree3.glb") {
+                    if h < 9. {
+                        willows[count % 3].place(
+                            &mut commands,
+                            Transform {
+                                scale: Vec3::splat(0.92),
+                                ..tf
+                            },
+                            0.38,
+                        );
+                    } else if replaced < 14 {
+                        let scale = h / [14.61, 10.84][variant];
+                        aspens[variant].place(
+                            &mut commands,
+                            Transform {
+                                scale: Vec3::new(scale * 1.28, scale, scale * 1.28),
+                                ..tf
+                            },
+                            0.065,
+                        );
+                        bases.0.push((pos, (h * 0.24).clamp(1.2, 8.)));
+                        replaced += 1;
+                        count += 1;
+                        return;
+                    }
+                }
+            }
             commands.spawn((
                 WorldAssetRoot(
                     assets.load(GltfAssetLabel::Scene(0).from_asset(format!("tiles/{uri}"))),
@@ -159,6 +204,36 @@ fn bundled_tiles_reference_local_glbs() {
     assert_eq!(count, total);
 }
 
+// Validate the same root transforms used by the renderer against the
+// unmodified ENU catalogue, including the open foreground of the farm.
+#[test]
+fn farm_tree_roots_match_source_coordinates() {
+    let set: Set = serde_json::from_str(include_str!("../assets/tiles/tileset.json")).unwrap();
+    let source: Vec<_> = set
+        .root
+        .children
+        .iter()
+        .map(|tile| {
+            let m = tile.transform.unwrap();
+            Vec2::new(m[12], -m[13])
+        })
+        .collect();
+    let mut roots = Vec::new();
+    visit(
+        set.root,
+        Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        &mut |_, tf| roots.push(tf.translation.xz()),
+    );
+    assert_eq!(roots.len(), source.len());
+    for (root, point) in roots.iter().zip(source) {
+        assert!(root.distance(point) < 0.001);
+        assert!(
+            root.length() > 190.,
+            "check new foreground point against survey data"
+        );
+    }
+}
+
 // Only the surveyed tree assets use this leaf treatment. Aircraft decals
 // and other imported glTF materials retain their original cutoffs.
 pub fn foliage(
@@ -197,5 +272,77 @@ pub fn foliage(
             ][i];
             mat.base_color = Color::linear_rgb(r, g, b);
         }
+    }
+}
+
+#[test]
+fn spawned_woody_models_stay_on_catalogue_points() {
+    if std::env::var_os("KESTREL_NO_TILES").is_some() {
+        return;
+    }
+    // Exercise both spawn paths: the previous arbitrary groves were in
+    // field::populate, outside the catalogue loader.
+    fn field(
+        mut commands: Commands,
+        server: Res<AssetServer>,
+        mut meshes: ResMut<Assets<Mesh>>,
+        mut materials: ResMut<Assets<StandardMaterial>>,
+    ) {
+        let mut cover = crate::field::Cover::default();
+        cover.farm = true;
+        crate::field::populate(
+            &mut cover,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &server,
+            |_, _| 0.,
+        );
+    }
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<WorldAsset>()
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_resource::<TreeBases>()
+        .add_systems(Startup, (load, field));
+    app.update();
+    let set: Set = serde_json::from_str(include_str!("../assets/tiles/tileset.json")).unwrap();
+    let source: Vec<_> = set
+        .root
+        .children
+        .iter()
+        .map(|tile| {
+            let m = tile.transform.unwrap();
+            Vec2::new(m[12], -m[13])
+        })
+        .collect();
+    let world = app.world_mut();
+    let mut roots = world.query::<(&Transform, Option<&WorldAssetRoot>, Option<&Mesh3d>)>();
+    let actual: Vec<_> = roots
+        .iter(world)
+        .filter_map(|(tf, scene, mesh)| {
+            let path = scene
+                .and_then(|s| s.0.path())
+                .or_else(|| mesh.and_then(|m| m.0.path()))?
+                .path();
+            if path.starts_with("megascans/grass") || path.starts_with("megascans/moss") {
+                return None;
+            }
+            Some(tf.translation.xz())
+        })
+        .collect();
+    assert!(actual.len() >= source.len());
+    for p in &actual {
+        assert!(
+            source.iter().any(|a| a.distance(*p) < 0.001),
+            "no location data for {p}"
+        );
+    }
+    for p in &source {
+        assert!(
+            actual.iter().any(|a| a.distance(*p) < 0.001),
+            "missing location {p}"
+        );
     }
 }
