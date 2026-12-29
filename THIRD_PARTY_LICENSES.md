@@ -143,3 +143,32 @@ from the launch point, independent of replay time or camera. Decorative
 meshes do not change collisions, the DEM, or JSBSim. Do not commit the
 downloaded ZIPs, distribute the standalone files, or include the ignored
 `assets/megascans/` directory in source archives.
+
+### Optional field surfaces, trees and shrubs
+
+These are additional **local** [Fab Standard License](https://www.fab.com/eula)
+assets. Get the medium glTF downloads for the first three and the USD ZIP
+for the fourth. Keep all ZIPs outside the repository.
+
+- [Uncut Grass](https://www.fab.com/listings/69f0e5f2-0fce-43f5-b737-b3d18de2eb62) – 2 m repeat
+- [Soil](https://www.fab.com/listings/cacb0763-0cc1-40e0-9f4b-2d3767e8027b) – 1 m repeat
+- [Downy Willow](https://www.fab.com/listings/0e466407-d473-41e2-90ff-f6ff9275d73c) – three shrub variants
+- [European Aspen](https://www.fab.com/listings/ffa90e1a-e420-43d6-ade3-daa4bc189a0a) – static A and B variants
+
+Run in a separate Python 3.12 environment from the repository root, using
+the paths to your own licensed copies.
+
+```
+python -m pip install numpy pillow usd-core==26.11 trimesh==5.2.6 fast-simplification==0.2.0
+python tools/import_field.py --meadow uncut_grass_oilpt20_2k_ue_mid.zip --soil soil_pjut20_2k_ue_mid.zip --willow downy_willow_wknlfiuqx_ue_mid.zip --aspen tree_european_aspen_01_usd.zip
+```
+
+The importer packs tangent-space normal XY, occlusion and roughness into
+linear data textures. Albedo stays sRGB. It bakes the USD point instancers,
+simplifies the wood, approximates leaf clusters and uses vertex colors for
+the aspens. Dynamic wind and Unreal materials are omitted. Tree positions
+are artistic additions to the local farm, not measured obstacle locations.
+The runtime requires both surface packs for blending, and both plant packs
+for the new groves. Missing packs retain the original field. Set
+`KESTREL_NO_MEGASCANS=1` to disable all local Quixel content, including
+the earlier moss and grass clumps. Never publish these standalone assets.

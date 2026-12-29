@@ -529,7 +529,7 @@ fn setup(
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(0.84, 0.91, 1.),
-            illuminance: 425. + 935. * clouds,
+            illuminance: 265. + 1095. * clouds,
             ..default()
         },
         Transform::from_xyz(1., 0.7, 2.).looking_at(Vec3::ZERO, Vec3::Y),
@@ -546,7 +546,7 @@ fn setup(
             ),
             illuminance: 6300.0 * (1. - 0.94 * clouds),
             shadow_depth_bias: 0.012,
-            shadow_normal_bias: 1.25,
+            shadow_normal_bias: 0.82,
             shadow_maps_enabled: std::env::var("KESTREL_SHADOWS").as_deref() != Ok("0"),
             ..default()
         },
@@ -576,7 +576,7 @@ fn setup(
         },
         AmbientLight {
             color: Color::srgb(0.78, 0.85, 1.0),
-            brightness: 145.0 + 55.0 * clouds,
+            brightness: 105.0 + 95.0 * clouds,
             affects_lightmapped_meshes: false,
         },
         Camera3d::default(),
@@ -607,7 +607,7 @@ fn setup(
         EnvironmentMapLight {
             diffuse_map: sky.clone(),
             specular_map: sky,
-            intensity: 540.0,
+            intensity: 405.0 + 135.0 * clouds,
             ..default()
         },
         OrbitCamera {

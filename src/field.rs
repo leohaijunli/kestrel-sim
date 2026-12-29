@@ -13,6 +13,14 @@ pub struct Grass {
     #[texture(102)]
     #[sampler(103)]
     pub cover: Handle<Image>,
+    #[texture(104)]
+    meadow: Option<Handle<Image>>,
+    #[texture(105)]
+    meadow_detail: Option<Handle<Image>>,
+    #[texture(106)]
+    soil: Option<Handle<Image>>,
+    #[texture(107)]
+    soil_detail: Option<Handle<Image>>,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -285,14 +293,49 @@ pub fn populate(
 
 // Build the turf pyramid once per load. Repeated UVs must be continuous
 // across tile boundaries for hardware derivatives to select a stable LOD.
-pub fn turf() -> Image {
+impl Grass {
+    pub fn new(images: &mut Assets<Image>, cover: Cover) -> Self {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/megascans");
+        let mut load = |name: &str, srgb| {
+            let pixels = image::open(root.join(name)).ok()?.into_rgba8();
+            if pixels.dimensions() != (2048, 2048) {
+                return None;
+            }
+            Some(images.add(repeat_image(pixels, srgb)))
+        };
+        let [meadow, meadow_detail, soil, soil_detail] =
+            if cover.farm && std::env::var_os("KESTREL_NO_MEGASCANS").is_none() {
+                [
+                    load("meadow.png", true),
+                    load("meadow_detail.png", false),
+                    load("soil.png", true),
+                    load("soil_detail.png", false),
+                ]
+            } else {
+                [None, None, None, None]
+            };
+        Self {
+            texture: images.add(turf()),
+            cover: images.add(cover.image()),
+            meadow,
+            meadow_detail,
+            soil,
+            soil_detail,
+        }
+    }
+}
+
+fn turf() -> Image {
+    let pixels = image::load_from_memory(include_bytes!("../assets/field/grass.jpg"))
+        .expect("bundled turf")
+        .into_rgba8();
+    repeat_image(pixels, true)
+}
+fn repeat_image(pixels: image::RgbaImage, srgb: bool) -> Image {
     use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     // Prepare the complete image before creating the ground material so its
     // bind group never captures the default clamped single-level sampler.
-    let pixels = image::load_from_memory(include_bytes!("../assets/field/grass.jpg"))
-        .expect("bundled turf")
-        .into_rgba8();
     let n = pixels.width();
     assert!(n.is_power_of_two() && n == pixels.height());
     let mut img = Image::new(
@@ -303,7 +346,11 @@ pub fn turf() -> Image {
         },
         TextureDimension::D2,
         pixels.into_raw(),
-        TextureFormat::Rgba8UnormSrgb,
+        if srgb {
+            TextureFormat::Rgba8UnormSrgb
+        } else {
+            TextureFormat::Rgba8Unorm
+        },
         bevy::asset::RenderAssetUsages::RENDER_WORLD,
     );
     mip_chain(img.data.as_mut().unwrap(), n as usize);
@@ -420,6 +467,14 @@ fn cover_does_not_bleed_or_accumulate() {
     assert_eq!(c.pixels[0], 0);
 }
 
+fn placement_rng() -> impl FnMut() -> f32 {
+    let mut seed = 7421u32;
+    move || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.
+    }
+}
+
 // Coordinates in the surveyed field (east, south). Keep placement independent
 // of the procedural foliage seed, so toggling the scans leaves other props fixed.
 fn scans(
@@ -432,11 +487,60 @@ fn scans(
         return;
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-    let mut seed = 7421u32;
-    let mut random = || {
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        (seed >> 8) as f32 / 16777216.
-    };
+    let mut random = placement_rng();
+    let trees = ["megascans/aspenA.glb", "megascans/aspenB.glb"];
+    let shrub = "megascans/willow/scene.gltf";
+    if trees.iter().all(|p| root.join(p).is_file()) && root.join(shrub).is_file() {
+        let trees = trees.map(|p| assets.load(GltfAssetLabel::Scene(0).from_asset(p)));
+        let willows = [0, 1, 2].map(|i| assets.load(GltfAssetLabel::Scene(i).from_asset(shrub)));
+        // Leave the launch corridor open. Stagger crowns and understory separately.
+        for (x, z, n) in [
+            (-16., -34., 3),
+            (17., -42., 4),
+            (-29., -75., 3),
+            (31., -86., 4),
+            (-72., -155., 5),
+            (-128., -198., 4),
+            (67., 10., 3),
+            (-112., -31., 3),
+        ] {
+            for i in 0..n {
+                let a = x + (i as f32 - n as f32 * 0.5) * 4.5;
+                let b = z + (random() - 0.5) * 10.;
+                let scale = 0.68 + random() * 0.45;
+                cover.stamp(Vec2::new(a, b), scale * 4.);
+                commands.spawn((
+                    WorldAssetRoot(trees[i % 2].clone()),
+                    Transform::from_xyz(a, height(a, b) - 0.19, b)
+                        .with_scale(Vec3::new(scale * 1.25, scale, scale * 1.25))
+                        .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU)),
+                ));
+            }
+        }
+        for (x, z, n) in [
+            (-8., -18., 6),
+            (9., -21., 8),
+            (-15., -32., 7),
+            (16., -42., 9),
+            (-80., -153., 10),
+            (-117., -200., 12),
+            (42., -73., 7),
+        ] {
+            for i in 0..n {
+                let a = x + (random() - 0.5) * 9.;
+                let b = z + (random() - 0.5) * 4.;
+                let scale = 0.72 + random() * 0.59;
+                cover.stamp(Vec2::new(a, b), scale * 1.6);
+                commands.spawn((
+                    WorldAssetRoot(willows[i % 3].clone()),
+                    Transform::from_xyz(a, height(a, b) - 0.07, b)
+                        .with_scale(Vec3::splat(scale))
+                        .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU)),
+                ));
+            }
+        }
+    }
+    let mut random = placement_rng();
     let moss = "megascans/moss/scene.gltf";
     if root.join(moss).is_file() {
         let scene = assets.load(GltfAssetLabel::Scene(0).from_asset(moss));
@@ -456,7 +560,7 @@ fn scans(
             cover.stamp(Vec2::new(x, z), scale * 5.2);
             commands.spawn((
                 WorldAssetRoot(scene.clone()),
-                Transform::from_xyz(x, height(x, z) - 0.073, z)
+                Transform::from_xyz(x, height(x, z) - 0.085, z)
                     .with_rotation(Quat::from_rotation_y(random() * std::f32::consts::TAU))
                     .with_scale(Vec3::new(scale, 1., scale)),
             ));

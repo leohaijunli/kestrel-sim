@@ -10,6 +10,11 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var cover_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var cover_sampler: sampler;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var sod: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var sod_data: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var earth: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var earth_data: texture_2d<f32>;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, front);
@@ -51,6 +56,33 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     // Restrained micro relief fades with distance to avoid specular sparkle.
     let slope = clamp(vec2(fine-coarse,coarse-meadow),vec2(-0.065),vec2(0.065));
     p.N = normalize(p.N + vec3(slope.x,0.0,slope.y)*strength*1.75);
+    // Flat field UVs: metres east and south. Use a second, rotated 2 m
+    // footprint to suppress repetition without stretching the scans.
+    if textureDimensions(sod).x > 1u && textureDimensions(sod_data).x > 1u &&
+       textureDimensions(earth).x > 1u && textureDimensions(earth_data).x > 1u {
+        let a = xy * 0.5;
+        let b = rot * 0.5 + vec2(0.29,0.17);
+        let cross = smoothstep(0.06,0.16,coarse + 0.4*(meadow-0.12));
+        let sod_rgb = mix(textureSample(sod,turf_sampler,a).rgb,
+                          textureSample(sod,turf_sampler,b).rgb,cross);
+        let dirt_rgb = textureSample(earth,turf_sampler,xy).rgb;
+        let na = textureSample(sod_data,turf_sampler,a);
+        let nb = textureSample(sod_data,turf_sampler,b);
+        let nd = textureSample(earth_data,turf_sampler,xy);
+        let bn = nb.xy*2.0-1.0;
+        let turf_n = mix(na.xy*2.0-1.0,vec2(0.8*bn.x+0.6*bn.y,0.8*bn.y-0.6*bn.x),cross);
+        let pad = 1.0-smoothstep(0.9,3.8,length(xy)+3.2*(coarse-0.12));
+        let wear = 0.1+pad*0.46+roots*0.58+verge*wheel*0.84;
+        let exposed = smoothstep(0.02,0.94,wear+1.9*(0.12-fine)+0.45*(0.86-na.z));
+        let data = mix(mix(na,nb,cross),nd,exposed);
+        let color = mix(sod_rgb,dirt_rgb,exposed);
+        let amount = max(mask,verge)*(1.0-smoothstep(0.032,0.32,footprint));
+        let local = color*(0.76+0.24*data.z)*(0.87+0.22*clamp(base.g*4.0,0.0,1.0));
+        p.material.base_color = vec4(mix(p.material.base_color.rgb,local*(1.0-0.46*roots),amount*0.91),1.0);
+        let n = mix(turf_n,nd.xy*2.0-1.0,exposed);
+        p.N = normalize(p.N + vec3(n.x,0.0,-n.y)*amount*0.68);
+        p.material.perceptual_roughness = clamp(p.material.perceptual_roughness+amount*(data.w-0.9),0.26,1.0);
+    }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));
     return out;

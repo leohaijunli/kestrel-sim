@@ -410,10 +410,7 @@ pub fn spawn_terrain_if_ready(
     if flat_red || std::env::var_os("KESTREL_NO_DETAIL").is_some() {
         commands.spawn((surface, MeshMaterial3d(materials.add(mat))));
     } else {
-        let extension = crate::field::Grass {
-            texture: images.add(crate::field::turf()),
-            cover: images.add(cover.image()),
-        };
+        let extension = crate::field::Grass::new(images, cover);
         commands.spawn((
             surface,
             MeshMaterial3d(ground.add(crate::field::Ground {
