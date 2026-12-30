@@ -6,6 +6,7 @@ mod review;
 mod runs;
 mod snapshot;
 mod tuning;
+mod wing;
 mod workbench;
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -191,6 +192,11 @@ fn main() -> iced::Result {
         eprintln!("{e}");
         std::process::exit(2)
     });
+    let initial_page = if project.data.get("powered").is_some() {
+        14
+    } else {
+        3
+    };
     let font = if cfg!(windows) {
         "Microsoft YaHei"
     } else if cfg!(target_os = "macos") {
@@ -239,7 +245,7 @@ fn main() -> iced::Result {
                 close
             }
         })
-        .run_with(|| {
+        .run_with(move || {
             (
                 Studio {
                     project,
@@ -255,7 +261,7 @@ fn main() -> iced::Result {
                         .ok()
                         .and_then(|s| s.parse().ok())
                         .filter(|i: &usize| *i < PAGES.len())
-                        .unwrap_or(3),
+                        .unwrap_or(initial_page),
                     run: None,
                     archive: true,
                     clean: false,
@@ -334,7 +340,11 @@ impl Studio {
             return Err("已有任务运行中".into());
         }
         let (_, cfg) = self.project.draft()?;
-        let headless = self.headless && !replay;
+        let wing = self.project.data.get("powered").is_some();
+        if wing && (grid || video) {
+            return Err("动力试飞请使用原生轨迹导出脚本".into());
+        }
+        let headless = self.headless && !replay && !wing;
         let name = if headless {
             "kestrel_headless"
         } else {
@@ -386,7 +396,30 @@ impl Studio {
                 self.project.path.clone()
             }
         };
-        let csv = config.with_file_name("flight.csv");
+        let mut csv = config.with_file_name("flight.csv");
+        if wing && !replay {
+            let folder = if self.archive {
+                config.parent().unwrap().to_path_buf()
+            } else {
+                runs::root(&self.project).join("latest")
+            };
+            let result = Command::new(python())
+                .arg(root().join("python/rail.py"))
+                .arg("--config")
+                .arg(&config)
+                .arg("--out")
+                .arg(&folder)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !result.status.success() {
+                return Err(String::from_utf8_lossy(&result.stderr)
+                    .lines()
+                    .last()
+                    .unwrap_or("动力试飞失败")
+                    .to_string());
+            }
+            csv = folder.join("flight.csv");
+        }
         let mut output = None;
         let mut cmd = if video {
             let mut c = Command::new(python());
@@ -435,7 +468,13 @@ impl Studio {
             .env("KESTREL_RESOLUTION", &self.resolution)
             .env("KESTREL_MSAA", &self.samples)
             .env("KESTREL_SHADOWS", if self.shadows { "1" } else { "0" });
-        cmd.env_remove("KESTREL_END_SEC");
+        cmd.env_remove("KESTREL_END_SEC").env_remove("KESTREL_RAIL");
+        if wing {
+            cmd.env("KESTREL_RAIL", "1")
+                .env("KESTREL_REPLAY_CSV", &csv)
+                .env("KESTREL_CLEAN", "1")
+                .env_remove("KESTREL_START_SEC");
+        }
         if let Some((_, b)) = clip {
             cmd.env("KESTREL_END_SEC", b.to_string())
                 .env("KESTREL_REPLAY_CSV", csv)
@@ -1009,12 +1048,24 @@ impl Studio {
         let prefix = format!("/vehicles/{}/", self.vehicle);
         let val = |k: &str| p.value(&format!("{prefix}{k}"));
         let count = p.data["vehicles"].as_array().unwrap().len();
-        let mut body = column![text(PAGES[self.page]).size(27), horizontal_rule(1)]
-            .spacing(14)
-            .padding(22);
+        let mut body = column![
+            text(if self.page == 14 && p.data.get("powered").is_some() {
+                "固定翼气动参数工作台"
+            } else {
+                PAGES[self.page]
+            })
+            .size(27),
+            horizontal_rule(1)
+        ]
+        .spacing(14)
+        .padding(22);
         let fields: &[(&str, &str)] = match self.page {
             14 => {
-                body = body.push(self.workbench(&prefix));
+                body = body.push(if p.data.get("powered").is_some() {
+                    self.wing_editor()
+                } else {
+                    self.workbench(&prefix)
+                });
                 &[]
             }
             0 => {
@@ -1324,7 +1375,13 @@ impl Studio {
                             text(format!("{:.3} s", r.end)).size(13).color(MUTED)
                         ])
                         .push(cues)
-                        .push(text("回放快捷键    空格 暂停或继续    Home 返回起点    L 开关选段循环").size(13).color(MUTED))
+                        .push(
+                            text(
+                                "回放快捷键    空格 暂停或继续    Home 返回起点    L 开关选段循环",
+                            )
+                            .size(13)
+                            .color(MUTED),
+                        )
                         .push(
                             row![
                                 text("起点  s").color(iced::color!(0x4ce5b1)).width(70),
@@ -2083,7 +2140,9 @@ impl Studio {
                 .width(Fill),
             );
         }
-        let visual = if !val("cad_stl").is_empty() {
+        let visual = if p.data.get("powered").is_some() {
+            "电动滑翔机"
+        } else if !val("cad_stl").is_empty() {
             "外部 STL"
         } else {
             match val("visual_model").as_str() {
@@ -2097,9 +2156,13 @@ impl Studio {
             "quad_x" => "X 型四旋翼",
             _ => "固定翼",
         };
-        let control = match val("input_mode").as_str() {
-            "direct" => "内置飞控",
-            _ => "外部飞控 (HIL)",
+        let control = if p.data.get("powered").is_some() {
+            "试飞控制器"
+        } else {
+            match val("input_mode").as_str() {
+                "direct" => "内置飞控",
+                _ => "外部飞控 (HIL)",
+            }
         };
         let detail = |label: &'static str, value: String| {
             row![
@@ -2206,9 +2269,19 @@ impl Studio {
             .padding(20);
         }
         if self.page == 14 {
-            info = info.push(horizontal_rule(1)).push(self.results(&prefix));
+            info = info
+                .push(horizontal_rule(1))
+                .push(if p.data.get("powered").is_some() {
+                    self.wing_info()
+                } else {
+                    self.results(&prefix)
+                });
         }
-        if self.page == 4 && !self.compact && val("cad_stl").is_empty() {
+        if self.page == 4
+            && p.data.get("powered").is_none()
+            && !self.compact
+            && val("cad_stl").is_empty()
+        {
             info = info.push(
                 image(diagram::preview(&val("visual_model")))
                     .width(Fill)
@@ -2241,7 +2314,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.7.3").color(MUTED)
+            text("KestrelSim   /   Studio v0.8.3").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

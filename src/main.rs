@@ -138,6 +138,7 @@ fn main() {
                 orbit_camera.after(sync_aircraft_from_sim),
                 director::switch.after(orbit_camera),
                 rail::track.after(director::switch),
+                rail::actuate.after(replay::advance),
                 window_shortcuts,
                 sim_time_control_keys.run_if(not(resource_exists::<export::Capture>)),
             ),

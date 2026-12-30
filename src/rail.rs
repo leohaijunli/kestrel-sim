@@ -73,6 +73,11 @@ pub fn spawn(
 ) -> Entity {
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let r: Stand = serde_json::from_value(json["rail"].clone()).expect("rail setup");
+    let powered = json.get("powered");
+    let span = powered.and_then(|x| x["span_m"].as_f64()).unwrap_or(2.4384) as f32;
+    let chord = powered.map_or(0.219, |x| {
+        x["area_m2"].as_f64().unwrap() as f32 / (span * 0.79)
+    });
     let plane = cmd
         .spawn((
             AircraftMarker { index: 0 },
@@ -152,7 +157,7 @@ pub fn spawn(
         ] {
             part(
                 p,
-                meshes.add(foil(a, b, side * 1.2192, 0.219, 0.073, 0.069)),
+                meshes.add(foil(a, b, side * span * 0.5, chord, 0.073, 0.069)),
                 color,
                 v(0.012, 0., 0.057),
                 Vec3::ONE,
@@ -265,6 +270,58 @@ pub fn spawn(
             Transform::from_xyz(x, -0.111, 0.).with_scale(v(0.068, 0.067, 0.18)),
         ));
     }
+    if let Some(aero) = powered {
+        let throw = aero["throw_deg"].as_f64().unwrap().to_radians() as f32;
+        let mut surface = |channel, scale, position, dimensions: Vec3, color: usize| {
+            let hinge = cmd
+                .spawn((
+                    ChildOf(plane),
+                    Transform::from_translation(position),
+                    Visibility::default(),
+                    Hinge { channel, scale },
+                ))
+                .id();
+            cmd.spawn((
+                ChildOf(hinge),
+                Mesh3d(unit.clone()),
+                MeshMaterial3d(colors[color].clone()),
+                Transform::from_xyz(-dimensions.x * 0.5, 0., 0.).with_scale(dimensions),
+            ));
+        };
+        for side in [-1., 1.] {
+            surface(
+                1,
+                side * throw,
+                v(-0.036 - 0.31 * chord, side * span * 0.35, 0.105),
+                v(0.034, span * 0.175, 0.008),
+                4,
+            );
+        }
+        surface(2, throw, v(-0.79, 0., 0.046), v(0.033, 0.53, 0.009), 1);
+        surface(3, throw, v(-0.826, 0., 0.147), v(0.045, 0.009, 0.16), 4);
+        let disc = mats.add(StandardMaterial {
+            base_color: Color::srgba(0.08, 0.13, 0.16, 0.20),
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        cmd.spawn((
+            ChildOf(plane),
+            Mesh3d(oval.clone()),
+            MeshMaterial3d(disc),
+            Transform::from_xyz(0.49, 0., 0.).with_scale(v(0.004, 0.185, 0.185)),
+            Disk,
+        ));
+        cmd.spawn((
+            ChildOf(plane),
+            Mesh3d(oval),
+            MeshMaterial3d(colors[2].clone()),
+            Transform::from_xyz(0.49, 0., 0.).with_scale(v(0.009, 0.016, 0.185)),
+            Hinge {
+                channel: 0,
+                scale: 1.,
+            },
+        ));
+    }
     cmd.insert_resource(r);
     plane
 }
@@ -288,7 +345,7 @@ pub fn track(
     let t = sample.t_sec;
     if let Ok(mut cart) = carts.single_mut() {
         cart.translation = r.point(
-            if sample.mode == "GLIDE" {
+            if !matches!(sample.mode, "LOCKED" | "RAIL") {
                 r.length_m
             } else {
                 (p.x / r.elevation_deg.to_radians().cos()).clamp(0., r.length_m)
@@ -324,6 +381,8 @@ pub fn track(
             2
         } else if sample.mode == "RAIL" {
             3
+        } else if sample.mode == "CRUISE" || (sample.mode == "ORBIT" && t % 20. > 10.) {
+            5
         } else if s < 1.25 {
             4
         } else if s < 2.0 {
@@ -337,7 +396,17 @@ pub fn track(
         *choice
     };
     let v = Vec3::new;
+    let bearing = sample.vel_ned[0].atan2(sample.vel_ned[1]) as f32;
+    let relative = Quat::from_rotation_y(bearing);
     let (eye, target, fov) = match view {
+        4 if matches!(sample.mode, "ORBIT" | "CRUISE" | "CLIMB") => (
+            p + relative * v(-5.6, 1.6, 2.7),
+            p + relative * v(0.5, 0., 0.),
+            0.52,
+        ),
+        5 if matches!(sample.mode, "ORBIT" | "CRUISE" | "CLIMB") => {
+            (p + relative * v(4.1, 1.22, -4.8), p, 0.43)
+        }
         1 => (
             v(-5.1, 3.35, 5.1),
             r.point(r.length_m * 0.39, -0.27, 0.),
@@ -408,5 +477,39 @@ mod tests {
             assert!(east.abs() > 28. || south.abs() > 10.);
         }
         assert_eq!(fallback_pixels().dimensions(), (300, 300));
+    }
+}
+
+#[derive(Component)]
+pub struct Hinge {
+    channel: usize,
+    scale: f32,
+}
+#[derive(Component)]
+pub struct Disk;
+pub fn actuate(
+    sim: Option<Res<SimResource>>,
+    play: Option<Res<crate::replay::Replay>>,
+    mut surfaces: Query<(&Hinge, &mut Transform)>,
+    mut disks: Query<&mut Visibility, With<Disk>>,
+) {
+    let (Some(sim), Some(play)) = (sim, play) else {
+        return;
+    };
+    let sample = sim.snapshots.lock().unwrap()[0];
+    for (hinge, mut tf) in &mut surfaces {
+        let angle = sample.motors[hinge.channel] * hinge.scale;
+        tf.rotation = match hinge.channel {
+            0 => Quat::from_rotation_x(play.angle(0, 0)),
+            3 => Quat::from_rotation_z(angle),
+            _ => Quat::from_rotation_y(angle),
+        };
+    }
+    for mut vis in &mut disks {
+        *vis = if sample.throttle > 0.03 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
 }

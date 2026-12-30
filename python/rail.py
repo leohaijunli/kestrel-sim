@@ -96,12 +96,20 @@ def glider(folder):
 def simulate(cfg, output):
     rail = Rail(**cfg["rail"])
     dt = cfg["dt"]
-    if len(cfg["vehicles"]) != 1 or cfg["vehicles"][0]["fdm"]["model"] != "minisgs":
-        raise ValueError("One minisgs glider required")
+    power = cfg.get("powered")
+    pilot = None
+    if power is not None:
+        from powered import aircraft, Pilot
+
+        pilot = Pilot(power)
+    if len(cfg["vehicles"]) != 1 or cfg["vehicles"][0]["fdm"]["model"] != (
+        "KestrelE" if pilot else "minisgs"
+    ):
+        raise ValueError("Unexpected aircraft profile")
     if dt != 0.004 or any(cfg["wind_ned_mps"]):
         raise ValueError("This baseline is 250 Hz, still air")
     with tempfile.TemporaryDirectory() as tmp:
-        f = glider(tmp)
+        f = aircraft(tmp, power) if pilot else glider(tmp)
         f.set_dt(dt)
         if not f.run_ic():
             raise RuntimeError("mass initialization failed")
@@ -164,8 +172,13 @@ def simulate(cfg, output):
             writer = csv.writer(file)
             writer.writerow(
                 "time_s vehicle mode pos_n_m pos_e_m pos_d_m vn_mps ve_mps vd_mps roll_deg pitch_deg yaw_deg throttle on_ground armed act0 act1 act2 act3 rail_m rail_accel_mps2".split()
+                + (
+                    "thrust_n alpha_deg beta_deg cl cd alt_rel_m".split()
+                    if pilot
+                    else []
+                )
             )
-            for tick in range(math.ceil((exit_s + 5) / dt) + 1):
+            for tick in range(math.ceil((exit_s + (180 if pilot else 5)) / dt) + 1):
                 t = tick * dt
                 distance, speed, accel = motion(t)
                 if t < exit_s:
@@ -185,11 +198,18 @@ def simulate(cfg, output):
                     mode = "GLIDE"
                     accel = 0.0
                     if t - last > 1e-10:
+                        if pilot:
+                            pilot.step(f, last, t - last)
+                            mode = pilot.phase
                         f.set_dt(t - last)
                         if not f.run():
                             raise RuntimeError("JSBSim step failed")
                     last = t
                     state = free()
+                    if pilot and (
+                        -state[2] < 0.18 or abs(state[6]) > 65 or abs(state[7]) > 50
+                    ):
+                        raise RuntimeError(f"Flight envelope departed at {t}: {state}")
                     if -state[2] < 0.18:
                         break  # no belly-contact dynamics in this experiment
                 if not all(map(math.isfinite, state)):
@@ -202,18 +222,29 @@ def simulate(cfg, output):
                         cfg["vehicles"][0]["name"],
                         mode,
                         *state,
-                        0,
+                        pilot.act[0] if pilot else 0,
                         0,
                         int(t >= rail.release_s),
-                        0,
-                        0,
-                        0,
-                        0,
+                        *(pilot.act if pilot else [0] * 4),
                         distance,
                         accel,
+                        *(pilot.data + [-state[2]] if pilot else []),
                     ]
                 )
+                if pilot and pilot.angle >= math.tau:
+                    break
+        if pilot and pilot.angle < math.tau:
+            raise RuntimeError("Orbit incomplete")
         return dict(
+            **(
+                dict(
+                    cruise_s=pilot.cruise,
+                    orbit_s=pilot.turn,
+                    turn_deg=math.degrees(pilot.angle),
+                )
+                if pilot
+                else {}
+            ),
             mass_kg=mass,
             exit_s=exit_s,
             exit_speed_mps=v,

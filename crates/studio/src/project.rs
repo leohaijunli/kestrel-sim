@@ -16,10 +16,16 @@ impl Project {
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let original = fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let cfg = SimConfig::from_json(&original)?;
+        let raw: Value = serde_json::from_str(original.trim_start_matches('\u{feff}'))
+            .map_err(|e| e.to_string())?;
+        let mut data = serde_json::to_value(cfg).map_err(|e| e.to_string())?;
+        if let Some(a) = raw.get("powered") {
+            data["powered"] = a.clone();
+        }
         Ok(Self {
             path,
             original,
-            data: serde_json::to_value(cfg).map_err(|e| e.to_string())?,
+            data,
             edits: BTreeMap::new(),
         })
     }
@@ -128,6 +134,7 @@ impl Project {
             };
         }
         let cfg = SimConfig::from_json(&raw.to_string())?;
+        crate::wing::check(&raw)?;
         Ok((raw, cfg))
     }
     pub fn save(&mut self) -> Result<(), String> {
@@ -154,6 +161,9 @@ impl Project {
         f.persist(&self.path).map_err(|e| e.to_string())?;
         self.original = content;
         self.data = serde_json::to_value(cfg).unwrap();
+        if let Some(a) = raw.get("powered") {
+            self.data["powered"] = a.clone();
+        }
         self.edits.clear();
         Ok(())
     }
