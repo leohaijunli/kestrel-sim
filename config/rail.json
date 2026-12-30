@@ -1,0 +1,9 @@
+{
+  "dt": 0.004,
+  "home": {"lat_deg":48.55614,"lon_deg":-123.38194,"alt_msl":19.11},
+  "wind_ned_mps":[0,0,0],
+  "vehicles":[{"name":"Sailplane","sysid":1,"udp_bind":"127.0.0.1:14562",
+    "fdm":{"type":"jsbsim","model":"minisgs","control":"fixed_wing","start_engines":false}}],
+  "rail":{"length_m":6.0,"elevation_deg":12.0,"cg_height_m":1.05,
+    "release_s":1.25,"drive_n":206.0,"cart_kg":0.7,"friction":0.035,"drag_kg_m":0.009}
+}

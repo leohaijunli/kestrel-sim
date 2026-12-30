@@ -18,6 +18,8 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(108) var satellite: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(109) var<uniform> satellite_tint: vec4<f32>;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(110) var<uniform> recovery: f32;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, front);
@@ -108,6 +110,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let w = smoothstep(1060.0,1490.0,edge);
         let blend = w + w*(1.0-w)*clamp((aerial-0.119)*3.0,-0.36,0.36);
         p.material.base_color = vec4(mix(p.material.base_color.rgb,far_rgb,blend),1.0);
+    }
+    if recovery > 0.5 {
+        // Eastbound belly landing lane. Paint follows the surface with no overlay z-fighting.
+        let local = xy-vec2(125.0,80.0);
+        let width = max(0.12,0.5*footprint);
+        let inside = 1.0-smoothstep(-width,width,max(abs(local.x)-125.0,abs(local.y)-30.0));
+        let cut = 0.93+0.06*tanh(6.0*sin(local.y*0.65));
+        let grass = vec3(0.128,0.207,0.066)*cut*(0.75+coarse+fine);
+        let threshold = abs(abs(local.x)-119.0)<2.6 && abs(local.y)<22.0 && fract(local.y/5.0)<0.54;
+        let dash = abs(local.y)<0.48 && fract(local.x/15.0)<0.48 && abs(local.x)<108.0;
+        let edge_mark = abs(abs(local.y)-28.0)<0.42;
+        let paint = select(grass,vec3(0.76,0.79,0.68),threshold || dash || edge_mark);
+        p.material.base_color = vec4(mix(p.material.base_color.rgb,paint,inside),1.0);
     }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));

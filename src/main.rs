@@ -22,6 +22,7 @@ use kestrel_sim::sim::Simulation;
 mod aircraft;
 mod director;
 mod export;
+mod rail;
 mod replay;
 mod shots;
 #[derive(Resource)]
@@ -136,6 +137,7 @@ fn main() {
             (
                 orbit_camera.after(sync_aircraft_from_sim),
                 director::switch.after(orbit_camera),
+                rail::track.after(director::switch),
                 window_shortcuts,
                 sim_time_control_keys.run_if(not(resource_exists::<export::Capture>)),
             ),
@@ -250,14 +252,22 @@ fn setup_simulation(
         .and_then(|c| c.vehicles.first())
         .map(|v| v.visual_model)
         .unwrap_or_default();
-    let aircraft0 = aircraft::spawn_aircraft(
-        &mut commands,
-        &mut meshes,
-        &mut materials,
-        0,
-        visual,
-        custom,
-    );
+    let aircraft0 = if rail::enabled() {
+        assert!(
+            std::env::var_os("KESTREL_REPLAY_CSV").is_some(),
+            "Use python/rail.py"
+        );
+        rail::spawn(&mut commands, &mut meshes, &mut materials, &config_path)
+    } else {
+        aircraft::spawn_aircraft(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            0,
+            visual,
+            custom,
+        )
+    };
     setup_inset(&mut commands, &mut images, aircraft0);
     let cfg = match loaded {
         Ok(c) => c,
@@ -515,7 +525,16 @@ fn setup(
     let clouds = weather.0.cloud_pct / 100.;
     let sun = scenery::sun_direction(&weather.0);
     let height = terrain::load_heightmap(&assets);
-    let albedo = terrain::load_albedo(&assets);
+    let albedo = if rail::enabled()
+        && std::env::var_os("KESTREL_ALBEDO").is_none()
+        && !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/terrain/terrain_albedo.png")
+            .is_file()
+    {
+        images.add(rail::fallback())
+    } else {
+        terrain::load_albedo(&assets)
+    };
     let normal = terrain::load_normal_map(&assets);
     // Terrain scale/pad come from terrain_meta.json (auto-downloaded per home);
     // the trail needs the same scale to project the ground track correctly.

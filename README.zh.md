@@ -230,3 +230,7 @@ python tools/native_video.py turn.mp4 --start 87 --seconds 5.333333 --fps 12 --s
 ```
 
 Windows 使用 --binary target/release/kestrel-sim.exe。--start 和 --seconds 单位均为仿真秒。默认使用 config/box60.json。不要同时运行占用相同 UDP 端口的实例。导出只支持 Direct 模式，会重新仿真并在指定仿真步读取主窗口。请不要改变窗口尺寸或操作镜头，避免成片中途切换视角。每帧按起点和帧编号计算目标步数，取最接近的整数步。未指定 --frames 时 PNG 写入临时目录，编码结束后删除。注意为长视频保留足够的临时磁盘空间。请勿覆盖已有文件。原生视频发布前需按影像许可添加相应署名。
+
+## 固定翼滑轨试验
+
+[试验场、离轨动力学和摄像机操作说明](docs/rail.md) · Windows 入口 `Start-Rail.cmd`。

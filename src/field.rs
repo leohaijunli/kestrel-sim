@@ -25,6 +25,8 @@ pub struct Grass {
     pub satellite: Option<Handle<Image>>,
     #[uniform(109)]
     pub satellite_tint: Vec4,
+    #[uniform(110)]
+    pub recovery: f32,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -255,6 +257,7 @@ impl Grass {
         Self {
             satellite: None,
             satellite_tint: Vec4::ONE,
+            recovery: 0.,
             texture: images.add(turf()),
             cover: images.add(cover.image()),
             meadow,

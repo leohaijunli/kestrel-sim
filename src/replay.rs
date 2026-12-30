@@ -175,7 +175,7 @@ pub fn load(
         cursor,
         start,
         end,
-        paused: false,
+        paused: crate::rail::enabled(),
         looping: false,
     });
     Ok(())

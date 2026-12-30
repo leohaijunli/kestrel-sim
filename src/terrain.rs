@@ -181,6 +181,7 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
     let zs = mesh_axis(img.height());
     let (w, h) = (xs.len() as u32, zs.len() as u32);
     let cell = spec.patch_m / (img.width() as f32 - 1.0);
+    let rail = crate::rail::enabled();
     let pad_r2 = spec.pad_radius * spec.pad_radius;
 
     let mut positions = Vec::with_capacity((w * h) as usize);
@@ -198,6 +199,11 @@ pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
                 let t =
                     ((d2.sqrt() - spec.pad_radius * 0.6) / (spec.pad_radius * 0.9)).clamp(0.0, 1.0);
                 elev = spec.pad_height * (1.0 - t) + elev * t;
+            }
+            if rail {
+                let margin = ((wx - 125.).abs() - 127.).max((wz - 80.).abs() - 32.);
+                let t = (margin / 12.).clamp(0., 1.);
+                elev = spec.pad_height + (elev - spec.pad_height) * t * t * (3. - 2. * t);
             }
             positions.push([wx, elev - spec.pad_height, wz]);
             uvs.push([
@@ -436,6 +442,7 @@ pub fn spawn_terrain_if_ready(
     } else {
         let mut extension = crate::field::Grass::new(images, cover);
         extension.satellite = satellite;
+        extension.recovery = if crate::rail::enabled() { 1. } else { 0. };
         extension.satellite_tint = mat.base_color.to_linear().to_vec4();
         commands.spawn((
             surface,
