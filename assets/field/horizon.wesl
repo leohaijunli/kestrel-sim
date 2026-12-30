@@ -10,6 +10,8 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var detail: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> origin: vec4<f32>;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> sectors: array<vec4<f32>,9>;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, front);
@@ -28,6 +30,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     var rgb = textureSampleLevel(overview,satellite_sampler,uv,level).rgb * 0.5
         + (textureSampleLevel(overview,satellite_sampler,uv-offset,level).rgb
         + textureSampleLevel(overview,satellite_sampler,uv+offset,level).rgb)*0.25;
+    for (var k = 0u; k < 9u; k++) {
+        let cell = sectors[k];
+        if cell.z == 0.0 { break; }
+        if all(abs(xy - cell.xy) < vec2(299.99)) { discard; }
+    }
     let edge = max(abs(xy.x),abs(xy.y));
     if textureDimensions(detail).x > 1u && d < 9000.0 {
         let local = (xy-origin.xy)/6160.0 + vec2(0.5);

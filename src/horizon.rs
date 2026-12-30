@@ -273,6 +273,8 @@ pub struct Relief {
     detail: Option<Handle<Image>>,
     #[uniform(103)]
     origin: Vec4,
+    #[uniform(104)]
+    pub sectors: [Vec4; 9],
 }
 impl bevy::pbr::MaterialExtension for Relief {
     fn fragment_shader() -> bevy::shader::ShaderRef {
@@ -298,6 +300,7 @@ impl Patch {
         Relief {
             overview,
             detail: None,
+            sectors: [Vec4::ZERO; 9],
             origin: self.center().extend(0.).extend(0.),
         }
     }

@@ -67,12 +67,13 @@ pub fn request(
     mut commands: Commands,
     job: Option<ResMut<Capture>>,
     terrain: Res<TerrainHandles>,
+    sectors: Res<crate::sectors::Manager>,
     sim: Option<Res<SimResource>>,
 ) {
     let (Some(mut job), Some(sim)) = (job, sim) else {
         return;
     };
-    if job.busy || !terrain.spawned || job.index >= job.count {
+    if sectors.waiting || job.busy || !terrain.spawned || job.index >= job.count {
         return;
     }
     if job.warmup > 0 {

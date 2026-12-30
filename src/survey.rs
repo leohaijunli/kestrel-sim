@@ -132,6 +132,15 @@ impl Survey {
         materials: &mut Assets<StandardMaterial>,
     ) {
         self.boundaries(commands, meshes, materials);
+        self.houses(commands, meshes, materials);
+    }
+    pub fn houses(
+        &self,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Vec<Entity> {
+        let mut ids = Vec::new();
         let mut cells = BTreeMap::<(i32, i32), Batch>::new();
         for h in &self.buildings {
             let [x, z] = h.ring[0];
@@ -148,8 +157,13 @@ impl Survey {
             ..default()
         });
         for b in cells.into_values() {
-            commands.spawn((Mesh3d(meshes.add(b.mesh())), MeshMaterial3d(mat.clone())));
+            ids.push(
+                commands
+                    .spawn((Mesh3d(meshes.add(b.mesh())), MeshMaterial3d(mat.clone())))
+                    .id(),
+            );
         }
+        ids
     }
 }
 
@@ -246,6 +260,7 @@ pub struct Boundary;
 
 #[derive(Resource)]
 pub struct Display {
+    pub sectors: usize,
     pub visible: bool,
     pub online: bool,
     pub patch: Option<IVec2>,
@@ -256,6 +271,7 @@ impl Default for Display {
         Self {
             visible: std::env::var("KESTREL_BOUNDS").as_deref() == Ok("1"),
             online: std::env::var("KESTREL_STREAM").as_deref() == Ok("1"),
+            sectors: 0,
             patch: None,
             status: "idle",
         }
@@ -406,9 +422,10 @@ pub fn legend(mut ctx: bevy_egui::EguiContexts, state: Res<Display>, q: Query<&B
                 .corner_radius(6)
                 .show(ui, |ui| {
                     ui.strong("SURVEY LIMITS     [M]");
+                    ui.label(format!("600 m sectors   {}", state.sectors));
                     for (c, t) in [
                         ([255, 169, 61], "Original trees   600 m"),
-                        ([55, 235, 253], "LiDAR   up to 1.4 km"),
+                        ([55, 235, 253], "Base LiDAR   1.4 km"),
                         ([156, 247, 86], "Z19 imagery"),
                     ] {
                         ui.colored_label(egui::Color32::from_rgb(c[0], c[1], c[2]), t);

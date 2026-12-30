@@ -46,6 +46,19 @@ def main():
     print(f"DTM coverage {np.isfinite(surface).mean():.2%}, home {surface[n//2,n//2]:.2f} m")
     fallback = np.asarray(Image.open(args.terrain / "terrain_height.png").convert("F")
                           .resize((n, n), Image.Resampling.BILINEAR))
+    # Use the same georeferenced grid as the streamed sectors. The older
+    # 300 px fallback can place inland heights on offshore no-data pixels.
+    horizon = args.terrain / "farm_horizon.png"
+    if (lat,lon)==(48.55614,-123.38194) and meta["patch_m"]==3000 and horizon.is_file():
+        from scipy.ndimage import map_coordinates
+        dem = np.asarray(Image.open(horizon), dtype=float)
+        if dem.shape != (901,901):
+            raise ValueError("Unexpected Saanich horizon grid")
+        i,j=np.where(~np.isfinite(surface))
+        def index(k):
+            return 450+(k/(n-1)-0.5)*50
+        fallback=fallback.copy()
+        fallback[i,j]=(500+0.1*map_coordinates(dem,[index(i),index(j)],order=1))*65.535
     encoded = np.where(np.isfinite(surface), (surface + 500) * 65.535, fallback)
     Image.fromarray(encoded.clip(0, 65535).round().astype(np.uint16)).save(
         args.terrain / "terrain_surface.png")

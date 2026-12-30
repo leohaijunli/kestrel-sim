@@ -109,18 +109,38 @@ pub fn load(
                 .is_some_and(|p| p.lat_deg == s.lat_deg && p.lon_deg == s.lon_deg)
             {
                 s.spawn(&mut commands, &mut meshes, &mut materials);
-                for &[x, n, y, h] in &s.trees {
-                    let phase = (x * 0.267 + n * 0.731).sin();
-                    let w = h.min(22.) * (1.12 + 0.15 * phase);
-                    let tf = Transform::from_xyz(x, y, -n)
-                        .with_rotation(Quat::from_rotation_y(phase * 3.14))
-                        .with_scale(Vec3::new(w, h, w));
-                    let variant = if h > 18. && phase < 0.3 { 0 } else { 2 };
-                    stands.push((variant + usize::from(phase > 0.), tf));
-                }
+                extend(&mut stands, &s);
             }
         }
     }
+    plant(
+        stands,
+        &mut commands,
+        &assets,
+        &mut meshes,
+        Some(&mut bases),
+    );
+}
+pub fn extend(stands: &mut Vec<(usize, Transform)>, s: &crate::survey::Survey) {
+    for &[x, n, y, h] in &s.trees {
+        let phase = (x * 0.267 + n * 0.731).sin();
+        let w = h.min(22.) * (1.12 + 0.15 * phase);
+        let tf = Transform::from_xyz(x, y, -n)
+            .with_rotation(Quat::from_rotation_y(phase * 3.14))
+            .with_scale(Vec3::new(w, h, w));
+        let variant = if h > 18. && phase < 0.3 { 0 } else { 2 };
+        stands.push((variant + usize::from(phase > 0.), tf));
+    }
+}
+pub fn plant(
+    stands: Vec<(usize, Transform)>,
+    commands: &mut Commands,
+    assets: &AssetServer,
+    meshes: &mut Assets<Mesh>,
+    mut bases: Option<&mut TreeBases>,
+) -> Vec<Entity> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut ids = Vec::new();
     let detailed = std::env::var_os("KESTREL_NO_DETAIL").is_none();
     let near = detailed
         && std::env::var_os("KESTREL_NO_MEGASCANS").is_none()
@@ -131,22 +151,29 @@ pub fn load(
     let foliage: [Handle<StandardMaterial>; 4] =
         NAMES.map(|uri| assets.load(format!("tiles/{uri}#Material1/std")));
     for (i, tf) in stands {
-        bases.0.push((
-            tf.translation.xz(),
-            (stand_height(&tf) * 0.24).clamp(1.2, 8.),
-        ));
-        commands.spawn((
-            Mesh3d(far[i].clone()),
-            MeshMaterial3d(foliage[i].clone()),
-            tf,
-            Tree {
-                variant: i,
-                near: near && i >= 2,
-                level: 0,
-                active: Vec::new(),
-            },
-        ));
+        if let Some(bases) = bases.as_deref_mut() {
+            bases.0.push((
+                tf.translation.xz(),
+                (stand_height(&tf) * 0.24).clamp(1.2, 8.),
+            ));
+        }
+        ids.push(
+            commands
+                .spawn((
+                    Mesh3d(far[i].clone()),
+                    MeshMaterial3d(foliage[i].clone()),
+                    tf,
+                    Tree {
+                        variant: i,
+                        near: near && i >= 2,
+                        level: 0,
+                        active: Vec::new(),
+                    },
+                ))
+                .id(),
+        );
     }
+    ids
 }
 
 const NAMES: [&str; 4] = ["tree0.glb", "tree1.glb", "tree2.glb", "tree3.glb"];
@@ -160,7 +187,7 @@ pub struct Tree {
     variant: usize,
     near: bool,
     level: u8,
-    active: Vec<Entity>,
+    pub active: Vec<Entity>,
 }
 
 // Keep the cheap crown until the GLB and material have finished loading.

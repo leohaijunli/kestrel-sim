@@ -33,13 +33,19 @@ def read(path):
     return out
 
 
-def footprints(path):
+def footprints(path, center=(0, 0), radius=1400):
+    (lon0,), (lat0,) = transform(
+        "EPSG:3857", "EPSG:4326", [x0 + center[0] / scale], [y0 - center[1] / scale]
+    )
     with gzip.open(path, "rt") as stream:
         for row in stream:
             data = json.loads(row)
             ring = data["geometry"]["coordinates"][0]
             lon, lat = ring[0]
-            if abs(lat - LAT) > 0.015 or abs(lon - LON) > 0.022:
+            if (
+                abs(lat - lat0) > (radius + 300) / 110000
+                or abs(lon - lon0) > (radius + 300) / 72000
+            ):
                 continue
             xx, yy = transform("EPSG:4326", "EPSG:3857", *zip(*ring))
             poly = Polygon(
@@ -47,7 +53,10 @@ def footprints(path):
             )
             if not poly.is_valid or poly.area < 15 or poly.area > 15000:
                 continue
-            if math.hypot(poly.centroid.x, poly.centroid.y) > 1400:
+            if (
+                math.hypot(poly.centroid.x - center[0], poly.centroid.y - center[1])
+                > radius
+            ):
                 continue
             yield poly, data["properties"].get("height", -1)
 

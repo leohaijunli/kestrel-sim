@@ -246,3 +246,5 @@ Windows 使用 --binary target/release/kestrel-sim.exe。--start 和 --seconds �
 ## v0.8.3 动力固定翼
 
 [打开 Kestrel-E 气动工作台和试飞说明](docs/powered.md) · Windows 入口 `Start-Powered.cmd`。
+
+[Saanich 分块地景和越界试验](docs/sector-stream.md) · 按 N 开启影像、高程、LiDAR 树冠和建筑按需加载，按 M 查看数据范围和驻留块数。原生外圈渲染仅限试验场，地景不参与飞控避障。

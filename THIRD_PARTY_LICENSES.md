@@ -226,3 +226,9 @@ Canada quadkey 021230000, 2026-02-23 release, under
 [CDLA Permissive 2.0](assets/tiles/CDLA-Permissive-2.0.txt).
 Roof geometry, colours and facade openings are illustrative.
 Esri World Imagery streaming uses the same local-only cache policy as the base imagery.
+
+The optional Saanich sector loader uses the same NRCan HRDEM 2018, Microsoft
+Canada 021230000, Esri World Imagery and modified Copernicus DEM sources.
+Downloaded sectors are local caches. Do not redistribute imagery caches.
+The Saanich base surface now samples the registered farm horizon DEM in
+areas missing LiDAR ground data.

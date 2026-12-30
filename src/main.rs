@@ -31,6 +31,7 @@ mod field;
 mod horizon;
 mod hud;
 mod scenery;
+mod sectors;
 mod stl;
 mod stream;
 mod survey;
@@ -110,6 +111,11 @@ fn main() {
         .init_resource::<TrailTracker>()
         .init_resource::<tiles::TreeBases>()
         .init_resource::<survey::Display>()
+        .init_resource::<sectors::Manager>()
+        .add_systems(
+            Update,
+            sectors::update.after(tiles::detail).after(stream::update),
+        )
         .add_systems(Update, survey::toggle)
         .add_systems(
             Update,

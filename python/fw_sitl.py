@@ -16,7 +16,8 @@ def decode(u):
 
 
 class Link:
-    def __init__(self, cfg, out, build, pace):
+    def __init__(self, cfg, out, build, pace, route="local"):
+        self.route = route
         if not math.isfinite(pace) or pace <= 0:
             raise ValueError("Invalid pace")
         self.pad = cfg["rail"]["cg_height_m"]
@@ -155,10 +156,12 @@ class Link:
                     typ in ["MISSION_REQUEST", "MISSION_REQUEST_INT"]
                     and m.target_system == 254
                 ):
+                    east = 1800 if self.route == "east" else 600
+                    north = self.route == "north"
                     cmd, n, e, r = [
                         (22, 0, 330, 0),
-                        (16, 0, 580, 0),
-                        (17, -90, 600, 90),
+                        (16, 1780, 510, 0) if north else (16, 0, east - 20, 0),
+                        (17, 1800, 600, 90) if north else (17, -90, east, 90),
                     ][m.seq]
                     self.gs.mission_item_int_send(
                         1,
@@ -325,10 +328,11 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--pace", type=float, default=1)
+    parser.add_argument("--route", choices=["local", "east", "north"], default="local")
     args = parser.parse_args()
     cfg = json.loads((ROOT / "config/powered.json").read_text())
     args.out.mkdir(parents=True)
-    link = Link(cfg, args.out, args.build.resolve(), args.pace)
+    link = Link(cfg, args.out, args.build.resolve(), args.pace, args.route)
     try:
         report = simulate(cfg, args.out / "flight.csv", Flight(cfg["powered"], link))
         (args.out / "release.json").write_text(json.dumps(report, indent=2))

@@ -22,6 +22,7 @@ import bevy_pbr::render::{
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(111) var orbit_rgb: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(112) var streamed: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(114) var<uniform> sectors: array<vec4<f32>,9>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(113) var<uniform> patch_center: vec2<f32>;
 
 @fragment
@@ -128,7 +129,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let far_rgb = (textureSampleLevel(satellite,turf_sampler,uv,level).rgb*0.5
             + (textureSampleLevel(satellite,turf_sampler,uv-tap,level).rgb
             + textureSampleLevel(satellite,turf_sampler,uv+tap,level).rgb)*0.25)*satellite_tint.rgb;
-        let w = smoothstep(1060.0,1490.0,edge)*(1.0-inset);
+        // Retain the local orthophoto near a streamed neighbour. Fade only
+        // toward edges that still meet the coarse Sentinel overview.
+        var resident = 0.0;
+        for (var k = 0u; k < 9u; k++) {
+            let cell = sectors[k];
+            if cell.z == 0.0 { break; }
+            let delta = max(abs(xy-cell.xy)-vec2(300.0),vec2(0.0));
+            resident = max(resident,1.0-smoothstep(0.0,485.0,length(delta)));
+        }
+        let w = smoothstep(1060.0,1490.0,edge)*(1.0-max(resident,inset));
         let blend = w + w*(1.0-w)*clamp((aerial-0.119)*3.0,-0.36,0.36);
         p.material.base_color = vec4(mix(p.material.base_color.rgb,far_rgb,blend),1.0);
     }

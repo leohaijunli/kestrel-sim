@@ -33,6 +33,8 @@ pub struct Grass {
     pub streamed: Option<Handle<Image>>,
     #[uniform(113)]
     pub patch_center: Vec2,
+    #[uniform(114)]
+    pub sectors: [Vec4;9],
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -271,6 +273,7 @@ impl Grass {
             satellite: None,
             streamed: None,
             patch_center: Vec2::ZERO,
+            sectors:[Vec4::ZERO;9],
             satellite_tint: Vec4::ONE,
             recovery: 0.,
             texture: images.add(turf()),
