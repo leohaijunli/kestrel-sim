@@ -96,7 +96,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     // Pin both endpoints so the irregular blend never crosses the tile edge.
     if textureDimensions(satellite).x > 1u {
         let uv = xy / 54000.0 + vec2(0.5);
-        let far_rgb = textureSample(satellite,turf_sampler,uv).rgb * satellite_tint.rgb;
+        let dx = dpdx(xy);
+        let dy = dpdy(xy);
+        let major = select(dy,dx,length(dx)>length(dy));
+        let minor = abs(dx.x*dy.y-dx.y*dy.x)/max(length(major),0.001);
+        let level = max(0.0,log2(max(minor,1.0)/13.18));
+        let tap = major * min(0.32,12.0/max(length(major),0.001)) / 54000.0;
+        let far_rgb = (textureSampleLevel(satellite,turf_sampler,uv,level).rgb*0.5
+            + (textureSampleLevel(satellite,turf_sampler,uv-tap,level).rgb
+            + textureSampleLevel(satellite,turf_sampler,uv+tap,level).rgb)*0.25)*satellite_tint.rgb;
         let w = smoothstep(1060.0,1490.0,edge);
         let blend = w + w*(1.0-w)*clamp((aerial-0.119)*3.0,-0.36,0.36);
         p.material.base_color = vec4(mix(p.material.base_color.rgb,far_rgb,blend),1.0);

@@ -18,12 +18,13 @@ SIDE = 4096
 EXTENT = 54000
 
 
-def build(paths):
+def build(paths, tiles=False):
+    side = 5400 if tiles else SIDE
     # DEM grid samples are vertices. Texture coordinates span the same outer
     # bounds but raster pixel centres are half a texel inside each edge.
-    pixel = EXTENT / SIDE
+    pixel = EXTENT / side
     transform = rio.transform.from_origin(-EXTENT / 2, EXTENT / 2, pixel, pixel)
-    rgb = np.zeros((3, SIDE, SIDE), dtype=np.uint8)
+    rgb = np.zeros((3, side, side), dtype=np.uint8)
     for tile, path in zip(HASHES, paths):
         digest = sha256()
         with path.open("rb") as src:
@@ -41,13 +42,29 @@ def build(paths):
     if not rgb.any(axis=0).all():
         raise ValueError("Missing Sentinel-2 coverage")
     out = Path(__file__).resolve().parents[1] / "assets/terrain/farm_satellite.jpg"
-    Image.fromarray(rgb.transpose(1, 2, 0)).save(out, quality=94, subsampling=0)
-    print(out, rgb.shape)
+    if not tiles:
+        Image.fromarray(rgb.transpose(1, 2, 0)).save(out, quality=94, subsampling=0)
+        return
+    # Keep the original overview for fallback and the near-field transition.
+    # A tile is 600 native pixels plus 8 shared texels all around (JPEG block aligned).
+    target = out.parent / "sentinel"
+    target.mkdir(exist_ok=True)
+    padded = np.pad(rgb.transpose(1, 2, 0), ((8, 8), (8, 8), (0, 0)), mode="edge")
+    v = np.arange(256, dtype=np.float32)[:, None]
+    lift = np.rint(v + np.minimum((255 - v) / 166, 1) * [46, 48, 48]).astype("uint8")
+    for j in range(9):
+        for i in range(9):
+            x, y = i * 600, j * 600
+            raw = padded[y:y+616, x:x+616]
+            tile = lift[raw, np.arange(3)]
+            Image.fromarray(tile).save(target / f"{i}_{j}.jpg", quality=96, subsampling=0)
+    print(target, rgb.shape)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("du", type=Path)
     parser.add_argument("dv", type=Path)
+    parser.add_argument("--tiles", action="store_true")
     args = parser.parse_args()
-    build([args.du, args.dv])
+    build([args.du, args.dv], args.tiles)

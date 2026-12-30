@@ -81,7 +81,7 @@ fn stitch(inner: &[(i32, u32)], outer: &[(i32, u32)], indices: &mut Vec<u32>) {
     }
 }
 
-pub fn build(local: &Image, pad: f32) -> Mesh {
+pub fn build(local: &Image, pad: f32) -> Vec<(Patch, Mesh)> {
     let dem = heights();
     let axis = grid();
     let n = axis.len() as u32;
@@ -140,7 +140,54 @@ pub fn build(local: &Image, pad: f32) -> Mesh {
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, points);
     mesh.insert_indices(Indices::U32(indices));
     mesh.compute_normals();
-    mesh
+    // Split only after normal generation. Adjacent patches share identical
+    // positions and normals, including across the LiDAR transition.
+    let positions = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let normals = mesh
+        .attribute(Mesh::ATTRIBUTE_NORMAL)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let mut bins = vec![Vec::new(); 81];
+    let Indices::U32(faces) = mesh.indices().unwrap() else {
+        unreachable!()
+    };
+    for tri in faces.chunks_exact(3) {
+        let center = tri
+            .iter()
+            .map(|&i| Vec3::from(positions[i as usize]))
+            .sum::<Vec3>()
+            / 3.;
+        let cell = ((center.xz() + Vec2::splat(27000.)) / 6000.).as_uvec2();
+        bins[(cell.y * 9 + cell.x) as usize].extend_from_slice(tri);
+    }
+    bins.into_iter()
+        .enumerate()
+        .map(|(id, mut faces)| {
+            let mut remap = std::collections::HashMap::new();
+            let mut pts = vec![];
+            let mut ns = vec![];
+            for i in &mut faces {
+                *i = *remap.entry(*i).or_insert_with(|| {
+                    pts.push(positions[*i as usize]);
+                    ns.push(normals[*i as usize]);
+                    pts.len() as u32 - 1
+                });
+            }
+            let mut part = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            part.insert_attribute(Mesh::ATTRIBUTE_POSITION, pts);
+            part.insert_attribute(Mesh::ATTRIBUTE_NORMAL, ns);
+            part.insert_indices(Indices::U32(faces));
+            (Patch { id, pending: None }, part)
+        })
+        .collect()
 }
 
 #[test]
@@ -213,4 +260,118 @@ fn satellite_texture_has_a_complete_square_mip_source() {
         .into_dimensions()
         .unwrap();
     assert_eq!(dims, (4096, 4096));
+}
+
+pub type Horizon = bevy::pbr::ExtendedMaterial<StandardMaterial, Relief>;
+
+#[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone)]
+pub struct Relief {
+    #[texture(100)]
+    #[sampler(101)]
+    pub overview: Handle<Image>,
+    #[texture(102)]
+    detail: Option<Handle<Image>>,
+    #[uniform(103)]
+    origin: Vec4,
+}
+impl bevy::pbr::MaterialExtension for Relief {
+    fn fragment_shader() -> bevy::shader::ShaderRef {
+        "field/horizon.wesl".into()
+    }
+}
+
+#[derive(Component)]
+pub struct Patch {
+    id: usize,
+    pending: Option<Handle<Image>>,
+}
+impl Patch {
+    fn center(&self) -> Vec2 {
+        Vec2::new((self.id % 9) as f32 - 4., (self.id / 9) as f32 - 4.) * 6000.
+    }
+    fn separation(&self, camera: Vec2) -> f32 {
+        ((self.center() - camera).abs() - Vec2::splat(3000.))
+            .max(Vec2::ZERO)
+            .length()
+    }
+    pub fn relief(&self, overview: Handle<Image>) -> Relief {
+        Relief {
+            overview,
+            detail: None,
+            origin: self.center().extend(0.).extend(0.),
+        }
+    }
+}
+
+// Request ahead of the shader fade (6–9 km), release with hysteresis.
+// Keep rendering the overview if the tile is absent or still decoding.
+pub fn stream(
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut patches: Query<(&mut Patch, &MeshMaterial3d<Horizon>)>,
+    mut materials: ResMut<Assets<Horizon>>,
+    server: Res<AssetServer>,
+) {
+    for (mut patch, handle) in &mut patches {
+        let d = cameras
+            .iter()
+            .filter(|(c, _)| c.is_active)
+            .map(|(_, t)| patch.separation(t.translation().xz()))
+            .fold(f32::INFINITY, f32::min);
+        if d < 10000. && patch.pending.is_none() {
+            patch.pending = Some(server.load(format!(
+                "terrain/sentinel/{}_{}.jpg",
+                patch.id % 9,
+                patch.id / 9
+            )));
+        } else if d > 11500. {
+            patch.pending = None;
+        }
+        let Some(material) = materials.get(handle.id()) else {
+            continue;
+        };
+        let ready = patch
+            .pending
+            .as_ref()
+            .filter(|h| server.is_loaded_with_dependencies(h.id()));
+        if material.extension.detail.as_ref() != ready {
+            materials.get_mut(handle.id()).unwrap().extension.detail = ready.cloned();
+        }
+    }
+}
+
+#[test]
+fn patch_edges_follow_mesh_lines_and_stream_by_nearest_edge() {
+    let axis = grid();
+    for k in 0..=9 {
+        assert!(axis.contains(&(-HALF + 100 * k)));
+    }
+    let patch = Patch {
+        id: 40,
+        pending: None,
+    };
+    assert_eq!(patch.center(), Vec2::ZERO);
+    assert_eq!(patch.separation(Vec2::new(3000., -3000.)), 0.);
+    assert_eq!(patch.separation(Vec2::new(6000., 7000.)), 5000.);
+    assert_eq!(patch.separation(Vec2::new(13000., 0.)), 10000.);
+}
+
+#[test]
+fn native_tiles_have_shared_eight_pixel_gutters() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/terrain/sentinel");
+    for y in 0..9 {
+        for x in 0..9 {
+            let path = folder.join(format!("{x}_{y}.jpg"));
+            assert_eq!(image::image_dimensions(path).unwrap(), (616, 616));
+        }
+    }
+    let read = |name: &str| image::open(folder.join(name)).unwrap().to_rgb8();
+    let a = read("4_4.jpg");
+    let b = read("5_4.jpg");
+    let c = read("4_5.jpg");
+    for t in 0..616 {
+        for k in 0..16 {
+            assert_eq!(a.get_pixel(600 + k, t), b.get_pixel(k, t));
+            assert_eq!(a.get_pixel(t, 600 + k), c.get_pixel(t, k));
+        }
+    }
 }

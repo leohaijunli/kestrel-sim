@@ -88,7 +88,12 @@ The following links point to the exact inputs, in build order.
 Save the two files as DU.tif and DV.tif. With rasterio, numpy and Pillow
 installed, run `python tools/build_horizon_rgb.py DU.tif DV.tif` then
 rebuild the native viewer. The script checks SHA-256 and full coverage.
-Only the two Sentinel inputs contribute pixels to the bundled texture.
+Generate the detail level with the same inputs by adding `--tiles`.
+The 81 north-up JPEGs in `assets/terrain/sentinel` use the same projection,
+10 m spacing and an eight-pixel gutter on every edge. Each interior covers
+6 × 6 km. Their colour lift is baked in. Contains modified Copernicus
+Sentinel data (2024). Only the two Sentinel inputs contribute pixels to
+the satellite textures.
 The viewer adjusts its brightness and blends it with the local imagery
 between 1060 and 1490 m from the centre along the longer horizontal axis.
 The colour adjustment is calibrated for the existing farm mosaic. Detail

@@ -92,6 +92,8 @@ fn main() {
                 }),
         )
         .add_plugins(MaterialPlugin::<field::Ground>::default())
+        .add_plugins(MaterialPlugin::<horizon::Horizon>::default())
+        .add_systems(Update, horizon::stream)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
@@ -600,15 +602,7 @@ fn setup(
             Ok("2") => Msaa::Sample2,
             _ => Msaa::Sample4,
         },
-        // Distance fog so the 3 km terrain patch fades into the sky colour
-        // instead of cutting off hard at its edge.
-        DistanceFog {
-            color: Color::srgb(0.62, 0.72, 0.78),
-            falloff: FogFalloff::Exponential {
-                density: 2.996 / (1000. * weather.0.visibility_km),
-            },
-            ..default()
-        },
+        aerial_perspective(weather.0.visibility_km),
         EnvironmentMapLight {
             diffuse_map: sky.clone(),
             specular_map: sky,
@@ -719,6 +713,7 @@ fn spawn_terrain_when_ready(
     weather: Res<Atmosphere>,
     assets: Res<AssetServer>,
     mut ground: ResMut<Assets<field::Ground>>,
+    mut horizons: ResMut<Assets<horizon::Horizon>>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -736,6 +731,7 @@ fn spawn_terrain_when_ready(
         &bases,
         &assets,
         &mut ground,
+        &mut horizons,
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -1081,4 +1077,17 @@ fn log_camera_once(
         tf.translation, cam.yaw, cam.pitch, cam.distance, n
     );
     *done = true;
+}
+
+fn aerial_perspective(visibility_km: f32) -> DistanceFog {
+    // Approximate wavelength-dependent extinction and in-scattering.
+    let density = 2.996 / (1000. * visibility_km.max(0.05));
+    DistanceFog {
+        color: Color::srgb(0.62, 0.72, 0.78),
+        falloff: FogFalloff::Atmospheric {
+            extinction: Vec3::new(0.94, 1., 1.10) * density,
+            inscattering: Vec3::new(0.73, 0.83, 1.0) * density,
+        },
+        ..default()
+    }
 }

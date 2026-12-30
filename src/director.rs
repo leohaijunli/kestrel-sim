@@ -91,13 +91,7 @@ pub fn screens(
                 intensity: 540.,
                 ..default()
             },
-            super::DistanceFog {
-                color: Color::srgb(0.62, 0.72, 0.78),
-                falloff: super::FogFalloff::Exponential {
-                    density: 2.996 / (1000. * visibility),
-                },
-                ..default()
-            },
+            super::aerial_perspective(visibility),
             Transform::default(),
         ));
         commands.spawn((

@@ -238,6 +238,7 @@ pub fn spawn_terrain_if_ready(
     bases: &crate::tiles::TreeBases,
     assets: &AssetServer,
     ground: &mut Assets<crate::field::Ground>,
+    horizons: &mut Assets<crate::horizon::Horizon>,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -410,17 +411,23 @@ pub fn spawn_terrain_if_ready(
     }
     let satellite = distant.map(|remote| {
         let rgb = images.add(crate::horizon::satellite());
-        commands.spawn((
-            Mesh3d(meshes.add(remote)),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color_texture: Some(rgb.clone()),
-                base_color: mat.base_color,
-                perceptual_roughness: mat.perceptual_roughness,
-                ..default()
-            })),
-            bevy::light::NotShadowCaster,
-            bevy::light::NotShadowReceiver,
-        ));
+        for (patch, part) in remote {
+            let material = crate::horizon::Horizon {
+                base: StandardMaterial {
+                    base_color: mat.base_color,
+                    perceptual_roughness: mat.perceptual_roughness,
+                    ..default()
+                },
+                extension: patch.relief(rgb.clone()),
+            };
+            commands.spawn((
+                patch,
+                Mesh3d(meshes.add(part)),
+                MeshMaterial3d(horizons.add(material)),
+                bevy::light::NotShadowCaster,
+                bevy::light::NotShadowReceiver,
+            ));
+        }
         rgb
     });
     let surface = Mesh3d(meshes.add(mesh));
