@@ -107,7 +107,7 @@ def world(dt, rho, a, u):
 """
 
 
-def run(out, case, hz, match=False, steps=1, prime=False):
+def run(out, case, hz, match=False, steps=1, prime=False, ald=None):
     d = out / ("matched" if match else str(hz)) / case
     d.mkdir(parents=True, exist_ok=True)
     dt = 1 / hz
@@ -154,6 +154,10 @@ def run(out, case, hz, match=False, steps=1, prime=False):
                 xml = xml.replace(
                     f"<{name}>{P[name]}</{name}>", f"<{name}>{measured[name]}</{name}>"
                 )
+        if ald:
+            import native
+
+            xml = native.world(xml, P, rho, ald)
         (d / "world.sdf").write_text(xml)
         with (d / "commands.txt").open("w") as inp, (d / "kestrel.csv").open(
             "w"
@@ -213,7 +217,7 @@ def run(out, case, hz, match=False, steps=1, prime=False):
                     ]
                 )
     np.savetxt(d / "kestrel.ns", timings, fmt="%d")
-    if prime:
+    if prime and not ald:
         # Reuse the independent Gazebo runs. Only JSBSim startup changed.
         return
     env = dict(
@@ -255,9 +259,13 @@ def run(out, case, hz, match=False, steps=1, prime=False):
         *[(measured if match else P)[key] for key in ("ixx", "iyy", "izz")],
         *([0] * 6),
     ]
+    if ald:
+        readback[:4] += [3 * native.MASS, *([3 * native.INERTIA] * 3)]
     np.testing.assert_allclose(readback, expected, rtol=1e-10, atol=1e-12)
     logdata = (d / "gazebo.log").read_text()
     assert "gz::physics::dartsim::Plugin" in logdata and "kestrel::Wing" in logdata
+    if ald:
+        native.check(d, logdata, steps, count)
     k, g = [
         np.loadtxt(d / (n + ".csv"), skiprows=1, delimiter=",")
         for n in ["kestrel", "gazebo"]
@@ -299,6 +307,11 @@ if __name__ == "__main__":
         ],
         check=True,
     )
+    if sys.argv[2:] == ["--native"]:
+        for mode in ("native", "delayed"):
+            for case in CASES:
+                run(out / mode, case, 250, steps=4, prime=True, ald=mode)
+        sys.exit(0)
     if sys.argv[2:] == ["--sweep"]:
         # Rotate the order to spread host load effects across the step sizes.
         for i, case in enumerate(CASES):

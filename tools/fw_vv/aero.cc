@@ -5,6 +5,9 @@
 #include <gz/sim/System.hh>
 #include <gz/sim/components/LinearVelocityCmd.hh>
 #include <gz/sim/components/Inertial.hh>
+#include <gz/sim/components/JointPosition.hh>
+#include <gz/sim/components/LinearVelocity.hh>
+#include <gz/sim/components/ExternalWorldWrenchCmd.hh>
 #include <algorithm>
 #include <chrono>
 #include <array>
@@ -27,6 +30,8 @@ class Wing final : public System, public ISystemConfigure,
   std::array<double,4> target{};
   std::ofstream timing{"gazebo.ns"};
   Entity model;
+  bool native = false;
+  std::array<Entity,3> surfaces{};
   Link link;
   Q rotation;
   V speed, rates{0,0,0}, force, moment;
@@ -45,6 +50,14 @@ class Wing final : public System, public ISystemConfigure,
     link=Link(Model(e).LinkByName(ecm,"base_link"));
     if (!link.Valid(ecm) || !inputs || !out) throw std::runtime_error("missing model or IO");
     link.EnableVelocityChecks(ecm);
+    native = s->HasElement("native_ald");
+    if (native) {
+      for (int i=0; i<3; ++i) {
+        surfaces[i]=Model(e).JointByName(ecm,"surface"+std::to_string(i));
+        if (surfaces[i]==kNullEntity) throw std::runtime_error("missing surface");
+        ecm.SetComponentData<components::JointPosition>(surfaces[i],std::vector<double>{0.0});
+      }
+    }
     const auto inertial = ecm.Component<components::Inertial>(link.Entity())->Data();
     auto matrix = inertial.MassMatrix();
     std::ofstream audit("gazebo.inertia");
@@ -89,6 +102,19 @@ class Wing final : public System, public ISystemConfigure,
     rho=rho0*pow(1-0.0065*(altitude-60)/(288.15-0.0065*79.11),4.25588);
     const double qs=0.5*rho*v*v*area;
     const double thrust=act[0]*std::min(maxThrust*rho/1.225,watts/v);
+    if (native) {
+      // Prescribed joint readings for AdvancedLiftDrag. No custom aero here.
+      for (int i=0; i<3; ++i)
+        ecm.SetComponentData<components::JointPosition>(
+            surfaces[i],std::vector<double>{act[i+1]*travel});
+      if (info.iterations==1)
+        ecm.SetComponentData<components::WorldLinearVelocity>(
+            link.Entity(),rotation.RotateVector(flip(speed)));
+      force=V(thrust,0,0);
+      moment=V::Zero;
+      link.AddWorldWrench(ecm,rotation.RotateVector(force),moment);
+      return;
+    }
     const double cl=std::clamp(cl0+cla*a-0.22*de,-limit,limit);
     const double cd=cd0+induced*cl*cl+0.12*beta*beta+0.035*(da*da+de*de+dr*dr);
     const double cy=-0.65*beta-0.17*dr;
@@ -121,6 +147,31 @@ class Wing final : public System, public ISystemConfigure,
     if(info.iterations%250==0) out.flush();
   }
 };
+
+// Loaded after the stock plugin. Record combined loads before physics consumes them.
+class ReadLoads final : public System, public ISystemConfigure, public ISystemPreUpdate {
+  Link link;
+  std::ofstream out{"wrench.csv"};
+ public:
+  void Configure(const Entity &e,const std::shared_ptr<const sdf::Element> &,
+                 EntityComponentManager &ecm,EventManager &) override {
+    link=Link(Model(e).LinkByName(ecm,"base_link"));
+    out<<std::setprecision(16);
+  }
+  void PreUpdate(const UpdateInfo &info,EntityComponentManager &ecm) override {
+    if (info.paused) return;
+    const auto rot=link.WorldPose(ecm).value().Rot();
+    const auto &w=ecm.Component<components::ExternalWorldWrenchCmd>(link.Entity())->Data();
+    out<<info.iterations;
+    for (const auto &v : {w.force(),w.torque()}) {
+      const auto b=flip(rot.RotateVectorReverse(V(v.x(),v.y(),v.z())));
+      out<<','<<b.X()<<','<<b.Y()<<','<<b.Z();
+    }
+    out<<'\n';
+  }
+};
 }
+GZ_ADD_PLUGIN(kestrel::ReadLoads,gz::sim::System,gz::sim::ISystemConfigure,
+              gz::sim::ISystemPreUpdate)
 GZ_ADD_PLUGIN(kestrel::Wing,gz::sim::System,gz::sim::ISystemConfigure,
               gz::sim::ISystemPreUpdate,gz::sim::ISystemPostUpdate)

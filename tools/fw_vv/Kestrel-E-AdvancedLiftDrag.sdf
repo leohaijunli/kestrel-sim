@@ -1,0 +1,167 @@
+<sdf version="1.9">
+  <world name="open_loop">
+    <gravity>0 0 -9.809164972760724</gravity>
+    <physics name="fixed" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>0</real_time_factor>
+    </physics>
+    <plugin name="gz::sim::systems::Physics" filename="gz-sim-physics-system">
+      <engine>
+        <filename>gz-physics-dartsim-plugin</filename>
+      </engine>
+    </plugin>
+    <model name="Kestrel-E">
+      <pose>0 0 60 0 -0.04414088972115071 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>5.0169999999999995</mass>
+          <inertia>
+            <ixx>0.6399997000000001</ixx>
+            <iyy>0.4299997</iyy>
+            <izz>1.0599997</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="wing">
+          <geometry>
+            <box>
+              <size>0.1734744094488189 2.4384 0.025</size>
+            </box>
+          </geometry>
+        </visual>
+      </link>
+      <plugin name="kestrel::Wing" filename="libWing.so">
+        <mass_kg>5.02</mass_kg>
+        <area_m2>0.423</area_m2>
+        <span_m>2.4384</span_m>
+        <ixx>0.64</ixx>
+        <iyy>0.43</iyy>
+        <izz>1.06</izz>
+        <cl0>0.32</cl0>
+        <cla>4.85</cla>
+        <cl_max>1.32</cl_max>
+        <cd0>0.036</cd0>
+        <induced>0.058</induced>
+        <cm_alpha>-0.68</cm_alpha>
+        <cm_e>1.12</cm_e>
+        <cl_a>0.17</cl_a>
+        <cn_r>0.09</cn_r>
+        <max_thrust_n>30</max_thrust_n>
+        <power_w>650</power_w>
+        <efficiency>0.76</efficiency>
+        <motor_tau_s>0.18</motor_tau_s>
+        <servo_tau_s>0.055</servo_tau_s>
+        <throw_deg>22</throw_deg>
+        <altitude_m>60</altitude_m>
+        <speed_mps>19</speed_mps>
+        <bank_deg>25</bank_deg>
+        <substeps>4</substeps>
+        <dt>0.001</dt>
+        <rho0>1.2157332645302101</rho0>
+        <alpha>0.04414088972115071</alpha>
+        <power>0.18656359443879827</power>
+        <elevator>0.06979622344896698</elevator>
+        <native_ald>true</native_ald>
+      </plugin>
+      <plugin name="gz::sim::systems::AdvancedLiftDrag" filename="gz-sim-advanced-lift-drag-system">
+        <link_name>base_link</link_name>
+        <cp>0 0 0</cp>
+        <forward>1 0 0</forward>
+        <upward>0 0 1</upward>
+        <area>0.423</area>
+        <mac>0.1734744094488189</mac>
+        <AR>14.056251914893618</AR>
+        <air_density>1.2157332645302101</air_density>
+        <eff>0.39043846959745965</eff>
+        <CL0>0.32</CL0>
+        <CLa>4.85</CLa>
+        <CD0>0.036</CD0>
+        <CYb>-0.65</CYb>
+        <Cellb>-0.065</Cellb>
+        <Cenb>0.1</Cenb>
+        <Cema>-0.68</Cema>
+        <Cema_stall>-0.68</Cema_stall>
+        <Cellp>-0.5</Cellp>
+        <Cemq>-10</Cemq>
+        <Cenr>-0.22</Cenr>
+        <alpha_stall>0.2061855670103093</alpha_stall>
+        <num_ctrl_surfaces>3</num_ctrl_surfaces>
+        <control_surface>
+          <name>surface0</name>
+          <direction>1</direction>
+          <CD_ctrl>0.0</CD_ctrl>
+          <CY_ctrl>0.0</CY_ctrl>
+          <CL_ctrl>0.0</CL_ctrl>
+          <Cell_ctrl>0.0029670597283903604</Cell_ctrl>
+          <Cem_ctrl>0.0</Cem_ctrl>
+          <Cen_ctrl>0.0</Cen_ctrl>
+        </control_surface>
+        <control_surface>
+          <name>surface1</name>
+          <direction>1</direction>
+          <CD_ctrl>0.0</CD_ctrl>
+          <CY_ctrl>0.0</CY_ctrl>
+          <CL_ctrl>-0.003839724354387525</CL_ctrl>
+          <Cell_ctrl>0.0</Cell_ctrl>
+          <Cem_ctrl>0.019547687622336492</Cem_ctrl>
+          <Cen_ctrl>0.0</Cen_ctrl>
+        </control_surface>
+        <control_surface>
+          <name>surface2</name>
+          <direction>1</direction>
+          <CD_ctrl>0.0</CD_ctrl>
+          <CY_ctrl>-0.0029670597283903604</CY_ctrl>
+          <CL_ctrl>0.0</CL_ctrl>
+          <Cell_ctrl>0.0</Cell_ctrl>
+          <Cem_ctrl>0.0</Cem_ctrl>
+          <Cen_ctrl>0.0015707963267948964</Cen_ctrl>
+        </control_surface>
+      </plugin>
+      <link name="carrier0">
+        <inertial>
+          <mass>0.001</mass>
+          <inertia>
+            <ixx>1e-07</ixx>
+            <iyy>1e-07</iyy>
+            <izz>1e-07</izz>
+          </inertia>
+        </inertial>
+      </link>
+      <joint name="surface0" type="fixed">
+        <parent>base_link</parent>
+        <child>carrier0</child>
+      </joint>
+      <link name="carrier1">
+        <inertial>
+          <mass>0.001</mass>
+          <inertia>
+            <ixx>1e-07</ixx>
+            <iyy>1e-07</iyy>
+            <izz>1e-07</izz>
+          </inertia>
+        </inertial>
+      </link>
+      <joint name="surface1" type="fixed">
+        <parent>base_link</parent>
+        <child>carrier1</child>
+      </joint>
+      <link name="carrier2">
+        <inertial>
+          <mass>0.001</mass>
+          <inertia>
+            <ixx>1e-07</ixx>
+            <iyy>1e-07</iyy>
+            <izz>1e-07</izz>
+          </inertia>
+        </inertial>
+      </link>
+      <joint name="surface2" type="fixed">
+        <parent>base_link</parent>
+        <child>carrier2</child>
+      </joint>
+      <plugin name="kestrel::ReadLoads" filename="libWing.so" />
+    </model>
+  </world>
+</sdf>
