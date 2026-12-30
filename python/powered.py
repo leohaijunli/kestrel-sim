@@ -63,6 +63,7 @@ def aircraft(folder, p):
 
 class Pilot:
     def __init__(self, p):
+        self.external = None
         self.p = p
         self.act = [0.0] * 4
         self.integral = 0.0
@@ -88,52 +89,55 @@ class Pilot:
         qs = 0.5 * rho * speed**2 * p["area_m2"]
         b = p["span_m"]
         c = p["area_m2"] / b
-        dh = p["altitude_m"] - height
-        if (
-            self.cruise is None
-            and abs(dh) < 0.7
-            and abs(f["velocities/v-down-fps"] * 0.3048) < 0.55
-        ):
-            self.cruise = t
-            self.phase = "CRUISE"
-        if self.cruise is not None and t - self.cruise >= 12:
-            if self.turn is None:
-                self.turn = t
-                self.phase = "ORBIT"
-            self.angle += math.remainder(yaw - self.last_yaw, math.tau)
-        self.last_yaw = yaw
-        bank = math.radians(p["bank_deg"]) if self.turn is not None else 0.0
-        gamma = math.asin(clip(dh * 0.48, -3.5, 3.5) / max(speed, 12))
-        load = p["mass_kg"] * 9.80665 / max(0.6, math.cos(roll))
-        alpha_ref = clip((load / max(qs, 1) - p["cl0"]) / p["cla"], -0.09, 0.21)
-        yaw_rate = 9.81 * math.sin(roll) / speed
-        deviation = p["speed_mps"] - speed
-        self.integral = clip(self.integral + dt * deviation, -6, 6)
-        desired = (
-            qs * (p["cd0"] + p["induced"] * (load / max(qs, 1)) ** 2)
-            + p["mass_kg"] * 9.81 * math.sin(gamma)
-            + 4 * deviation
-            + 0.9 * self.integral
-        )
         available = min(
             p["max_thrust_n"] * rho / 1.225, p["power_w"] * p["efficiency"] / speed
         )
         limit = math.radians(p["throw_deg"])
-        commands = [
-            clip(desired / available, 0.0, 1.0),
-            clip((0.22 * (bank - roll) - 0.072 * P) / limit, -1, 1),
-            clip(
-                (
-                    -p["cm_alpha"] * alpha_ref / p["cm_e"]
-                    + 1.25 * (gamma + alpha_ref - pitch)
-                    - 0.15 * (Q - yaw_rate * math.tan(roll))
-                )
-                / limit,
-                -1,
-                1,
-            ),
-            clip((0.35 * (yaw_rate - R) + 0.2 * beta) / limit, -1, 1),
-        ]
+        if self.external is not None:
+            commands = self.external
+        else:
+            dh = p["altitude_m"] - height
+            if (
+                self.cruise is None
+                and abs(dh) < 0.7
+                and abs(f["velocities/v-down-fps"] * 0.3048) < 0.55
+            ):
+                self.cruise = t
+                self.phase = "CRUISE"
+            if self.cruise is not None and t - self.cruise >= 12:
+                if self.turn is None:
+                    self.turn = t
+                    self.phase = "ORBIT"
+                self.angle += math.remainder(yaw - self.last_yaw, math.tau)
+            self.last_yaw = yaw
+            bank = math.radians(p["bank_deg"]) if self.turn is not None else 0.0
+            gamma = math.asin(clip(dh * 0.48, -3.5, 3.5) / max(speed, 12))
+            load = p["mass_kg"] * 9.80665 / max(0.6, math.cos(roll))
+            alpha_ref = clip((load / max(qs, 1) - p["cl0"]) / p["cla"], -0.09, 0.21)
+            yaw_rate = 9.81 * math.sin(roll) / speed
+            deviation = p["speed_mps"] - speed
+            self.integral = clip(self.integral + dt * deviation, -6, 6)
+            desired = (
+                qs * (p["cd0"] + p["induced"] * (load / max(qs, 1)) ** 2)
+                + p["mass_kg"] * 9.81 * math.sin(gamma)
+                + 4 * deviation
+                + 0.9 * self.integral
+            )
+            commands = [
+                clip(desired / available, 0.0, 1.0),
+                clip((0.22 * (bank - roll) - 0.072 * P) / limit, -1, 1),
+                clip(
+                    (
+                        -p["cm_alpha"] * alpha_ref / p["cm_e"]
+                        + 1.25 * (gamma + alpha_ref - pitch)
+                        - 0.15 * (Q - yaw_rate * math.tan(roll))
+                    )
+                    / limit,
+                    -1,
+                    1,
+                ),
+                clip((0.35 * (yaw_rate - R) + 0.2 * beta) / limit, -1, 1),
+            ]
         for i, target in enumerate(commands):
             self.act[i] += (target - self.act[i]) * (
                 -math.expm1(-dt / p["servo_tau_s" if i else "motor_tau_s"])

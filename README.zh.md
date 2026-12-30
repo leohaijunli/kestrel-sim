@@ -235,6 +235,10 @@ Windows 使用 --binary target/release/kestrel-sim.exe。--start 和 --seconds �
 
 [试验场、离轨动力学和摄像机操作说明](docs/rail.md) · Windows 入口 `Start-Rail.cmd`。
 
+## v0.8.4 固定翼 PX4 SITL
+
+[运行 Kestrel-E 弹射、巡航与两圈盘旋，核对 TECS、NPFG 及航迹误差](docs/fw-sitl.md)
+
 ## v0.8.3 动力固定翼
 
 [打开 Kestrel-E 气动工作台和试飞说明](docs/powered.md) · Windows 入口 `Start-Powered.cmd`。

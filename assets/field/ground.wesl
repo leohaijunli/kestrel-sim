@@ -20,12 +20,23 @@ import bevy_pbr::render::{
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(110) var<uniform> recovery: f32;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(111) var orbit_rgb: texture_2d<f32>;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, front);
     let xy = in.world_position.xz;
     let footprint = length(fwidth(xy));
-    let base = p.material.base_color.rgb;
+    var base = p.material.base_color.rgb;
+    // Local, north-up 800 m orthophoto inset. Blend well inside the image
+    // boundary, keeping the repeating detail sampler away from its seams.
+    let relative = xy - vec2(600.0,90.0);
+    var inset = 0.0;
+    if textureDimensions(orbit_rgb).x == 4096u {
+        inset = 1.0-smoothstep(322.0,392.0,max(abs(relative.x),abs(relative.y)));
+        let photo = textureSample(orbit_rgb,turf_sampler,relative/800.0+vec2(0.5)).rgb;
+        base = mix(base,photo*satellite_tint.rgb,inset);
+    }
     // A colour mask leaves roofs, water, roads and bare soil alone.
     let mask = smoothstep(-0.009,0.03,base.g - max(base.b,base.r*0.88));
     // Unwrapped coordinates give the sampler a continuous pixel footprint.
@@ -46,16 +57,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     let near_weight = 1.0-smoothstep(0.2,0.85,footprint);
     let verge = farm*near_weight*(1.0-smoothstep(1.54,2.42,abs(lane)+0.85*(coarse-0.12)));
     let wheel = 1.0-smoothstep(0.12,0.38+0.4*footprint,abs(abs(lane)-0.84));
-    let warp = sin(xy.y*0.052)+0.35*sin(xy.x*0.17+xy.y*0.08);
-    let row_axis = mix(xy.x,xy.y,cover.g*smoothstep(-194.0,-190.0,xy.y)*(1.0-smoothstep(-18.0,-12.0,xy.y)));
-    let rows = sin(3.4*row_axis+warp)*0.026*(1.0-smoothstep(0.05,0.26,footprint));
     let detail = (fine-0.119)*8.0 + (coarse-0.119)*4.6 + (meadow-0.119)*1.9;
     let strength = mask*(1.0-smoothstep(0.48,1.9,footprint));
     let macro_detail = (aerial-0.119)*3.1 + (meadow-0.119)*3.6 + (coarse-0.119)*2.5;
-    let variation = clamp(mix(detail,macro_detail,far_weight)+rows,-0.36,0.39);
+    // Avoid magnifying blades of grass to field size in banked views.
+    let altitude_mix = smoothstep(0.055,0.24,footprint);
+    let variation = clamp(mix(detail,macro_detail,far_weight),-0.36,0.39)
+        * (1.0-0.80*altitude_mix) * (1.0-0.55*inset);
     let tint = mix(vec3(0.81,0.93,0.83),vec3(1.06,1.02,0.72),smoothstep(0.06,0.19,meadow));
     let pasture = mix(tint,vec3(0.86,1.0,0.88),far_weight*0.48);
-    let grass = base*mix(vec3(1.0),pasture*(1.0+variation),strength);
+    let grass = base*mix(vec3(1.0),mix(pasture,vec3(1.0),0.75*altitude_mix)*(1.0+variation),strength);
     let gravel = vec3(0.225,0.182,0.116)*clamp(1.0+detail*0.68,0.65,1.32);
     let surface = mix(grass,gravel,verge*(0.26+0.55*wheel));
     // Use the same root footprints as the placed clumps. A second, smaller
@@ -66,7 +77,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     p.material.base_color = vec4(soil*(1.0+roots*(flecks-0.43)),1.0);
     // Restrained micro relief fades with distance to avoid specular sparkle.
     let slope = clamp(vec2(fine-coarse,coarse-meadow),vec2(-0.065),vec2(0.065));
-    p.N = normalize(p.N + vec3(slope.x,0.0,slope.y)*strength*1.75);
+    p.N = normalize(p.N + vec3(slope.x,0.0,slope.y)*strength*1.75*(1.0-altitude_mix));
     // Flat field UVs: metres east and south. Use a second, rotated 2 m
     // footprint to suppress repetition without stretching the scans.
     if textureDimensions(sod).x > 1u && textureDimensions(sod_data).x > 1u &&

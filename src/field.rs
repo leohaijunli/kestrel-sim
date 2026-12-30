@@ -27,6 +27,8 @@ pub struct Grass {
     pub satellite_tint: Vec4,
     #[uniform(110)]
     pub recovery: f32,
+    #[texture(111)]
+    orbit: Option<Handle<Image>>,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -255,6 +257,13 @@ impl Grass {
                 [None, None, None, None]
             };
         Self {
+            orbit: (cover.farm
+                && crate::rail::enabled()
+                && std::env::var_os("KESTREL_NO_ORBIT_INSET").is_none())
+            .then(|| image::open(root.with_file_name("terrain").join("saanich_orbit.jpg")).ok())
+            .flatten()
+            .filter(|im| (im.width(), im.height()) == (4096, 4096))
+            .map(|im| images.add(repeat_image(im.into_rgba8(), true))),
             satellite: None,
             satellite_tint: Vec4::ONE,
             recovery: 0.,

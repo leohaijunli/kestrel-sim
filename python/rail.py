@@ -93,7 +93,7 @@ def glider(folder):
     return fdm
 
 
-def simulate(cfg, output):
+def simulate(cfg, output, sitl=None):
     rail = Rail(**cfg["rail"])
     dt = cfg["dt"]
     power = cfg.get("powered")
@@ -101,7 +101,7 @@ def simulate(cfg, output):
     if power is not None:
         from powered import aircraft, Pilot
 
-        pilot = Pilot(power)
+        pilot = sitl or Pilot(power)
     if len(cfg["vehicles"]) != 1 or cfg["vehicles"][0]["fdm"]["model"] != (
         "KestrelE" if pilot else "minisgs"
     ):
@@ -231,9 +231,11 @@ def simulate(cfg, output):
                         *(pilot.data + [-state[2]] if pilot else []),
                     ]
                 )
-                if pilot and pilot.angle >= math.tau:
+                if sitl:
+                    sitl.observe(t, state, accel, f if t >= exit_s else None)
+                if pilot and (sitl.complete if sitl else pilot.angle >= math.tau):
                     break
-        if pilot and pilot.angle < math.tau:
+        if pilot and not (sitl.complete if sitl else pilot.angle >= math.tau):
             raise RuntimeError("Orbit incomplete")
         return dict(
             **(
