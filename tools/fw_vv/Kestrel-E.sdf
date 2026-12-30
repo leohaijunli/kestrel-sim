@@ -1,0 +1,50 @@
+<sdf version="1.9">
+<world name="open_loop">
+  <gravity>0 0 -9.809164972760724</gravity>
+  <physics name="fixed" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>0</real_time_factor></physics>
+  <plugin name="gz::sim::systems::Physics" filename="gz-sim-physics-system">
+    <engine><filename>gz-physics-dartsim-plugin</filename></engine>
+  </plugin>
+  <model name="Kestrel-E">
+    <pose>0 0 60 0 -0.04414088972115071 0</pose>
+    <link name="base_link">
+      <inertial><mass>5.02</mass>
+        <inertia><ixx>0.64</ixx><iyy>0.43</iyy><izz>1.06</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="wing"><geometry><box><size>0.1734744094488189 2.4384 0.025</size></box></geometry></visual>
+    </link>
+    <plugin name="kestrel::Wing" filename="libWing.so">
+      <mass_kg>5.02</mass_kg>
+      <area_m2>0.423</area_m2>
+      <span_m>2.4384</span_m>
+      <ixx>0.64</ixx>
+      <iyy>0.43</iyy>
+      <izz>1.06</izz>
+      <cl0>0.32</cl0>
+      <cla>4.85</cla>
+      <cl_max>1.32</cl_max>
+      <cd0>0.036</cd0>
+      <induced>0.058</induced>
+      <cm_alpha>-0.68</cm_alpha>
+      <cm_e>1.12</cm_e>
+      <cl_a>0.17</cl_a>
+      <cn_r>0.09</cn_r>
+      <max_thrust_n>30</max_thrust_n>
+      <power_w>650</power_w>
+      <efficiency>0.76</efficiency>
+      <motor_tau_s>0.18</motor_tau_s>
+      <servo_tau_s>0.055</servo_tau_s>
+      <throw_deg>22</throw_deg>
+      <altitude_m>60</altitude_m>
+      <speed_mps>19</speed_mps>
+      <bank_deg>25</bank_deg>
+      <dt>0.004</dt>
+      <rho0>1.2157332645302101</rho0>
+      <alpha>0.04414088972115071</alpha>
+      <power>0.18656359443879827</power>
+      <elevator>0.06979622344896698</elevator>
+    </plugin>
+  </model>
+</world>
+</sdf>
