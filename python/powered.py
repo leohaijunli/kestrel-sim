@@ -3,6 +3,7 @@
 import math
 from pathlib import Path
 import jsbsim
+import fw_aero
 
 
 def clip(x, lo, hi):
@@ -62,7 +63,9 @@ def aircraft(folder, p):
 
 
 class Pilot:
-    def __init__(self, p):
+    def __init__(self, p, model="linear"):
+        self.model = model
+        self.table = None
         self.external = None
         self.p = p
         self.act = [0.0] * 4
@@ -125,11 +128,16 @@ class Pilot:
             gamma = math.asin(clip(dh * 0.48, -3.5, 3.5) / max(speed, 12))
             load = p["mass_kg"] * 9.80665 / max(0.6, math.cos(roll))
             alpha_ref = clip((load / max(qs, 1) - p["cl0"]) / p["cla"], -0.09, 0.21)
+            drag_ref = p["cd0"] + p["induced"] * (load / max(qs, 1)) ** 2
+            if self.model == "nonlinear":
+                if self.table is None:
+                    self.table = fw_aero.feedforward_table(p)
+                alpha_ref, drag_ref = fw_aero.feedforward(self.table, load / max(qs, 1))
             yaw_rate = 9.81 * math.sin(roll) / speed
             deviation = p["speed_mps"] - speed
             self.integral = clip(self.integral + dt * deviation, -6, 6)
             desired = (
-                qs * (p["cd0"] + p["induced"] * (load / max(qs, 1)) ** 2)
+                qs * drag_ref
                 + p["mass_kg"] * 9.81 * math.sin(gamma)
                 + 4 * deviation
                 + 0.9 * self.integral
@@ -156,13 +164,8 @@ class Pilot:
         power, ail, ele, rud = self.act
         thrust = power * available
         da, de, dr = [x * limit for x in (ail, ele, rud)]
-        cl = clip(p["cl0"] + p["cla"] * alpha - 0.22 * de, -p["cl_max"], p["cl_max"])
-        cd = (
-            p["cd0"]
-            + p["induced"] * cl**2
-            + 0.12 * beta**2
-            + 0.035 * (da * da + de * de + dr * dr)
-        )
+        cl, cd, cm = fw_aero.coefficients(p, self.model, alpha, de)
+        cd += 0.12 * beta**2 + 0.035 * (da * da + dr * dr)
         lift, drag = qs * cl, qs * cd
         side = qs * (-0.65 * beta - 0.17 * dr)
         sa, ca = math.sin(alpha), math.cos(alpha)
@@ -175,9 +178,7 @@ class Pilot:
         ]
         moments = [
             qs * b * (-0.065 * beta - 0.5 * P * b / (2 * speed) + p["cl_a"] * da),
-            qs
-            * c
-            * (p["cm_alpha"] * alpha - 10 * Q * c / (2 * speed) + p["cm_e"] * de),
+            qs * c * (cm - 10 * Q * c / (2 * speed)),
             qs * b * (0.1 * beta - 0.22 * R * b / (2 * speed) + p["cn_r"] * dr),
         ]
         for i, a in enumerate("xyz"):

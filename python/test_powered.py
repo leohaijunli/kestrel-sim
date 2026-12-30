@@ -63,7 +63,14 @@ class PoweredTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         pilot.advance(f, 0, 0.004, bad)
 
+    def test_nonlinear_mission(self):
+        self.cfg.update(fw_substeps=4, fw_aero="nonlinear")
+        self.check_mission()
+
     def test_full_mission(self):
+        self.check_mission()
+
+    def check_mission(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "flight.csv"
             report = simulate(self.cfg, path)

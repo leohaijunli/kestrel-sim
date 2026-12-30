@@ -107,7 +107,17 @@ def world(dt, rho, a, u):
 """
 
 
-def run(out, case, hz, match=False, steps=1, prime=False, ald=None):
+def run(
+    out,
+    case,
+    hz,
+    match=False,
+    steps=1,
+    prime=False,
+    ald=None,
+    model="linear",
+    trim_fn=trim,
+):
     d = out / ("matched" if match else str(hz)) / case
     d.mkdir(parents=True, exist_ok=True)
     dt = 1 / hz
@@ -123,9 +133,12 @@ def run(out, case, hz, match=False, steps=1, prime=False, ald=None):
         )
         initialize(f, 0, internal)
         rho = f["atmosphere/rho-slugs_ft3"] * 515.3788
-        a, u = trim(rho)
+        a, u = trim_fn(rho)
+        (d / "trim.json").write_text(
+            json.dumps(dict(alpha_rad=a, targets=u, rho=rho, model=model))
+        )
         initialize(f, a, internal)
-        pilot = powered.Pilot(P)
+        pilot = powered.Pilot(P, model)
         pilot.act = u.copy()
         if prime:
             # Populate external forces before JSBSim seeds integration history.
@@ -307,6 +320,11 @@ if __name__ == "__main__":
         ],
         check=True,
     )
+    if sys.argv[2:] == ["--polar"]:
+        from polar_vv import suite
+
+        suite(out)
+        sys.exit(0)
     if sys.argv[2:] == ["--native"]:
         for mode in ("native", "delayed"):
             for case in CASES:

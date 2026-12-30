@@ -102,6 +102,9 @@ def simulate(cfg, output, sitl=None):
         from powered import aircraft, Pilot
 
         pilot = sitl or Pilot(power)
+        if cfg.get("fw_aero", "linear") not in ("linear", "nonlinear"):
+            raise ValueError("Unknown fixed-wing polar")
+        pilot.model = cfg.get("fw_aero", "linear")
     if len(cfg["vehicles"]) != 1 or cfg["vehicles"][0]["fdm"]["model"] != (
         "KestrelE" if pilot else "minisgs"
     ):

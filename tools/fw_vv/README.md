@@ -92,3 +92,34 @@ Both use JSBSim trim-load initialization. compare_native.py independently checks
 body torques against the Gazebo states on the first internal step following
 each output (1,499 checks per case), as well as timestamps and controls.
 Increment metrics subtract each simulator's own F01 at the same instant.
+
+## V&V 0.4 · nonlinear longitudinal model and trim
+
+Starting in the repo root with the 0.3 dependencies, use a fresh directory.
+
+```sh
+python3 tools/fw_vv/run.py /tmp/fw40 --polar
+python3 tools/fw_vv/compare_polar.py /tmp/fw40
+python3 tools/fw_vv/cm_check.py /tmp/fw40
+PYTHONPATH=python python3 -m unittest test_fw_aero test_powered test_rail test_fw_sitl
+```
+
+The last command also requires pymavlink and pyulog. The air-start solver in
+python/fw_aero.py balances steady horizontal and vertical forces and pitch
+moment on the ascending branch. It rejects infeasible elevator and thrust.
+The static reference equations in polar_vv.py supply the Gazebo trim and
+plot only. Gazebo still evaluates its own loads during flight.
+
+* same compares common/kestrel.csv and new/kestrel.csv with common/gazebo.csv.
+* trim compares old/kestrel.csv and own/kestrel.csv with gztrim/gazebo.csv.
+  F03 always cuts to zero. All other commands are increments from each trim.
+* File paths also include 250/Fxx. Only common and gztrim launch Gazebo.
+  JSBSim-only folders may contain an unused SDF from the shared runner.
+  The auxiliary JSBSim trace in gztrim uses Gazebo trim, not Kestrel trim.
+* cm_check.py uses only the F08 JSBSim runs with linearized static pitch
+  moment in a scoped diagnostic. It does not change the production model.
+
+For a powered rail scenario, add top-level fields `"fw_aero": "nonlinear"`
+and `"fw_substeps": 4` in a copy of config/powered.json. The internal pilot
+uses the rising part of the selected polar for feedforward. External targets
+bypass this pilot. Existing configurations default to linear and one substep.
