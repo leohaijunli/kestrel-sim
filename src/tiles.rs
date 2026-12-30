@@ -55,7 +55,13 @@ fn stand_height(t: &Transform) -> f32 {
     (t.rotation * Vec3::Y * t.scale.y).length()
 }
 
-pub fn load(mut commands: Commands, assets: Res<AssetServer>, mut bases: ResMut<TreeBases>) {
+pub fn load(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut bases: ResMut<TreeBases>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     if std::env::var_os("KESTREL_NO_TILES").is_some() {
         return;
     }
@@ -67,7 +73,7 @@ pub fn load(mut commands: Commands, assets: Res<AssetServer>, mut bases: ResMut<
         warn!("Invalid local tileset");
         return;
     };
-    if let Some(site) = set.extras {
+    if let Some(site) = &set.extras {
         let meta = std::fs::read(root.join("terrain/terrain_meta.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
@@ -78,101 +84,182 @@ pub fn load(mut commands: Commands, assets: Res<AssetServer>, mut bases: ResMut<
             return;
         }
     }
-    // Replace selected crowns in place, never invent a new tree location.
-    let paths = ["megascans/aspenA.glb", "megascans/aspenB.glb"];
-    let shrub = "megascans/willow/scene.gltf";
-    let plants = (std::env::var_os("KESTREL_NO_MEGASCANS").is_none()
-        && std::env::var_os("KESTREL_NO_DETAIL").is_none()
-        && paths.iter().all(|p| root.join(p).is_file())
-        && root.join(shrub).is_file())
-    .then(|| {
-        (
-            paths.map(|p| crate::vegetation::Plant::load(&assets, p, 0)),
-            [2, 5, 9].map(|i| crate::vegetation::Plant::load(&assets, shrub, i)),
-        )
-    });
-    let mut count = 0;
-    let mut replaced = 0;
+    let mut stands = Vec::new();
     visit(
         set.root,
         Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
         &mut |uri, tf| {
-            if let Some((aspens, willows)) = &plants {
-                let h = stand_height(&tf);
-                let pos = tf.translation.xz();
-                let variant = count % 2;
-                if pos.length() < 325. && matches!(uri.as_str(), "tree2.glb" | "tree3.glb") {
-                    if h < 9. {
-                        willows[count % 3].place(
-                            &mut commands,
-                            Transform {
-                                scale: Vec3::splat(0.92),
-                                ..tf
-                            },
-                            0.38,
-                        );
-                    } else if replaced < 14 {
-                        let scale = h / [14.61, 10.84][variant];
-                        aspens[variant].place(
-                            &mut commands,
-                            Transform {
-                                scale: Vec3::new(scale * 1.28, scale, scale * 1.28),
-                                ..tf
-                            },
-                            0.065,
-                        );
-                        bases.0.push((pos, (h * 0.24).clamp(1.2, 8.)));
-                        replaced += 1;
-                        count += 1;
-                        return;
-                    }
-                }
+            if let Some(i) = NAMES.iter().position(|s| *s == uri) {
+                stands.push((i, tf));
+            } else {
+                commands.spawn((
+                    WorldAssetRoot(
+                        assets.load(GltfAssetLabel::Scene(0).from_asset(format!("tiles/{uri}"))),
+                    ),
+                    tf,
+                ));
             }
-            commands.spawn((
-                WorldAssetRoot(
-                    assets.load(GltfAssetLabel::Scene(0).from_asset(format!("tiles/{uri}"))),
-                ),
-                tf,
-            ));
-            // Bundled meshes have a separate leaf primitive. Reuse it, without
-            // duplicating the trunk, to fill gaps inside large nearby crowns.
-            if matches!(
-                uri.as_str(),
-                "tree0.glb" | "tree1.glb" | "tree2.glb" | "tree3.glb"
-            ) {
-                let h = stand_height(&tf);
-                let pos = tf.translation.xz();
-                bases.0.push((pos, (h * 0.24).clamp(1.2, 8.)));
-                if h > 10. && pos.length() < 390. && std::env::var_os("KESTREL_NO_DETAIL").is_none()
-                {
-                    let phase = (pos.x * 0.71 + pos.y * 0.49).sin();
-                    let mut inner = tf;
-                    inner.rotation *= Quat::from_rotation_y(1.8 + phase * 0.63);
-                    inner.scale *= Vec3::new(0.92, 0.87 + 0.06 * phase, 0.87);
-                    inner.translation.y += h * 0.05;
-                    let path = format!("tiles/{uri}");
-                    commands.spawn((
-                        Mesh3d(
-                            assets.load(
-                                GltfAssetLabel::Primitive {
-                                    mesh: 0,
-                                    primitive: 1,
-                                }
-                                .from_asset(path.clone()),
-                            ),
-                        ),
-                        // Bevy 0.20 stores the PBR conversion under /std.
-                        MeshMaterial3d::<StandardMaterial>(
-                            assets.load(format!("{path}#Material1/std")),
-                        ),
-                        inner,
-                    ));
-                }
-            }
-            count += 1;
         },
     );
-    info!("Local 3D Tiles: {count} GLB placements");
+    if let Ok(bytes) = std::fs::read(root.join("tiles/saanich.json")) {
+        if let Ok(s) = serde_json::from_slice::<crate::survey::Survey>(&bytes) {
+            if set
+                .extras
+                .as_ref()
+                .is_some_and(|p| p.lat_deg == s.lat_deg && p.lon_deg == s.lon_deg)
+            {
+                s.spawn(&mut commands, &mut meshes, &mut materials);
+                for &[x, n, y, h] in &s.trees {
+                    let phase = (x * 0.267 + n * 0.731).sin();
+                    let w = h.min(22.) * (1.12 + 0.15 * phase);
+                    let tf = Transform::from_xyz(x, y, -n)
+                        .with_rotation(Quat::from_rotation_y(phase * 3.14))
+                        .with_scale(Vec3::new(w, h, w));
+                    let variant = if h > 18. && phase < 0.3 { 0 } else { 2 };
+                    stands.push((variant + usize::from(phase > 0.), tf));
+                }
+            }
+        }
+    }
+    let detailed = std::env::var_os("KESTREL_NO_DETAIL").is_none();
+    let near = detailed
+        && std::env::var_os("KESTREL_NO_MEGASCANS").is_none()
+        && EPIC.iter().all(|path| root.join(path).is_file());
+    let far: Vec<_> = (0..4)
+        .map(|i| meshes.add(crate::survey::crown(i)))
+        .collect();
+    let foliage: [Handle<StandardMaterial>; 4] =
+        NAMES.map(|uri| assets.load(format!("tiles/{uri}#Material1/std")));
+    for (i, tf) in stands {
+        bases.0.push((
+            tf.translation.xz(),
+            (stand_height(&tf) * 0.24).clamp(1.2, 8.),
+        ));
+        commands.spawn((
+            Mesh3d(far[i].clone()),
+            MeshMaterial3d(foliage[i].clone()),
+            tf,
+            Tree {
+                variant: i,
+                near: near && i >= 2,
+                level: 0,
+                active: Vec::new(),
+            },
+        ));
+    }
+}
+
+const NAMES: [&str; 4] = ["tree0.glb", "tree1.glb", "tree2.glb", "tree3.glb"];
+const EPIC: [&str; 3] = [
+    "megascans/aspenA.glb",
+    "megascans/aspenB.glb",
+    "megascans/willow/scene.gltf",
+];
+#[derive(Component)]
+pub struct Tree {
+    variant: usize,
+    near: bool,
+    level: u8,
+    active: Vec<Entity>,
+}
+
+// Keep the cheap crown until the GLB and material have finished loading.
+// Budget applies to instances, not species. Strong handles survive a camera cut.
+pub fn detail(
+    mut commands: Commands,
+    camera: Query<&Transform, With<crate::OrbitCamera>>,
+    mut trees: Query<(Entity, &Transform, &mut Tree, &mut Visibility)>,
+    server: Res<AssetServer>,
+    mut pool: Local<Option<[crate::vegetation::Plant; 3]>>,
+    mut last: Local<Option<(usize, usize)>>,
+) {
+    let Ok(cam) = camera.single() else { return };
+    let mut candidates = Vec::new();
+    for (id, tf, tree, _) in &trees {
+        if tree.near {
+            let d = tf.translation.distance(cam.translation);
+            let score = if tree.level == 2 { d - 16. } else { d };
+            if score < 170. {
+                candidates.push((score, id));
+            }
+        }
+    }
+    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    candidates.truncate(24);
+    if !candidates.is_empty() && pool.is_none() {
+        *pool = Some(std::array::from_fn(|i| {
+            crate::vegetation::Plant::load(&server, EPIC[i], if i == 2 { 2 } else { 0 })
+        }));
+    }
+    let selected: std::collections::HashSet<_> = candidates.iter().map(|p| p.1).collect();
+    let mut counts = (0, 0);
+    for (id, tf, mut tree, mut vis) in &mut trees {
+        let d = tf.translation.distance(cam.translation);
+        let h = stand_height(tf);
+        let index = if h < 7. { 2 } else { tree.variant % 2 };
+        let scan = pool
+            .as_ref()
+            .map(|p| &p[index])
+            .filter(|p| selected.contains(&id) && p.ready(&server));
+        let level = if scan.is_some() {
+            2
+        } else if d < if tree.level == 0 { 370. } else { 410. } {
+            1
+        } else {
+            0
+        };
+        counts.0 += usize::from(level == 1);
+        counts.1 += usize::from(level == 2);
+        if tree.level == level {
+            continue;
+        }
+        for entity in tree.active.drain(..) {
+            commands.entity(entity).despawn();
+        }
+        *vis = if level == 0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if let Some(plant) = scan {
+            let scale = h / [14.61, 10.84, 1.856][index];
+            let width = if index == 2 {
+                scale * 0.56
+            } else {
+                scale * 1.32
+            };
+            let root = Transform {
+                scale: Vec3::new(width, scale, width),
+                ..*tf
+            };
+            tree.active.push(plant.place(&mut commands, root, 0.065));
+        } else if level == 1 {
+            let path = format!("tiles/{}", NAMES[tree.variant]);
+            for primitive in 0..2 {
+                tree.active.push(
+                    commands
+                        .spawn((
+                            Mesh3d(
+                                server.load(
+                                    GltfAssetLabel::Primitive { mesh: 0, primitive }
+                                        .from_asset(path.clone()),
+                                ),
+                            ),
+                            MeshMaterial3d::<StandardMaterial>(
+                                server.load(format!("{path}#Material{primitive}/std")),
+                            ),
+                            *tf,
+                        ))
+                        .id(),
+                );
+            }
+        }
+        tree.level = level;
+    }
+    if *last != Some(counts) && std::env::var_os("KESTREL_FRAMES").is_some() {
+        eprintln!("canopy LOD medium={} megascans={}", counts.0, counts.1);
+        *last = Some(counts);
+    }
 }
 
 #[test]
@@ -308,7 +395,7 @@ fn spawned_woody_models_stay_on_catalogue_points() {
         .add_systems(Startup, (load, field));
     app.update();
     let set: Set = serde_json::from_str(include_str!("../assets/tiles/tileset.json")).unwrap();
-    let source: Vec<_> = set
+    let mut source: Vec<_> = set
         .root
         .children
         .iter()
@@ -317,11 +404,22 @@ fn spawned_woody_models_stay_on_catalogue_points() {
             Vec2::new(m[12], -m[13])
         })
         .collect();
+    let survey: crate::survey::Survey =
+        serde_json::from_str(include_str!("../assets/tiles/saanich.json")).unwrap();
+    source.extend(survey.trees.iter().map(|[x, n, _, _]| Vec2::new(*x, -*n)));
     let world = app.world_mut();
-    let mut roots = world.query::<(&Transform, Option<&WorldAssetRoot>, Option<&Mesh3d>)>();
-    let actual: Vec<_> = roots
+    let mut roots = world.query::<(
+        &Transform,
+        Option<&WorldAssetRoot>,
+        Option<&Mesh3d>,
+        Option<&Tree>,
+    )>();
+    let mut actual: Vec<_> = roots
         .iter(world)
-        .filter_map(|(tf, scene, mesh)| {
+        .filter_map(|(tf, scene, mesh, tree)| {
+            if tree.is_some() {
+                return Some(tf.translation.xz());
+            }
             let path = scene
                 .and_then(|s| s.0.path())
                 .or_else(|| mesh.and_then(|m| m.0.path()))?
@@ -332,17 +430,12 @@ fn spawned_woody_models_stay_on_catalogue_points() {
             Some(tf.translation.xz())
         })
         .collect();
-    assert!(actual.len() >= source.len());
-    for p in &actual {
-        assert!(
-            source.iter().any(|a| a.distance(*p) < 0.001),
-            "no location data for {p}"
-        );
+    // Check the complete one-to-one inventory, including procedural far meshes.
+    assert_eq!(actual.len(), source.len());
+    for points in [&mut actual, &mut source] {
+        points.sort_by_key(|p| ((p.x * 100.).round() as i32, (p.y * 100.).round() as i32));
     }
-    for p in &source {
-        assert!(
-            actual.iter().any(|a| a.distance(*p) < 0.001),
-            "missing location {p}"
-        );
+    for (p, q) in actual.iter().zip(source) {
+        assert!(p.distance(q) < 0.001, "misplaced root {p} vs {q}");
     }
 }

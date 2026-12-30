@@ -14,6 +14,10 @@ pub struct Plant {
 }
 
 impl Plant {
+    pub fn ready(&self, server: &AssetServer) -> bool {
+        server.is_loaded_with_dependencies(self.mesh.id())
+            && server.is_loaded_with_dependencies(self.material.id())
+    }
     pub fn load(server: &AssetServer, path: &'static str, mesh: usize) -> Self {
         // The standard Quixel plant GLTFs have centimetre vertices and a
         // +90 degree X node rotation. The baked aspen GLBs are Y-up metres.
@@ -29,17 +33,19 @@ impl Plant {
             local,
         }
     }
-    pub fn place(&self, commands: &mut Commands, root: Transform, flex: f32) {
+    pub fn place(&self, commands: &mut Commands, root: Transform, flex: f32) -> Entity {
         let tf = root.mul_transform(self.local);
-        commands.spawn((
-            Mesh3d(self.mesh.clone()),
-            MeshMaterial3d(self.material.clone()),
-            tf,
-            Sway {
-                rest: tf.rotation,
-                flex,
-            },
-        ));
+        commands
+            .spawn((
+                Mesh3d(self.mesh.clone()),
+                MeshMaterial3d(self.material.clone()),
+                tf,
+                Sway {
+                    rest: tf.rotation,
+                    flex,
+                },
+            ))
+            .id()
     }
 }
 

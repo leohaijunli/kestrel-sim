@@ -212,3 +212,17 @@ The runtime requires both surface packs for blending, and both plant packs
 for tree upgrades at existing locations. Missing packs retain the original field. Set
 `KESTREL_NO_MEGASCANS=1` to disable all local Quixel content, including
 the earlier moss and grass clumps. Never publish these standalone assets.
+
+### Saanich extended coverage (v0.8.5)
+
+The outer tree locations, joint surface coverage and LiDAR height estimates in
+`assets/tiles/saanich.json` contain information licensed under the
+[Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+They derive from Natural Resources Canada HRDEM, BC Vancouver Island Sunshine Coast 2018.
+These canopy peaks are algorithmic estimates, not a field inventory.
+Building outlines and fallback heights are adapted from
+[Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints),
+Canada quadkey 021230000, 2026-02-23 release, under
+[CDLA Permissive 2.0](assets/tiles/CDLA-Permissive-2.0.txt).
+Roof geometry, colours and facade openings are illustrative.
+Esri World Imagery streaming uses the same local-only cache policy as the base imagery.

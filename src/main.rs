@@ -29,12 +29,14 @@ mod shots;
 struct Atmosphere(kestrel_sim::config::Weather);
 mod field;
 mod horizon;
-mod vegetation;
 mod hud;
 mod scenery;
 mod stl;
+mod stream;
+mod survey;
 mod terrain;
 mod tiles;
+mod vegetation;
 
 use aircraft::AircraftMarker;
 use hud::{TrailEnabled, TrailTracker};
@@ -107,6 +109,13 @@ fn main() {
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
         .init_resource::<tiles::TreeBases>()
+        .init_resource::<survey::Display>()
+        .add_systems(Update, survey::toggle)
+        .add_systems(
+            Update,
+            stream::update.after(rail::track).after(survey::toggle),
+        )
+        .add_systems(EguiPrimaryContextPass, survey::legend)
         .add_systems(
             Startup,
             (setup.after(setup_simulation), setup_simulation, tiles::load),
@@ -138,6 +147,7 @@ fn main() {
                 orbit_camera.after(sync_aircraft_from_sim),
                 director::switch.after(orbit_camera),
                 rail::track.after(director::switch),
+                tiles::detail.after(rail::track),
                 rail::actuate.after(replay::advance),
                 window_shortcuts,
                 sim_time_control_keys.run_if(not(resource_exists::<export::Capture>)),

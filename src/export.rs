@@ -52,7 +52,11 @@ impl Capture {
             dt,
             count,
             index,
-            warmup: 10,
+            warmup: std::env::var("KESTREL_CAPTURE_WARMUP")
+                .ok()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(10)
+                .clamp(4, 120),
             busy: false,
             blank_retries: 0,
         });

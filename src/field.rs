@@ -28,7 +28,11 @@ pub struct Grass {
     #[uniform(110)]
     pub recovery: f32,
     #[texture(111)]
-    orbit: Option<Handle<Image>>,
+    pub orbit: Option<Handle<Image>>,
+    #[texture(112)]
+    pub streamed: Option<Handle<Image>>,
+    #[uniform(113)]
+    pub patch_center: Vec2,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -265,6 +269,8 @@ impl Grass {
             .filter(|im| (im.width(), im.height()) == (4096, 4096))
             .map(|im| images.add(repeat_image(im.into_rgba8(), true))),
             satellite: None,
+            streamed: None,
+            patch_center: Vec2::ZERO,
             satellite_tint: Vec4::ONE,
             recovery: 0.,
             texture: images.add(turf()),

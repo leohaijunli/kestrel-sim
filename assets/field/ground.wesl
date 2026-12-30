@@ -21,6 +21,8 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(110) var<uniform> recovery: f32;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(111) var orbit_rgb: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(112) var streamed: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(113) var<uniform> patch_center: vec2<f32>;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
@@ -36,6 +38,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         inset = 1.0-smoothstep(322.0,392.0,max(abs(relative.x),abs(relative.y)));
         let photo = textureSample(orbit_rgb,turf_sampler,relative/800.0+vec2(0.5)).rgb;
         base = mix(base,photo*satellite_tint.rgb,inset);
+    }
+    if textureDimensions(streamed).x == 2048u {
+        let local_offset = xy - patch_center;
+        let weight = (1.0-smoothstep(150.0,195.0,max(abs(local_offset.x),abs(local_offset.y))))
+            * (1.0-smoothstep(1440.0,1490.0,max(abs(xy.x),abs(xy.y))));
+        let extra = textureSample(streamed,turf_sampler,local_offset/400.0+vec2(0.5)).rgb;
+        base = mix(base,extra*satellite_tint.rgb,weight);
+        inset = max(inset,weight);
     }
     // A colour mask leaves roofs, water, roads and bare soil alone.
     let mask = smoothstep(-0.009,0.03,base.g - max(base.b,base.r*0.88));
@@ -118,7 +128,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let far_rgb = (textureSampleLevel(satellite,turf_sampler,uv,level).rgb*0.5
             + (textureSampleLevel(satellite,turf_sampler,uv-tap,level).rgb
             + textureSampleLevel(satellite,turf_sampler,uv+tap,level).rgb)*0.25)*satellite_tint.rgb;
-        let w = smoothstep(1060.0,1490.0,edge);
+        let w = smoothstep(1060.0,1490.0,edge)*(1.0-inset);
         let blend = w + w*(1.0-w)*clamp((aerial-0.119)*3.0,-0.36,0.36);
         p.material.base_color = vec4(mix(p.material.base_color.rgb,far_rgb,blend),1.0);
     }
