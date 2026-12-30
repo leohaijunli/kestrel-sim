@@ -110,6 +110,7 @@ fn main() {
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
         .init_resource::<tiles::TreeBases>()
+        .init_resource::<survey::Finishes>()
         .init_resource::<survey::Display>()
         .init_resource::<sectors::Manager>()
         .add_systems(

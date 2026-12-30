@@ -100,7 +100,9 @@ fn surface(key: IVec2, y: &[f32]) -> Mesh {
 fn load(key: IVec2) -> Option<Payload> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = root.join(format!("assets/_cache/sector1/{}_{}", key.x, key.y));
-    if !dir.is_dir() {
+    let high = dir.join("rgb19.jpg");
+    let upgrade = std::env::var("KESTREL_SECTOR_Z19").as_deref() == Ok("1");
+    if !dir.is_dir() || (upgrade && !high.is_file()) {
         eprintln!("sector fetch {key}");
         let python = std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(|| {
             if cfg!(windows) {
@@ -109,13 +111,11 @@ fn load(key: IVec2) -> Option<Payload> {
                 "python3".into()
             }
         });
-        if !std::process::Command::new(python)
+        let result = std::process::Command::new(python)
             .arg(root.join("tools/stream_sector.py"))
             .args([key.x.to_string(), key.y.to_string()])
-            .status()
-            .ok()?
-            .success()
-        {
+            .status();
+        if !result.is_ok_and(|s| s.success()) && !dir.is_dir() {
             return None;
         }
     } else {
@@ -129,10 +129,15 @@ fn load(key: IVec2) -> Option<Payload> {
     {
         return None;
     }
-    let img = image::open(dir.join("rgb.jpg")).ok()?.into_rgba8();
-    if img.dimensions() != (2048, 2048) {
-        return None;
-    }
+    let photo = |p, n| {
+        image::open(p)
+            .ok()
+            .filter(|im| im.width() == n && im.height() == n)
+    };
+    let img = photo(high, 4096)
+        .or_else(|| photo(dir.join("rgb.jpg"), 2048))?
+        .into_rgba8();
+    eprintln!("sector imagery {key} {} px", img.width());
     Some((
         s.survey,
         surface(key, &s.elevation),
@@ -149,7 +154,7 @@ pub fn update(
     trees: Query<&tiles::Tree>,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    finishes: Res<crate::survey::Finishes>,
     mut images: ResMut<Assets<Image>>,
     mut horizons: ResMut<Assets<Horizon>>,
     mut grounds: ResMut<Assets<crate::field::Ground>>,
@@ -182,7 +187,7 @@ pub fn update(
         let (key, h) = job.pending.take().unwrap();
         if display.online && keys.contains(&key) {
             if let Some((s, mesh, image)) = h.join().ok().flatten() {
-                let mut ids = s.houses(&mut commands, &mut meshes, &mut materials);
+                let mut ids = s.houses(&mut commands, &mut meshes, &finishes);
                 eprintln!(
                     "sector resident {key} trees={} building_batches={}",
                     s.trees.len(),
@@ -197,12 +202,14 @@ pub fn update(
                     &mut meshes,
                     None,
                 ));
-                let mat = materials.add(StandardMaterial {
-                    base_color_texture: Some(images.add(image)),
-                    perceptual_roughness: 1.,
-                    double_sided: true,
-                    cull_mode: None,
-                    ..default()
+                let mat = horizons.add(Horizon {
+                    base: StandardMaterial {
+                        double_sided: true,
+                        cull_mode: None,
+                        perceptual_roughness: 0.95,
+                        ..default()
+                    },
+                    extension: crate::horizon::Relief::sector(images.add(image), key.as_vec2()),
                 });
                 ids.push(
                     commands

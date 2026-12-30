@@ -34,3 +34,17 @@ cargo test --locked --bin kestrel-sim
 ```
 
 本次北线第 99.708 s 越界，至第 175.764 s 结束。两圈盘旋均在旧地形以北。60 m 是场地相对高度。同步复核航迹经过位置的 1 m DSM 时，109.056–109.264 s 的 53 个参考点低于表面，最小差值 −1.86 m。这里只比较机体参考点与最近栅格，未考虑翼展、栅格年代误差或真实碰撞。不能作为航线净空合格的证明。
+
+## 低空渲染选项
+
+- 开启 N 后，外圈优先读取已缓存的 `rgb19.jpg`，读取失败则使用 `rgb.jpg`。在启动进程前设置 `KESTREL_SECTOR_Z19=1` 可在加载每个新块时请求 Z19。默认只自动请求 Z18。Z19 的源像素间距约为 0.20 m，重采样为 4096 × 4096，实际清晰度取决于影像源。一次需要约 150–170 张瓦片，每块的 RGBA 纹理含 mipmap 约占 85 MiB，Z18 约占 21 MiB。网络慢时建议只预热航线附近的块，避免延迟首次载入。
+- 海面根据场地海平面高程和影像颜色估计，在基础区、外圈及远景采用一致的视角着色。低洼海滩、潮间带或低于海平面的非水域仍可能误判。这是视觉近似，不含水动力学或真实海浪模拟。
+- 地面纹理按像素投影足迹过滤，用受限局部对比度提高田块可读性。建筑加载 4 组共享砖墙和瓦片纹理及法线图。窗格、门、窗台和材料根据轮廓及高度派生，未逐栋实测。未修改建筑定位和树木目录。
+- 本轮北线测试预热 4 块 Z19，其他区域继续使用 Z18。下面是 Linux 示例，Windows PowerShell 中可先设置 `$env:KESTREL_SECTOR_Z19="1"`，预热后用 `Remove-Item Env:KESTREL_SECTOR_Z19` 恢复默认下载等级。
+
+```sh
+KESTREL_SECTOR_Z19=1 python tools/stream_sector.py 600 -1800
+KESTREL_SECTOR_Z19=1 python tools/stream_sector.py 600 -2400
+KESTREL_SECTOR_Z19=1 python tools/stream_sector.py 0 -1800
+KESTREL_SECTOR_Z19=1 python tools/stream_sector.py 1200 -1800
+```

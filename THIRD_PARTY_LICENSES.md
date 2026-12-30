@@ -232,3 +232,14 @@ Canada 021230000, Esri World Imagery and modified Copernicus DEM sources.
 Downloaded sectors are local caches. Do not redistribute imagery caches.
 The Saanich base surface now samples the registered farm horizon DEM in
 areas missing LiDAR ground data.
+
+### Building surfaces
+
+The 1K diffuse and OpenGL normal maps in `assets/architecture/` are from
+[Poly Haven](https://polyhaven.com/license), licensed under CC0 1.0.
+- [Brick Wall 005](https://polyhaven.com/a/brick_wall_005) — Dimitrios Savva and Dario Barresi
+- [Painted Brick](https://polyhaven.com/a/painted_brick) — Amal Kumar
+- [Grey Roof Tiles](https://polyhaven.com/a/grey_roof_tiles) — Rob Tuytel
+- [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) — Amal Kumar
+
+The renderer adjusts diffuse tint and UV scale for aerial legibility.

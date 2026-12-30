@@ -56,6 +56,7 @@ fn stand_height(t: &Transform) -> f32 {
 }
 
 pub fn load(
+    finishes: Res<crate::survey::Finishes>,
     mut commands: Commands,
     assets: Res<AssetServer>,
     mut bases: ResMut<TreeBases>,
@@ -109,6 +110,7 @@ pub fn load(
                 .is_some_and(|p| p.lat_deg == s.lat_deg && p.lon_deg == s.lon_deg)
             {
                 s.spawn(&mut commands, &mut meshes, &mut materials);
+                s.houses(&mut commands, &mut meshes, &finishes);
                 extend(&mut stands, &s);
             }
         }
@@ -418,6 +420,8 @@ fn spawned_woody_models_stay_on_catalogue_points() {
         .init_asset::<WorldAsset>()
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<crate::survey::Finishes>()
         .init_resource::<TreeBases>()
         .add_systems(Startup, (load, field));
     app.update();

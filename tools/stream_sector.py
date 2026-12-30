@@ -17,7 +17,7 @@ CACHE = ROOT / "_cache" / "sector1"
 BASE = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-lidar/BC-Vancouver_Island_Sunshine_Coast_2018-1m-"
 MS = "https://minedbuildings.z5.web.core.windows.net/global-buildings/2026-02-03/global-buildings.geojsonl/RegionName=Canada/quadkey=021230000/part-00123-4feead82-d499-422b-94cb-c036c212127a.c000.csv.gz"
 SHA = "1edbb5991a77d807b165659817993331fdca97cecce6ff07580ac03fe0db992c"
-ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/{}/{}"
+ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{}/{}/{}"
 R = 372
 
 
@@ -128,8 +128,8 @@ def elevation(layer, x, z, work):
     return out
 
 
-def imagery(x, z):
-    size = 256 * 2**18
+def imagery(x, z, zoom=18):
+    size = 256 * 2**zoom
     mpp = math.tau * 6378137 * scale / size
     col = round(size * (180 + LON) / 360 + (x - 300) / mpp)
     row = round(
@@ -141,7 +141,7 @@ def imagery(x, z):
 
     def tile(ij):
         i, j = ij
-        data = get(ESRI.format(j, i), f"z18-{i}-{j}")
+        data = get(ESRI.format(zoom, j, i), f"z{zoom}-{i}-{j}")
         return Image.open(io.BytesIO(data)).convert("RGB"), (
             256 * i - col,
             256 * j - row,
@@ -157,7 +157,8 @@ def imagery(x, z):
             ],
         ):
             canvas.paste(image, pos)
-    return canvas.resize((2048, 2048), Image.Resampling.LANCZOS)
+    target = 4096 if zoom == 19 else 2048
+    return canvas.resize((target, target), Image.Resampling.LANCZOS)
 
 
 def inside(x, z, e, s):
@@ -296,4 +297,13 @@ def features(x, z, ground, model, source):
 
 
 if __name__ == "__main__":
-    build(*map(int, sys.argv[1:]))
+    x, z = map(int, sys.argv[1:])
+    build(x, z)
+    if os.getenv("KESTREL_SECTOR_Z19") == "1":
+        target = CACHE / f"{x}_{z}" / "rgb19.jpg"
+        if not target.is_file():
+            with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+                jpg = Path(tmp) / "rgb19.jpg"
+                imagery(x, z, 19).save(jpg, quality=96, subsampling=0)
+                os.replace(jpg, target)
+                print("sector Z19", x, z, flush=True)

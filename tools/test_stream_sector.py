@@ -19,6 +19,21 @@ class SectorTest(unittest.TestCase):
         change.start()
         self.addCleanup(change.stop)
 
+    @patch.object(s, "get")
+    def test_imagery_levels_share_footprint_and_separate_cache(self, get):
+        raw = io.BytesIO()
+        s.Image.new("RGB", (256, 256), (60, 95, 37)).save(raw, "PNG")
+        get.return_value = raw.getvalue()
+        for zoom, size in [(18, 2048), (19, 4096)]:
+            get.reset_mock()
+            im = s.imagery(600, -1800, zoom)
+            self.assertEqual(im.size, (size, size))
+            self.assertEqual(im.getextrema(), ((60, 60), (95, 95), (37, 37)))
+            for call in get.call_args_list:
+                url, key = call.args
+                self.assertIn(f"/tile/{zoom}/", url)
+                self.assertTrue(key.startswith(f"z{zoom}-"))
+
     def test_edge_ownership(self):
         for e in (299, 300, 301):
             self.assertEqual(sum(s.inside(x, -1800, e, -1600) for x in (0, 600)), 1)

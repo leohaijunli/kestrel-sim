@@ -276,6 +276,16 @@ pub struct Relief {
     #[uniform(104)]
     pub sectors: [Vec4; 9],
 }
+impl Relief {
+    pub fn sector(photo: Handle<Image>, center: Vec2) -> Self {
+        Self {
+            overview: photo,
+            detail: None,
+            origin: center.extend(1.).extend(0.),
+            sectors: [Vec4::ZERO; 9],
+        }
+    }
+}
 impl bevy::pbr::MaterialExtension for Relief {
     fn fragment_shader() -> bevy::shader::ShaderRef {
         "field/horizon.wesl".into()

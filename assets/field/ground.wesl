@@ -1,5 +1,6 @@
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
+    mesh_view_bindings::view,
     forward_io::{VertexOutput, FragmentOutput},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -154,6 +155,26 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let edge_mark = abs(abs(local.y)-28.0)<0.42;
         let paint = select(grass,vec3(0.76,0.79,0.68),threshold || dash || edge_mark);
         p.material.base_color = vec4(mix(p.material.base_color.rgb,paint,inside),1.0);
+    }
+    // Saanich sea level is 19.11 m below the launch datum. Use a single
+    // world-space response across the orthophoto and Sentinel footprints.
+    let sea_m = in.world_position.y + 19.11;
+    let sea_rgb = p.material.base_color.rgb;
+    // Low fields can be below the tidal datum. Require a cyan signature
+    // on the fine imagery and trust the hydro-flattened DEM offshore.
+    let blue = smoothstep(0.08,0.35,(min(sea_rgb.g,sea_rgb.b)-sea_rgb.r)/max(0.02,sea_rgb.g));
+    let water_weight = select(1.0,blue,true);
+    let sea_mask = (1.0-smoothstep(0.22,1.7,sea_m))*water_weight;
+    if textureDimensions(satellite).x > 1u && sea_mask>0.001 {
+        let ray = view.world_position.xyz-in.world_position.xyz;
+        let range_m = max(1.0,length(ray));
+        let grazing = pow(1.0-clamp(abs(ray.y)/range_m,0.0,1.0),4.0);
+        let crest = sin(dot(xy,vec2(0.38,1.16))+sin(xy.x*0.33))*
+            sin(dot(xy,vec2(0.17,-0.68))) * (1.0-smoothstep(160.0,830.0,range_m));
+        let water = mix(vec3(0.023,0.105,0.126),vec3(0.09,0.163,0.201),grazing);
+        p.material.base_color = vec4(mix(sea_rgb,water*(1.0+0.052*crest),sea_mask),1.0);
+        p.N = normalize(mix(p.N,vec3(crest*0.018,1.0,crest*0.035),sea_mask));
+        p.material.perceptual_roughness = mix(p.material.perceptual_roughness,0.41,sea_mask);
     }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));
