@@ -199,11 +199,12 @@ def simulate(cfg, output, sitl=None):
                     accel = 0.0
                     if t - last > 1e-10:
                         if pilot:
-                            pilot.step(f, last, t - last)
+                            pilot.advance(f, last, t - last, cfg.get("fw_substeps", 1))
                             mode = pilot.phase
-                        f.set_dt(t - last)
-                        if not f.run():
-                            raise RuntimeError("JSBSim step failed")
+                        else:
+                            f.set_dt(t - last)
+                            if not f.run():
+                                raise RuntimeError("JSBSim step failed")
                     last = t
                     state = free()
                     if pilot and (

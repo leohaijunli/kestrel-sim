@@ -33,3 +33,35 @@ display is needed. The physics plugin reads commands in its working directory.
   both values at that instant, and separate signed maxima.
 * The results in reports/fw-vv-0.1 are a fixed baseline. Changes to the production
   force law require an independent update to aero.cc and a new audit.
+
+## V&V 0.2 · 250 Hz external interface
+
+Use a fresh directory. The three commands run the two engines, repeat JSBSim
+with trim loads initialized, then analyze the recorded histories.
+
+```sh
+python3 tools/fw_vv/run.py /tmp/fw20 --sweep
+python3 tools/fw_vv/run.py /tmp/fw20 --prime
+python3 tools/fw_vv/sweep.py /tmp/fw20
+```
+
+Each engine consumes one command per 4 ms and reports one end state. Substeps
+update actuators and loads from current state. Loads are from the final
+substep, not interval averages. Open-loop independence allows crossing four
+JSBSim and four Gazebo runs per maneuver to form 16 pairs. The prime folders
+only contain reruns of JSBSim. The matrix compares state columns, not loads.
+The last two columns show the same-engine maximum deviation from eight steps,
+a numerical reference only.
+
+Timing files are wall times in ns per external frame, excluding command parsing
+and CSV logging. JSBSim covers Pilot.advance. Gazebo covers the first PreUpdate
+after command parsing through the final PostUpdate velocity reads, including
+intervening simulator scheduling. Excludes work outside these callbacks.
+Compare costs within each engine. The warm sample drops the first 50 frames
+per case. all_over4ms also counts startup. These are not SITL deadlines.
+
+The optional top-level field `fw_substeps` in a powered rail configuration
+accepts 1 (default), 2, 4 or 8. Set 4 for 1 ms physics. SITL observations,
+external command changes and output remain on the 4 ms clock. The internal
+pilot without SITL recalculates feedback on substeps. Trim priming applies
+only to the separate air-start experiment, never to rail release.

@@ -1,5 +1,6 @@
 """Kestrel-E, still-air open loop, independent Gazebo and JSBSim integrations."""
 
+import time
 import csv, json, math, os, shlex, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
@@ -53,7 +54,8 @@ def initialize(f, a, dt):
         ("w-fps", V * math.sin(a) / 0.3048),
     ]:
         f["ic/" + name] = x
-    assert f.run_ic()
+    if not f.run_ic():
+        raise RuntimeError("initialization failed")
 
 
 def trim(rho):
@@ -105,10 +107,12 @@ def world(dt, rho, a, u):
 """
 
 
-def run(out, case, hz, match=False):
+def run(out, case, hz, match=False, steps=1, prime=False):
     d = out / ("matched" if match else str(hz)) / case
     d.mkdir(parents=True, exist_ok=True)
     dt = 1 / hz
+    internal = dt / steps
+    timings = []
     count = 6 * hz
     with tempfile.TemporaryDirectory() as tmp:
         f = powered.aircraft(tmp, P)
@@ -117,12 +121,18 @@ def run(out, case, hz, match=False):
             and not any(CFG["wind_ned_mps"])
             and CFG["dt"] == 0.004
         )
-        initialize(f, 0, dt)
+        initialize(f, 0, internal)
         rho = f["atmosphere/rho-slugs_ft3"] * 515.3788
         a, u = trim(rho)
-        initialize(f, a, dt)
+        initialize(f, a, internal)
         pilot = powered.Pilot(P)
         pilot.act = u.copy()
+        if prime:
+            # Populate external forces before JSBSim seeds integration history.
+            pilot.external = u
+            pilot.step(f, 0, 0)
+            if not f.run_ic():
+                raise RuntimeError("trim initialization failed")
         inertia = {
             k: f["inertia/" + k + "-slugs_ft2"] * 1.3558179483314
             for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz")
@@ -136,7 +146,9 @@ def run(out, case, hz, match=False):
             chord=f["metrics/cbarw-ft"] * 0.3048,
         )
         (d / "jsbsim.json").write_text(json.dumps(measured, indent=2))
-        xml = world(dt, rho, a, u)
+        xml = world(internal, rho, a, u)
+        if steps > 1:
+            xml = xml.replace("<dt>", f"<substeps>{steps}</substeps>\n      <dt>")
         if match:
             for name in ["ixx", "iyy", "izz"]:
                 xml = xml.replace(
@@ -161,7 +173,9 @@ def run(out, case, hz, match=False):
                 print(k + 1, *cmd, file=inp)
                 pilot.external = cmd
                 den = f["atmosphere/rho-slugs_ft3"] * 515.3788
-                pilot.step(f, k * dt, dt)
+                start = time.perf_counter_ns()
+                pilot.advance(f, k * dt, dt, steps)
+                timings.append(time.perf_counter_ns() - start)
                 loads = [
                     f[f"external_reactions/f{i}/magnitude"] * 4.44822161526
                     for i in "xyz"
@@ -169,8 +183,6 @@ def run(out, case, hz, match=False):
                     f[f"external_reactions/m{i}/magnitude-lbsft"] * 1.355817948
                     for i in "xyz"
                 ]
-                if not f.run():
-                    raise RuntimeError("JSBSim stopped")
                 speed = math.hypot(
                     *(f["velocities/" + i + "-fps"] * 0.3048 for i in "uvw")
                 )
@@ -200,9 +212,15 @@ def run(out, case, hz, match=False):
                         *(f["velocities/" + ax + "-fps"] * 0.3048 for ax in "uvw"),
                     ]
                 )
+    np.savetxt(d / "kestrel.ns", timings, fmt="%d")
+    if prime:
+        # Reuse the independent Gazebo runs. Only JSBSim startup changed.
+        return
     env = dict(
         os.environ,
-        GZ_SIM_SYSTEM_PLUGIN_PATH=str(out)
+        GZ_SIM_SYSTEM_PLUGIN_PATH=str(
+            out if (out / "libWing.so").exists() else out.parent
+        )
         + os.pathsep
         + os.getenv("GZ_SIM_SYSTEM_PLUGIN_PATH", ""),
         GZ_IP="127.0.0.1",
@@ -219,7 +237,7 @@ def run(out, case, hz, match=False):
                 "-v",
                 "4",
                 "--iterations",
-                str(count),
+                str(count * steps),
                 "world.sdf",
             ],
             cwd=d,
@@ -229,6 +247,8 @@ def run(out, case, hz, match=False):
             check=True,
             timeout=70,
         )
+    ns = np.loadtxt(d / "gazebo.ns")
+    assert ns.shape == (count,) and np.all(ns > 0)
     readback = np.loadtxt(d / "gazebo.inertia")
     expected = [
         P["mass_kg"],
@@ -256,6 +276,11 @@ def run(out, case, hz, match=False):
 if __name__ == "__main__":
     out = Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if sys.argv[2:] == ["--prime"]:
+        for case in CASES:
+            for steps in (1, 2, 4, 8):
+                run(out / f"prime{steps}", case, 250, steps=steps, prime=True)
+        sys.exit(0)
     flags = shlex.split(
         subprocess.check_output(
             ["pkg-config", "--cflags", "--libs", "gz-sim8", "gz-plugin2"], text=True
@@ -274,6 +299,14 @@ if __name__ == "__main__":
         ],
         check=True,
     )
+    if sys.argv[2:] == ["--sweep"]:
+        # Rotate the order to spread host load effects across the step sizes.
+        for i, case in enumerate(CASES):
+            for j in range(4):
+                steps = 2 ** ((j + i) % 4)
+                print("substeps", steps, case, flush=True)
+                run(out / str(steps), case, 250, steps=steps)
+        sys.exit(0)
     for hz in [250, 1000]:
         for case in CASES:
             run(out, case, hz)

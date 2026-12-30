@@ -6,6 +6,7 @@
 #include <gz/sim/components/LinearVelocityCmd.hh>
 #include <gz/sim/components/Inertial.hh>
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <fstream>
@@ -20,6 +21,11 @@ V flip(const V &v) { return V(v.X(), -v.Y(), -v.Z()); }
 
 class Wing final : public System, public ISystemConfigure,
                    public ISystemPreUpdate, public ISystemPostUpdate {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point start;
+  unsigned steps = 1;
+  std::array<double,4> target{};
+  std::ofstream timing{"gazebo.ns"};
   Entity model;
   Link link;
   Q rotation;
@@ -33,6 +39,8 @@ class Wing final : public System, public ISystemConfigure,
  public:
   void Configure(const Entity &e, const std::shared_ptr<const sdf::Element> &s,
                  EntityComponentManager &ecm, EventManager &) override {
+    if (s->HasElement("substeps")) steps=s->Get<unsigned>("substeps");
+    if (!steps || steps>8) throw std::runtime_error("bad substep count");
     model=e;
     link=Link(Model(e).LinkByName(ecm,"base_link"));
     if (!link.Valid(ecm) || !inputs || !out) throw std::runtime_error("missing model or IO");
@@ -63,14 +71,18 @@ class Wing final : public System, public ISystemConfigure,
       throw std::runtime_error("wrong physics step");
     if(info.iterations==1) ecm.CreateComponent(model,components::LinearVelocityCmd(flip(speed)));
     if(info.iterations==2) ecm.RemoveComponent<components::LinearVelocityCmd>(model);
-    unsigned long k;
-    if(!(inputs>>k) || k!=info.iterations) throw std::runtime_error("tick mismatch");
-    for(int i=0;i<4;++i){
-      double u;
-      if(!(inputs>>u) || !std::isfinite(u) || std::abs(u)>1)
-        throw std::runtime_error("invalid command");
-      act[i]+=(u-act[i])*(1-std::exp(-dt/(i?servo:motor)));
+    if ((info.iterations-1)%steps==0) {
+      unsigned long k;
+      if (!(inputs>>k) || k!=(info.iterations-1)/steps+1)
+        throw std::runtime_error("tick mismatch");
+      for (auto &u : target) {
+        if (!(inputs>>u) || !std::isfinite(u) || std::abs(u)>1)
+          throw std::runtime_error("invalid command");
+      }
+      start=Clock::now();
     }
+    for(int i=0;i<4;++i)
+      act[i]+=(target[i]-act[i])*(1-std::exp(-dt/(i?servo:motor)));
     const double v=std::max(0.01,speed.Length()), a=atan2(speed.Z(),speed.X());
     const double beta=asin(std::clamp(speed.Y()/v,-1.,1.)), chord=area/span;
     const double da=act[1]*travel, de=act[2]*travel, dr=act[3]*travel;
@@ -97,6 +109,8 @@ class Wing final : public System, public ISystemConfigure,
     altitude=pose.Pos().Z();
     speed=flip(rotation.RotateVectorReverse(link.WorldLinearVelocity(ecm).value()));
     rates=flip(rotation.RotateVectorReverse(link.WorldAngularVelocity(ecm).value()));
+    if (info.iterations%steps) return;
+    timing << std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count() << '\n';
     auto angles=flip(rotation.Euler());
     out<<info.iterations*dt<<','<<speed.Length();
     for(auto vec:{angles,rates}) for(int i=0;i<3;++i) out<<','<<vec[i]*180/M_PI;

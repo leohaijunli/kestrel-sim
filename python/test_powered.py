@@ -43,6 +43,26 @@ class PoweredTest(unittest.TestCase):
             self.assertGreater(f["external_reactions/my/magnitude-lbsft"], 0)
             self.assertGreater(f["external_reactions/mz/magnitude-lbsft"], 0)
 
+    def test_held_targets_and_elapsed_time(self):
+        for steps in (1, 2, 4, 8):
+            with tempfile.TemporaryDirectory() as tmp:
+                f = aircraft(tmp, self.p)
+                f["ic/h-agl-ft"] = 200
+                f["ic/u-fps"] = 60
+                self.assertTrue(f.run_ic())
+                pilot = Pilot(self.p)
+                pilot.external = [0.5, 0.2, 0, 0]
+                pilot.advance(f, 0, 0.004, steps)
+                self.assertAlmostEqual(f.get_sim_time(), 0.004)
+                for i, tau in enumerate(("motor_tau_s", "servo_tau_s")):
+                    self.assertAlmostEqual(
+                        pilot.act[i],
+                        pilot.external[i] * (1 - math.exp(-0.004 / self.p[tau])),
+                    )
+                for bad in (0, True, 3, 2.0):
+                    with self.assertRaises(ValueError):
+                        pilot.advance(f, 0, 0.004, bad)
+
     def test_full_mission(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "flight.csv"

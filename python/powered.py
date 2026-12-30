@@ -74,6 +74,17 @@ class Pilot:
         self.phase = "CLIMB"
         self.data = [0.0] * 5
 
+    def advance(self, f, t, interval, substeps=1):
+        """Advance one output interval, holding external targets across all substeps."""
+        if type(substeps) is not int or substeps not in (1, 2, 4, 8):
+            raise ValueError("substeps must be 1, 2, 4 or 8")
+        dt = interval / substeps
+        f.set_dt(dt)
+        for i in range(substeps):
+            self.step(f, t + i * dt, dt)
+            if not f.run():
+                raise RuntimeError("JSBSim step failed")
+
     def step(self, f, t, dt):
         p = self.p
         u, v, w = [f["velocities/" + a + "-fps"] * 0.3048 for a in "uvw"]
