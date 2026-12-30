@@ -15,6 +15,9 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var earth: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(107) var earth_data: texture_2d<f32>;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var satellite: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(109) var<uniform> satellite_tint: vec4<f32>;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, front);
@@ -88,6 +91,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let n = mix(turf_n,nd.xy*2.0-1.0,exposed);
         p.N = normalize(p.N + vec3(n.x,0.0,-n.y)*amount*0.68);
         p.material.perceptual_roughness = clamp(p.material.perceptual_roughness+amount*(data.w-0.9),0.26,1.0);
+    }
+    // The satellite mesh and the inner band sample the same AEQD footprint.
+    // Pin both endpoints so the irregular blend never crosses the tile edge.
+    if textureDimensions(satellite).x > 1u {
+        let uv = xy / 54000.0 + vec2(0.5);
+        let far_rgb = textureSample(satellite,turf_sampler,uv).rgb * satellite_tint.rgb;
+        let w = smoothstep(1060.0,1490.0,edge);
+        let blend = w + w*(1.0-w)*clamp((aerial-0.119)*3.0,-0.36,0.36);
+        p.material.base_color = vec4(mix(p.material.base_color.rgb,far_rgb,blend),1.0);
     }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(p,apply_pbr_lighting(p));

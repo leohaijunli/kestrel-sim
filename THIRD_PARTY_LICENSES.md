@@ -76,7 +76,24 @@ in an azimuthal equidistant projection centred at 48.55614, −123.38194.
 Samples are unsigned decimetres, north up. Run
 `python tools/build_horizon.py Copernicus_DSM_COG_10_N48_00_W124_00_DEM.tif`
 with rasterio and numpy. The 54 km grid surrounds the local 3 km scene.
-The horizon uses elevation-dependent illustrative colours.
+The horizon uses a 4096 × 4096 north-up true-colour satellite texture,
+`farm_satellite.jpg`. Contains modified Copernicus Sentinel data (2024).
+Sentinel-2A L2A TCI, acquired 2024-09-06, via the Element 84 public COG
+mirror. Both source images are 10 m/pixel. The mosaic is 13.18 m/pixel.
+The following links point to the exact inputs, in build order.
+
+- [10UDU](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/U/DU/2024/9/S2A_10UDU_20240906_0_L2A/TCI.tif)
+- [10UDV](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/U/DV/2024/9/S2A_10UDV_20240906_0_L2A/TCI.tif)
+
+Save the two files as DU.tif and DV.tif. With rasterio, numpy and Pillow
+installed, run `python tools/build_horizon_rgb.py DU.tif DV.tif` then
+rebuild the native viewer. The script checks SHA-256 and full coverage.
+Only the two Sentinel inputs contribute pixels to the bundled texture.
+The viewer adjusts its brightness and blends it with the local imagery
+between 1060 and 1490 m from the centre along the longer horizontal axis.
+The colour adjustment is calibrated for the existing farm mosaic. Detail
+must be enabled for the blend. The high-resolution local imagery remains
+subject to the separate Esri terms above.
 
 Modified Copernicus DEM data. © DLR e.V. 2010–2014 and © Airbus Defence
 and Space GmbH 2014–2018, provided under COPERNICUS by the European Union

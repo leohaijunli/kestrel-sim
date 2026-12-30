@@ -159,25 +159,26 @@ pub(super) fn sample_height_m(img: &Image, idx_px: usize) -> f32 {
     }
 }
 
+// Non-uniform grid keeps full LiDAR resolution around home while
+// limiting the triangle budget at the perimeter. Shared rows avoid cracks.
+pub(super) fn mesh_axis(n: u32) -> Vec<u32> {
+    (0..n)
+        .filter(|&i| {
+            let d = i.abs_diff(n / 2);
+            n < 1000
+                || i == 0
+                || i == n - 1
+                || d <= 260
+                || (d <= 480 && d % 2 == 0)
+                || (d <= 920 && d % 4 == 0)
+                || d % 8 == 0
+        })
+        .collect()
+}
+
 pub fn heightfield_mesh(img: &Image, spec: &TerrainSpec) -> Mesh {
-    // Non-uniform grid keeps full LiDAR resolution around home while
-    // limiting the triangle budget at the perimeter. Shared rows avoid cracks.
-    let axis = |n: u32| -> Vec<u32> {
-        (0..n)
-            .filter(|&i| {
-                let d = i.abs_diff(n / 2);
-                n < 1000
-                    || i == 0
-                    || i == n - 1
-                    || d <= 260
-                    || (d <= 480 && d % 2 == 0)
-                    || (d <= 920 && d % 4 == 0)
-                    || d % 8 == 0
-            })
-            .collect()
-    };
-    let xs = axis(img.width());
-    let zs = axis(img.height());
+    let xs = mesh_axis(img.width());
+    let zs = mesh_axis(img.height());
     let (w, h) = (xs.len() as u32, zs.len() as u32);
     let cell = spec.patch_m / (img.width() as f32 - 1.0);
     let pad_r2 = spec.pad_radius * spec.pad_radius;
@@ -379,6 +380,7 @@ pub fn spawn_terrain_if_ready(
             Transform::IDENTITY,
         ));
     }
+    let mut distant = None;
     let mut cover = crate::field::Cover::default();
     if himg.width() == 3001 && himg.height() == 3001 && spec.patch_m == 3000. {
         let meta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -389,7 +391,7 @@ pub fn spawn_terrain_if_ready(
         if site
             .is_some_and(|m| m["site"]["lat_deg"] == 48.55614 && m["site"]["lon_deg"] == -123.38194)
         {
-            crate::horizon::spawn(commands, meshes, materials, himg, spec.pad_height);
+            distant = Some(crate::horizon::build(himg, spec.pad_height));
             if std::env::var_os("KESTREL_NO_DETAIL").is_none()
                 && std::env::var_os("KESTREL_NO_TILES").is_none()
             {
@@ -406,11 +408,28 @@ pub fn spawn_terrain_if_ready(
             }
         }
     }
+    let satellite = distant.map(|remote| {
+        let rgb = images.add(crate::horizon::satellite());
+        commands.spawn((
+            Mesh3d(meshes.add(remote)),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color_texture: Some(rgb.clone()),
+                base_color: mat.base_color,
+                perceptual_roughness: mat.perceptual_roughness,
+                ..default()
+            })),
+            bevy::light::NotShadowCaster,
+            bevy::light::NotShadowReceiver,
+        ));
+        rgb
+    });
     let surface = Mesh3d(meshes.add(mesh));
     if flat_red || std::env::var_os("KESTREL_NO_DETAIL").is_some() {
         commands.spawn((surface, MeshMaterial3d(materials.add(mat))));
     } else {
-        let extension = crate::field::Grass::new(images, cover);
+        let mut extension = crate::field::Grass::new(images, cover);
+        extension.satellite = satellite;
+        extension.satellite_tint = mat.base_color.to_linear().to_vec4();
         commands.spawn((
             surface,
             MeshMaterial3d(ground.add(crate::field::Ground {

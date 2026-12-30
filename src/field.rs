@@ -21,6 +21,10 @@ pub struct Grass {
     soil: Option<Handle<Image>>,
     #[texture(107)]
     soil_detail: Option<Handle<Image>>,
+    #[texture(108)]
+    pub satellite: Option<Handle<Image>>,
+    #[uniform(109)]
+    pub satellite_tint: Vec4,
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -249,6 +253,8 @@ impl Grass {
                 [None, None, None, None]
             };
         Self {
+            satellite: None,
+            satellite_tint: Vec4::ONE,
             texture: images.add(turf()),
             cover: images.add(cover.image()),
             meadow,
@@ -265,7 +271,7 @@ fn turf() -> Image {
         .into_rgba8();
     repeat_image(pixels, true)
 }
-fn repeat_image(pixels: image::RgbaImage, srgb: bool) -> Image {
+pub(super) fn repeat_image(pixels: image::RgbaImage, srgb: bool) -> Image {
     use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     // Prepare the complete image before creating the ground material so its

@@ -6,13 +6,14 @@ import numpy as np
 import rasterio as rio
 from rasterio.warp import reproject, Resampling
 
+FARM_CRS = "+proj=aeqd +lat_0=48.55614 +lon_0=-123.38194 +datum=WGS84 +units=m"
+
 
 def build(tile):
-    crs = "+proj=aeqd +lat_0=48.55614 +lon_0=-123.38194 +datum=WGS84 +units=m"
     # 60 m grid aligned with the +/-1500 m boundary. Pixel centres are vertices.
     out = np.full((901, 901), np.nan, dtype="float32")
     with rio.open(tile) as src:
-        reproject(rio.band(src, 1), out, dst_crs=crs, dst_nodata=np.nan,
+        reproject(rio.band(src, 1), out, dst_crs=FARM_CRS, dst_nodata=np.nan,
                   dst_transform=rio.transform.from_origin(-27030, 27030, 60, 60),
                   resampling=Resampling.bilinear)
     if not np.isfinite(out).all():
