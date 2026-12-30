@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KestrelSim · 固定翼虚拟试验场</title>
+<style>
+body{margin:3% auto;max-width:1080px;background:#10181f;color:#e8f2f5;padding:0 4%;font:16px/1.65 system-ui}small,a,b{color:#74dacf}h1{font-size:clamp(24px,4vw,36px);margin:.2em 0}h2{font-size:20px}p,li{color:#c3d1da}svg{width:100%;background:#14232c;border-radius:12px}text{font:15px system-ui;fill:#effaff}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}label,article{padding:16px;background:#1a2d38;border-radius:10px}output{display:block;font-size:22px;color:#8ce4db}input{width:100%;accent-color:#67d4c9}code{color:#ffd687}strong{color:#ffcf87}
+</style>
+<small>KESTRELSIM　 /　PX4 v1.18.0　 /　场景草案 01</small>
+<h1>小型固定翼 · 滑轨弹射与腹降试验场</h1>
+<p>独立的虚拟平地，北向上。下图为 2 km × 1 km 的核心区，外侧另留机动空间。各区按比例绘制，工位符号放大。尺寸只用于仿真设计，尚未核验具体机型、真实地形或障碍物。</p>
+<svg viewBox="0 0 1000 500" role="img" aria-label="东向滑轨弹射、南侧独立腹降草带、北侧盘旋测试区">
+<defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" stroke="#28404a" fill="none"/></pattern><marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3"><path d="M0 0L6 3L0 6Z" fill="#80e4da"/></marker></defs>
+<rect width="1000" height="500" fill="url(#grid)"/>
+<g stroke="#47606c" stroke-dasharray="6 6" fill="none"><rect x="18" y="18" width="964" height="464" rx="10"/></g>
+<text x="42" y="50">↑ 北　　每格 100 m</text>
+<rect x="200" y="210" width="400" height="60" rx="6" fill="#194644"/>
+<path d="M200 240H595" stroke="#80e4da" stroke-width="3" marker-end="url(#arrow)"/>
+<path d="M176 233H213M176 247H213" stroke="#ffca79" stroke-width="4"/>
+<text x="74" y="244">滑轨工位</text><text x="203" y="198">090°　直线爬升净空预留 800 × 120 m</text>
+<circle id="turn" cx="760" cy="125" r="35" stroke="#80e4da" fill="#1e4e52" stroke-dasharray="6 3"/>
+<text x="610" y="47">无风协调转弯示意</text>
+<rect x="455" y="380" width="125" height="30" fill="#60794d" stroke="#bddc98"/>
+<path id="approach" d="M137 395H480" stroke="#80e4da" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+<text x="64" y="368">进近轴线</text><text x="455" y="367">腹降草带　250 × 60 m</text>
+<path d="M590 395H900" stroke="#ffca79" stroke-dasharray="7 6" stroke-width="2"/>
+<text x="681" y="378">复飞净空预留</text>
+<text x="40" y="460">起飞与回收按独立科目测试，不同时占用空域</text>
+</svg>
+<h2>场地尺寸初筛</h2>
+<section>
+<label>无风真空速 (m/s)<input id="speed" type="range" min="12" max="30" value="18"><output id="v"></output></label>
+<label>坡度角 / 滚转 (°)<input id="bank" type="range" min="15" max="45" value="25"><output id="b"></output></label>
+<label>进近下滑角 (°)<input id="angle" type="range" min="3" max="10" value="6" step="0.5"><output id="a"></output></label>
+</section>
+<p id="result"></p>
+<p>按 R = V²/(g tan φ) 和 D = 60/tan γ 初筛。圆表示理想平飞转弯，箭头为相对目标点高 60 m 的直线下滑水平距离。忽略风漂、转弯过渡和拉平。需另校验失速裕量、实际升阻比、PX4 限制及沿途净空。</p>
+<h2>可以复用的对照组</h2>
+<p>PX4 v1.18.0 的 <a href="https://github.com/PX4/PX4-Autopilot/blob/v1.18.0/ROMFS/px4fmu_common/init.d-posix/airframes/1032_gazebo-classic_plane_catapult">1032 机型</a> 对应 <code>make px4_sitl gazebo-classic_plane_catapult</code>。需另备兼容的 Gazebo Classic 环境。该机型开启检测，将加速度阈值改为 10 m/s²。<a href="https://github.com/PX4/PX4-SITL_gazebo-classic/blob/f835e077d06eaf09a57d5152fcfb85244b53b77a/src/gazebo_catapult_plugin.cpp#L99-L126">弹射插件</a> 检查电机指令后限时施力。可用它做起飞逻辑回归。滑车几何、轨道反力与离轨判定需在 KestrelSim 单独实现。建议把解锁与释放滑车分成两个事件。</p>
+<h2>滑轨测试如何判读</h2>
+<ol>
+<li>单独保存弹射预设，核对 <code>RWTO_TKOFF=0</code>、<code>FW_LAUN_DETCN_ON=1</code>。Gazebo 的 4003 和 4008 机型启动脚本默认选滑跑。保留原始滑跑参数作对照。</li>
+<li>仿真器按机型实测的滑车位移或力时程建模。锁止时保留重力与约束反力。沿轨积分，释放时移除约束，连续继承位置、姿态、速度和角速度。风矢量参与空速计算。不给 PX4 注入起飞标志。</li>
+<li>分别记录释放锁止、PX4 检出、物理离轨、首个有效电机输出和到达 60 m 的时间。检测与离轨不预设先后。若螺旋桨与滑车有干涉风险，把离轨前的电机输出列为失败并检查延时。</li>
+<li>记录 JSBSim 比力、HIL_SENSOR、vehicle_local_position 加速度、launch_detection_status、执行器输出、空速、攻角及离轨后最低高度。检测使用估计加速度模长。v1.18.0 通用参数默认关闭检测，定义的默认门限 30 m/s²、持续 0.05 s，代码均用严格大于，电机延时默认 0 s。实际值以机型启动后的参数为准。</li>
+<li>先静置和短脉冲误触发测试，再做无风正常弹射、离轨速度不足、侧风、传感器延迟及复飞。每组固定质量、重心和风场种子。回收方案须验证机腹接触、摩擦和桨叶净空，先独立测试进近。</li>
+</ol>
+<p><strong>目前为交互设计草案。</strong>尚未接入 JSBSim 滑轨约束或运行固定翼闭环。航线使用 QGroundControl 规划。本页不生成飞行指令。</p>
+<p><a href="https://docs.px4.io/main/en/flight_modes_fw/takeoff.html">PX4 起飞</a> · <a href="https://github.com/PX4/PX4-Autopilot/tree/v1.18.0/src/modules/fw_mode_manager/launchdetection">v1.18.0 检测器</a> · <a href="https://github.com/PX4/PX4-Autopilot/blob/v1.18.0/src/modules/fw_mode_manager/FixedWingModeManager.cpp">加速度来源</a> · <a href="https://docs.qgroundcontrol.com/master/en/qgc-user-guide/plan_view/pattern_fixed_wing_landing.html">QGC 进近</a> · <a href="https://github.com/PX4/PX4-gazebo-models/tree/main/worlds">Gazebo 场景</a></p>
+<script>
+const el=id=>document.getElementById(id);
+function draw(){
+ const speed=+el('speed').value, bank=+el('bank').value, angle=+el('angle').value;
+ const tan=x=>Math.tan(x*Math.PI/180),r=speed**2/(9.80665*tan(bank)),d=60/tan(angle);
+ el('turn').setAttribute('r',r/2);
+ el('approach').setAttribute('d','M'+Math.max(18,480-d/2)+' 395H480');
+ el('v').value=speed+' m/s';el('b').value=bank+'°';el('a').value=angle+'°';
+ el('result').textContent='转弯半径约 '+r.toFixed(0)+' m，直线进近约 '+d.toFixed(0)+' m。'+(d>924?'进近超出核心区，图中截断。':'')+(r>214?'转弯超出北侧预留范围。':'');
+}
+document.querySelectorAll('input').forEach(x=>x.oninput=draw);draw();
+</script></html>
