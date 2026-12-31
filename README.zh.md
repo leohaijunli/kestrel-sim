@@ -6,6 +6,14 @@
 
 KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
+## 运行截图图集
+
+[查看全部 20 张运行截图](docs/captures/README.md)
+
+| Studio 多机位导演工作台 | Box60 前侧迎拍 | Box60 雨天飞行 |
+| :---: | :---: | :---: |
+| ![Studio 多机位导演工作台](docs/captures/Studio-12.jpg) | ![Box60 前侧迎拍](docs/captures/000001.jpg) | ![Box60 雨天飞行](docs/captures/Rain.jpg) |
+
 ## Studio 固定翼 PX4 SITL 与 QGroundControl 联调
 
 在 Linux 上用 Studio 打开 `config/powered.json`，进入「物理参数工作台 → 试飞任务」，填写 PX4 1.18 SITL 构建目录和 QGroundControl 可执行文件，点击「保存并启动 PX4 + QGC」。在 QGC 打开并上传生成的 `Kestrel-E.plan`，返回 Fly 后长按 **Start Mission**。完成一圈右盘旋后，Studio 归档轨迹并退出本次启动的 PX4 和 QGC。[启动说明与依赖](docs/fw-sitl.md#从-studio-启动)

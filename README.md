@@ -25,6 +25,14 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 > HITL (physical flight-controller hardware) has not been tested yet;
 > reports of what worked or didn't are still very welcome.
 
+## Runtime screenshot gallery
+
+[Browse all 20 runtime screenshots](docs/captures/README.md)
+
+| Studio camera director | Box60 front-quarter view | Box60 in rain |
+| :---: | :---: | :---: |
+| ![Studio camera director](docs/captures/Studio-12.jpg) | ![Box60 front-quarter view](docs/captures/000001.jpg) | ![Box60 in rain](docs/captures/Rain.jpg) |
+
 ## Kestrel-E fixed-wing SITL from Studio
 
 On Linux, open `config/powered.json` in Studio. Go to **Physical Parameters → Test Mission**, enter the PX4 1.18 SITL build directory and QGroundControl executable, and select **Save and Start PX4 + QGC**. In QGC, open and upload the generated `Kestrel-E.plan`, then return to Fly and hold **Start Mission**. Studio archives the flight and shuts down its PX4 and QGC processes after one right-hand orbit. [Setup and dependencies](docs/fw-sitl.md#从-studio-启动)
