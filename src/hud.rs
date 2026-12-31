@@ -6,6 +6,9 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2};
 use kestrel_sim::main_types::SimResource;
 use kestrel_sim::math::quat_to_euler;
 
+mod minimap;
+pub use minimap::FlightMap;
+
 #[derive(Resource, Default)]
 pub struct TrailEnabled(pub bool);
 #[derive(Resource, Default)]
@@ -266,6 +269,22 @@ fn hud_scale(w: f32, h: f32) -> f32 {
     (h / 720.0).min(w / 1280.0).clamp(0.6, 1.8)
 }
 
+fn flight_map_tab(screen: Rect, scale: f32) -> Rect {
+    Rect::from_min_size(
+        Pos2::new(screen.left() + 12. * scale, screen.bottom() - 27. * scale),
+        Vec2::new(126., 24.) * scale,
+    )
+}
+
+/// The map button owns mouse presses over its hit area, including at high DPI.
+pub fn flight_map_hit(window: &Window) -> bool {
+    window.cursor_position().is_some_and(|pos| {
+        let (w, h) = (window.width(), window.height());
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
+        flight_map_tab(screen, hud_scale(w, h)).contains(Pos2::new(pos.x, pos.y))
+    })
+}
+
 /// Top-right close button rect, shared by painting and hit testing.
 fn close_button_rect(rect: Rect, s: f32) -> Rect {
     let top_h = 32.0 * s;
@@ -507,6 +526,8 @@ pub fn draw_hud(
     cameras: Query<(&Camera, &GlobalTransform), With<crate::OrbitCamera>>,
     inset: Query<&Visibility, With<crate::Inset>>,
     mut exit: MessageWriter<AppExit>,
+    mut flight_map: ResMut<FlightMap>,
+    replay: Option<Res<crate::replay::Replay>>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else {
         return;
@@ -570,6 +591,7 @@ pub fn draw_hud(
     if state.clean {
         return;
     }
+    flight_map.apply_seek(replay.as_deref().map_or(0, |r| r.seek_revision));
     let mut close_clicked = false;
     egui::Area::new(egui::Id::new("kestrel_hud"))
         .fixed_pos(screen.min)
@@ -625,6 +647,7 @@ pub fn draw_hud(
                 );
             }
             draw_hud_inner(&painter, rect, snap, trail.0, close_hover);
+            minimap::draw(ui, rect, s, snap, &mut flight_map);
         });
     if close_clicked {
         info!("HUD close button clicked: exiting");

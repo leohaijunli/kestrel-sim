@@ -109,6 +109,7 @@ fn main() {
         })
         .insert_resource(TrailEnabled(false))
         .init_resource::<TrailTracker>()
+        .init_resource::<hud::FlightMap>()
         .init_resource::<tiles::TreeBases>()
         .init_resource::<survey::Finishes>()
         .init_resource::<survey::Display>()
@@ -840,6 +841,10 @@ fn sim_time_control_keys(keys: Res<ButtonInput<KeyCode>>, control: Option<ResMut
 
 fn orbit_camera(
     settings: Res<shots::Settings>,
+    presentation: Res<Presentation>,
+    desk: Res<director::Desk>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    mut map_press: Local<bool>,
     sim: Option<Res<SimResource>>,
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -854,6 +859,16 @@ fn orbit_camera(
     };
     let dt = time.delta_secs();
 
+    if mouse.just_pressed(MouseButton::Left) {
+        *map_press = !presentation.clean
+            && !desk.grid
+            && window.single().is_ok_and(hud::flight_map_hit);
+    }
+    if !mouse.pressed(MouseButton::Left) {
+        *map_press = false;
+    }
+    let orbit_drag = mouse.pressed(MouseButton::Left) && !*map_press;
+
     if let Some(i) = shots::KEYS.iter().position(|k| keys.just_pressed(*k)) {
         cam.shot = Some(kestrel_sim::config::SHOTS[i].into());
         cam.follow_aircraft = true;
@@ -862,7 +877,7 @@ fn orbit_camera(
         cam.distance = settings.0.distance_m;
     }
     if cam.shot.is_some()
-        && (mouse.pressed(MouseButton::Left)
+        && (orbit_drag
             || mouse.pressed(MouseButton::Right)
             || [
                 KeyCode::Digit0,
@@ -1008,7 +1023,7 @@ fn orbit_camera(
     }
 
     // Mouse orbit (left button) using the accumulated motion delta.
-    if mouse.pressed(MouseButton::Left) {
+    if orbit_drag {
         let d = mouse_motion.delta;
         cam.yaw -= d.x * 0.005;
         cam.pitch = (cam.pitch + d.y * 0.005).clamp(-0.05, 1.4);

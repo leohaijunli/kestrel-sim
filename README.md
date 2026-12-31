@@ -29,6 +29,19 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 
 [Continuous Orbit Box60 report, QGC screenshots and curves](reports/x500-qgc-orbit/README.md)
 
+QGroundControl 5.1.5 uploaded and started the same 60 m task on PX4 SITL 1.18 for both backends. Both completed a continuous orbit, the box, RTL and automatic disarm. Rendering was disabled.
+
+| Latest paired run | KestrelSim | Gazebo Harmonic |
+|---|---:|---:|
+| Orbit attitude RMS, roll / pitch / yaw residual | 0.201° / 0.056° / 0.110° | 0.178° / 0.078° / 0.141° |
+| Orbit radius RMSE | 0.174 m | 0.241 m |
+| Box cross-track RMSE | 0.323 m | 0.513 m |
+| RTF | 1.002 | 0.944 |
+| Simulator and PX4 CPU, one logical core = 100% | 35.56% | 79.99% |
+| Host CPU steal | 19.00% | 29.54% |
+
+KestrelSim ran approximately in real time. Heartbeat timing bounds the RTF measurement to roughly one second at the interval edges. The unequal steal rates limit performance attribution in this single paired run.
+
 ## X500 open-loop dynamics verification
 
 [V&V 0.1 / 0.2 protocol and rerun instructions](docs/x500-vv.md) · [Interactive curves](reports/x500-vv-0.2/report.html) · [PDF](reports/x500-vv-0.2/report.pdf)
@@ -111,6 +124,8 @@ cargo build --release
 Runtime controls: `Space` pauses/resumes the simulation, `.` single-steps one
 tick while paused, `F11` toggles borderless fullscreen, `Esc` quits, `T`
 toggles the 3D flight-path trail.
+
+The native HUD's bottom-left **MAP** tab opens a north-up track and relative-altitude history for the primary vehicle. Click it again to collapse the panel. History is sampled up to 5 Hz in simulation time and starts over after a replay seek.
 
 ## Feature overview
 

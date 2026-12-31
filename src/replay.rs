@@ -13,6 +13,7 @@ pub struct Replay {
     end: f64,
     paused: bool,
     looping: bool,
+    pub(crate) seek_revision: u64,
 }
 
 fn speed(command: f32) -> f64 {
@@ -177,6 +178,7 @@ pub fn load(
         end,
         paused: crate::rail::enabled(),
         looping: false,
+        seek_revision: 0,
     });
     Ok(())
 }
@@ -208,6 +210,12 @@ pub fn advance(
             if r.looping && r.cursor >= r.end && r.end > r.start {
                 r.cursor = r.start + (r.cursor - r.start) % (r.end - r.start);
             }
+        }
+        if [KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Home]
+            .iter()
+            .any(|key| keys.just_pressed(*key))
+        {
+            r.seek_revision = r.seek_revision.wrapping_add(1);
         }
         if keys.just_pressed(KeyCode::ArrowLeft) {
             r.cursor -= 5.;
@@ -256,6 +264,7 @@ mod tests {
             end: 2.,
             paused: true,
             looping: false,
+            seek_revision: 0,
         };
         let angle = replay.angle(0, 1);
         replay.cursor = 0.1;
