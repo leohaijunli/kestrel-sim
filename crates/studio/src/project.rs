@@ -49,6 +49,17 @@ impl Project {
             Some(v) => v.to_string(),
         }
     }
+    pub fn field_home(&mut self) {
+        // Keep this stable even when the user changes the bundled example project.
+        for (key, value) in [
+            ("lat_deg", "48.55614"),
+            ("lon_deg", "-123.38194"),
+            ("alt_msl", "19.11"),
+        ] {
+            self.edits.insert(format!("/home/{key}"), value.into());
+        }
+    }
+
     pub fn draft(&self) -> Result<(Value, SimConfig), String> {
         // Patch only edited paths in the source document, keeping extensions and sparse defaults.
         let mut raw: Value = serde_json::from_str(self.original.trim_start_matches('\u{feff}'))
@@ -181,6 +192,21 @@ mod tests {
         fs::write(&p, v.to_string()).unwrap();
         (d, Project::open(p).unwrap())
     }
+    #[test]
+    fn field_home_persists_and_rejects_invalid_latitude() {
+        let (_dir, mut p) = sample();
+        p.field_home();
+        p.save().unwrap();
+        let mut p = Project::open(p.path).unwrap();
+        let home = p.draft().unwrap().1.home;
+        assert_eq!(
+            (home.lat_deg, home.lon_deg, home.alt_msl),
+            (48.55614, -123.38194, 19.11)
+        );
+        p.edits.insert("/home/lat_deg".into(), "91".into());
+        assert!(p.draft().is_err());
+    }
+
     #[test]
     fn sparse_scene_persists_independent_camera_slots() {
         let (_dir, mut project) = sample();

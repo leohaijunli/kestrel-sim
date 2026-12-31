@@ -249,6 +249,7 @@ impl Studio {
         }
         if section == 3 {
             body = body
+                .push(button("设置初始位置  ·  Home").on_press(Msg::Page(2)))
                 .push(text("滑轨弹射 → 爬升 → 定高巡航 12 s → 右转一圈"))
                 .push(text("高度 20–100 m    空速 10–35 m/s    坡度 10–40°").color(MUTED));
             if cfg!(target_os = "linux") {

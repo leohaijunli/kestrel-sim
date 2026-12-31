@@ -43,3 +43,14 @@ python -m unittest discover -s tools -p test_sitl.py
 ```
 
 本入口面向开发联调。带源时间戳和补丁校验的严格对照继续使用[专项流程](x500-p06.md)。Windows 与 WSL2 打包以及统一 HIL 核心见[后续计划](px4-developer-roadmap.md)。
+
+## 初始位置
+
+打开 Studio → 仿真环境 → 初始位置与环境，手动输入纬度、经度和地面海拔，或选「Saanich 试验场 · BC」（48.55614° N、123.38194° W、19.11 m MSL）。恢复已保存位置只撤回这三个字段。保存后重新启动，重新上传新生成的任务。地理原点由整个项目共享，机体相对偏移仍在 CAD 与初始状态中设置。切换坐标不会自动移动已有实景资产。
+
+```sh
+python tools/kestrel.py sitl x500 --home-from config/powered.json --qgc /path/to/QGroundControl
+python tools/kestrel.py sitl kestrel-e --home-from config/powered.json --qgc /path/to/QGroundControl
+```
+
+--home-from 只读取保存项目的 home。X500 在输出目录生成 x500.json 和 X500-Box60.plan。未指定时 X500 保留苏黎世基准配置。连续 Orbit 仍需配合任务助手，传入同一 home 的纬度、经度。

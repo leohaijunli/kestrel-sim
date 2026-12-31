@@ -59,7 +59,7 @@ const MUTED: Color = iced::color!(0xabbccd);
 const PAGES: [&str; 15] = [
     "项目概览",
     "仿真设置",
-    "环境与地形",
+    "初始位置与环境",
     "CAD 与初始状态",
     "JSBSim 动力学",
     "传感器",
@@ -76,6 +76,8 @@ const PAGES: [&str; 15] = [
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
 enum Msg {
+    FieldHome,
+    RestoreHome,
     Airframe(&'static str),
     Grid,
     Slot(usize),
@@ -755,6 +757,19 @@ impl Studio {
             }
             Msg::Close if !self.project.edits.is_empty() => self.closing = true,
             Msg::Close | Msg::Discard => return iced::exit(),
+            Msg::FieldHome | Msg::RestoreHome => {
+                self.invalidate();
+                self.props.clear();
+                self.selected = None;
+                self.group = "全部";
+                self.project.edits.retain(|k, _| !k.starts_with("/home/"));
+                if matches!(msg, Msg::FieldHome) {
+                    self.project.field_home();
+                    self.status = "已选择 Saanich 试验场，保存后下次启动生效".into();
+                } else {
+                    self.status = "已恢复项目保存的初始位置".into();
+                }
+            }
             Msg::Page(i) => {
                 self.page = i;
                 self.closing = false;
@@ -936,6 +951,29 @@ impl Studio {
         }
         Task::none()
     }
+    fn home_editor(&self) -> Element<'static, Msg> {
+        column![
+            text("初始位置  ·  项目 Home").color(BLUE),
+            row![
+                button("Saanich 试验场 · BC").on_press(Msg::FieldHome),
+                button("恢复已保存位置")
+                    .style(button::secondary)
+                    .on_press(Msg::RestoreHome)
+            ]
+            .spacing(10),
+            self.field("纬度  °  ·  北为正", "/home/lat_deg"),
+            self.field("经度  °  ·  东为正", "/home/lon_deg"),
+            self.field("地面海拔  m  ·  MSL", "/home/alt_msl"),
+            text(
+                "全机共用的地理原点。机体偏移与滑轨高度相对该点计算。保存后请重新生成并上传任务。"
+            )
+            .size(14)
+            .color(MUTED)
+        ]
+        .spacing(10)
+        .into()
+    }
+
     fn field(&self, label: &str, key: &str) -> Element<'static, Msg> {
         let v = self.project.value(key);
         let k = key.to_owned();
@@ -1180,14 +1218,14 @@ impl Studio {
                     .push(text("数据记录").color(BLUE));
                 &[("CSV 日志", "/log_csv"), ("UDP 快照", "/snapshot_udp")]
             }
-            2 => &[
-                ("纬度  °", "/home/lat_deg"),
-                ("经度  °", "/home/lon_deg"),
-                ("海拔  m", "/home/alt_msl"),
-                ("向北风速  m/s", "/wind_ned_mps/0"),
-                ("向东风速  m/s", "/wind_ned_mps/1"),
-                ("向下风速  m/s", "/wind_ned_mps/2"),
-            ],
+            2 => {
+                body = body.push(self.home_editor()).push(horizontal_rule(1));
+                &[
+                    ("向北风速  m/s", "/wind_ned_mps/0"),
+                    ("向东风速  m/s", "/wind_ned_mps/1"),
+                    ("向下风速  m/s", "/wind_ned_mps/2"),
+                ]
+            }
             12 => {
                 let i = self.slot;
                 let base = format!("/director/cameras/{i}");
@@ -1316,7 +1354,7 @@ impl Studio {
                 }
                 body = body
                     .push(presets)
-                    .push(text("大气与风场   /   平均风速在环境与地形中配置").color(BLUE));
+                    .push(text("大气与风场   /   平均风速在初始位置与环境中配置").color(BLUE));
                 &[
                     ("海平面气温  °C", "/weather/temperature_c"),
                     ("海平面气压  hPa", "/weather/pressure_hpa"),
@@ -1711,7 +1749,9 @@ impl Studio {
                         ]
                         .align_y(iced::Center),
                     );
-                body = body.push(text("初始状态  ·  NED").color(BLUE));
+                body = body
+                    .push(button("设置初始位置  ·  Home").on_press(Msg::Page(2)))
+                    .push(text("初始状态  ·  NED").color(BLUE));
                 &[
                     ("名称", "name"),
                     ("外观模型", "visual_model"),
@@ -2128,7 +2168,6 @@ impl Studio {
                 );
             }
             let heading = match *k {
-                "/home/lat_deg" => "地理原点",
                 "/wind_ned_mps/0" => "风速向量  ·  NED 正方向",
                 "fdm/model" => "动力学模型",
                 "fdm/root_dir" => "资源路径",

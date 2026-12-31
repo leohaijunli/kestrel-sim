@@ -6,7 +6,7 @@ import time
 from pymavlink import mavutil
 
 
-def fly_circle(ctl):
+def fly_circle(ctl, lat=47.3979711, lon=8.5461637):
     mav = mavutil.mavlink
     link = mavutil.mavlink_connection(
         "udpin:127.0.0.1:14540", source_system=253, source_component=191
@@ -15,8 +15,8 @@ def fly_circle(ctl):
     home = link.recv_match(type="HOME_POSITION", blocking=True, timeout=15)
     if (
         not home
-        or abs(home.latitude - 473979711) > 200
-        or abs(home.longitude - 85461637) > 200
+        or abs(home.latitude - round(lat * 1e7)) > 200
+        or abs(home.longitude - round(lon * 1e7)) > 200
     ):
         raise RuntimeError("Expected local Box60 simulator")
 
@@ -33,7 +33,7 @@ def fly_circle(ctl):
                 return
         raise TimeoutError(command)
 
-    end = time.monotonic() + 95
+    end = time.monotonic() + 240
     reached = False
     while time.monotonic() < end:
         msg = link.recv_match(type="MISSION_CURRENT", blocking=True, timeout=1)
@@ -42,7 +42,6 @@ def fly_circle(ctl):
             break
     if not reached:
         raise TimeoutError("orbit entry")
-    lat, lon = 47.3979711, 8.5461637
     center_e = 30.0
     center_lon = lon + math.degrees(center_e / (6378137 * math.cos(math.radians(lat))))
     # Clockwise, body forward tangent, 60 m above the accepted home.
@@ -80,7 +79,7 @@ def fly_circle(ctl):
         0,
         0,
     )
-    end = time.monotonic() + 120
+    end = time.monotonic() + 360
     previous = None
     total = 0.0
     begin = None

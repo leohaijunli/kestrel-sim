@@ -2,6 +2,7 @@
 import argparse
 import importlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +12,23 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def box_plan(home):
+    from px4_box60 import route
+    lat, lon = home["lat_deg"], home["lon_deg"]
+    items = []
+    for entry in route(lat, lon):
+        _, _, seq, frame, cmd, _, auto, a, b, c, yaw, x, y, z = entry
+        items.append(dict(type="SimpleItem", autoContinue=bool(auto), command=cmd,
+                          doJumpId=seq + 1, frame=frame, Altitude=z, AltitudeMode=1,
+                          AMSLAltAboveTerrain=None,
+                          params=[a, b, c, None if math.isnan(yaw) else yaw, x / 1e7, y / 1e7, z]))
+    return dict(fileType="Plan", groundStation="QGroundControl", version=1,
+                mission=dict(version=2, firmwareType=12, vehicleType=2, cruiseSpeed=5,
+                             hoverSpeed=5, plannedHomePosition=[lat, lon, home["alt_msl"] + .24],
+                             items=items), geoFence=dict(version=2, circles=[], polygons=[]),
+                rallyPoints=dict(version=2, points=[]))
 
 
 def check(args):
@@ -75,7 +93,15 @@ def x500(args, out):
                FLIGHT_SIM_PYTHON=sys.executable)
     env.update({"PX4_PARAM_" + k: str(v) for k, v in x500_params().items()})
     (out / "logs").mkdir()
-    cmd = [args.sim, "--config", ROOT / "config/x500_px4_gps.json", "--realtime"]
+    config = json.loads((ROOT / "config/x500_px4_gps.json").read_text())
+    if args.home_from:
+        config["home"] = read_home(args.home_from)
+    config_path = out / "x500.json"
+    config_path.write_text(json.dumps(config, indent=2))
+    plan = out / "X500-Box60.plan"
+    plan.write_text(json.dumps(box_plan(config["home"]), indent=2, allow_nan=False))
+    print("QGC plan:", plan, flush=True)
+    cmd = [args.sim, "--config", config_path, "--realtime"]
     if args.duration:
         cmd.extend(["--duration", str(args.duration)])
     children = []
@@ -118,10 +144,22 @@ def x500(args, out):
                     proc.wait()
 
 
+def read_home(path):
+    data = json.loads(path.read_text())
+    home = data.get("home", {}) if isinstance(data, dict) else {}
+    if not isinstance(home, dict) or not all(
+        type(home.get(k)) in (float, int) and math.isfinite(home[k])
+        for k in ("lat_deg", "lon_deg", "alt_msl")
+    ) or abs(home["lat_deg"]) >= 90 or abs(home["lon_deg"]) > 180:
+        raise ValueError(f"Invalid project home in {path}")
+    return home
+
+
 def main(command, argv):
     parser = argparse.ArgumentParser(prog=f"kestrel.py {command}")
     parser.add_argument("model", choices=["x500", "kestrel-e"])
     parser.add_argument("--px4", type=Path, default=os.getenv("PX4_BUILD"))
+    parser.add_argument("--home-from", type=Path, help="Use home from a Studio project")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--duration", type=int, help="X500 simulation seconds")
     mode = parser.add_mutually_exclusive_group()
@@ -135,6 +173,9 @@ def main(command, argv):
     args.sim = (Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) /
                 "release/kestrel_headless").resolve()
     try:
+        if args.home_from:
+            args.home_from = args.home_from.resolve()
+            print("Home", read_home(args.home_from))
         tags = check(args)
         if command == "doctor":
             return 0
@@ -147,6 +188,12 @@ def main(command, argv):
             x500(args, out)
         else:
             cmd = [sys.executable, "-u", ROOT / "python/fw_sitl.py", args.px4, out / "flight"]
+            if args.home_from:
+                config = json.loads((ROOT / "config/powered.json").read_text())
+                config["home"] = read_home(args.home_from)
+                cfg = out / "powered.json"
+                cfg.write_text(json.dumps(config, indent=2))
+                cmd.extend(["--config", cfg])
             if args.qgc:
                 cmd.extend(["--qgc", args.qgc])
             subprocess.run(cmd, check=True)
