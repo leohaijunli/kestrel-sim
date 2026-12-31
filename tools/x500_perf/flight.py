@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from pymavlink import mavutil
 from schedule import place_lockstep
+from continuous_orbit import fly_circle
 
 root = Path(__file__).resolve().parents[2]
 cli = argparse.ArgumentParser()
@@ -23,7 +24,13 @@ cli.add_argument(
     action="append",
     help="Linux CPU for Kestrel + PX4 feedback (repeat for a pool)",
 )
+cli.add_argument(
+    "--continuous-orbit", action="store_true",
+    help="replace the 24-waypoint circle with one native PX4 Orbit in local Kestrel SITL",
+)
 args = cli.parse_args()
+if args.continuous_orbit and args.stack != "kestrel":
+    cli.error("--continuous-orbit is supported only by the Kestrel SITL benchmark")
 if args.lockstep_cpu is not None:
     if args.stack != "kestrel" or not set(args.lockstep_cpu) <= os.sched_getaffinity(0):
         cli.error("expected a permitted CPU for Kestrel HIL")
@@ -170,6 +177,8 @@ while True:
     print(ctl("commander", "arm"), flush=True)
     wait_for("Takeoff detected", 25)
     Path("rates.txt").write_text(ctl("uorb", "top", "-1"))
+    if args.continuous_orbit:
+        fly_circle(ctl)
     wait_for("Disarmed by landing", 420)
     Path("end_time").write_text(str(time.monotonic()))
     time.sleep(4)
