@@ -94,11 +94,13 @@ P0、P1 表示本开发计划内的先后次序。现有物理参数工作台、
 
 ## 3. 开发与部署方案
 
+已实现的命令及限制见 [v0.9.0 开发版启动说明](sitl-090.md)。
+
 ### 统一启动和诊断
 
 选择配置时同时展示机型和控制来源。[默认配置](../config/kestrel_sim.json)和 [Box60](../config/box60.json)使用 F450 内置飞控，[PX4 Box60](../config/px4_box60.json)是 F450 HIL。[X500](../config/x500_px4_gps.json)与 [Kestrel-E](../config/powered.json)应有各自明确的 SITL 入口。
 
-**以下命令为接口草案，当前版本尚未提供。**
+**以下为目标接口草案。开发版使用 python tools/kestrel.py，具体参数见上方启动说明。**
 
 ```sh
 kestrel doctor

@@ -1,5 +1,7 @@
 # v0.8.4 · Kestrel-E 与 PX4 1.18 SITL 联调
 
+[v0.9.0 开发版统一启动器与环境检查](sitl-090.md)
+
 本试验使用 Linux、Python 3.12、JSBSim 1.3.3、pymavlink、pyulog 和 NumPy。先构建带 simulator_mavlink 和固定翼模块的 PX4 v1.18.0 SITL，再启动 QGroundControl，开启本机 UDP 14550 自动连接。使用空闲的 PX4 实例 0 和新目录。只用于仿真。请勿连接真实飞控。
 
 ## 从 Studio 启动

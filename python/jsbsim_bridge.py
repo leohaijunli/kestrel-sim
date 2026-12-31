@@ -123,7 +123,13 @@ class Vehicle:
     def _make_fdm(self):
         jsbsim = self.jsbsim
         spec = self.spec
-        fdm = jsbsim.FGFDMExec(None)
+        try:
+            root = jsbsim.get_default_root_dir()
+        except OSError:
+            # A relocated wheel may only expose its data alongside the module.
+            from pathlib import Path
+            root = str(Path(jsbsim.__file__).resolve().parent)
+        fdm = jsbsim.FGFDMExec(root)
         fdm.set_debug_level(0)
 
         root_dir = spec.get("root_dir")

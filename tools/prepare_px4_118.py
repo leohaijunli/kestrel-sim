@@ -25,6 +25,28 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def x500_params(native=False):
+    common = dict(
+        MPC_XY_CRUISE=5,
+        MPC_TKO_SPEED=3,
+        MPC_LAND_SPEED=0.7,
+        MPC_Z_V_AUTO_DN=1.5,
+        RTL_RETURN_ALT=60,
+        RTL_DESCEND_ALT=10,
+        RTL_LAND_DELAY=0,
+        NAV_ACC_RAD=2,
+        SIM_GPS_USED=10,
+        SENS_GPS0_DELAY=10,
+        SENS_GPS1_DELAY=10,
+        EKF2_MULTI_IMU=0,
+        SENS_IMU_MODE=1,
+    )
+    settings = dict(common, SIM_GZ_EN=int(native), SIM_BAT_DRAIN=1200, MPC_THR_HOVER=0.6)
+    if not native:
+        settings.update({f"PWM_MAIN_FUNC{i}": 100 + i for i in range(1, 5)})
+    return settings
+
+
 def prepare(px4, out, board, timing_patch=False, stages=False, lockstep=False):
     stages = stages or lockstep
     build = px4 / "build" / board
@@ -63,26 +85,9 @@ def prepare(px4, out, board, timing_patch=False, stages=False, lockstep=False):
     check = audit(gz)
     require(check["pinned"] and check["matched"] == len(check["checks"]) == 57, "X500 audit failed")
     params = {p["name"] for p in json.loads((build / "parameters.json").read_text())["parameters"]}
-    common = dict(
-        MPC_XY_CRUISE=5,
-        MPC_TKO_SPEED=3,
-        MPC_LAND_SPEED=0.7,
-        MPC_Z_V_AUTO_DN=1.5,
-        RTL_RETURN_ALT=60,
-        RTL_DESCEND_ALT=10,
-        RTL_LAND_DELAY=0,
-        NAV_ACC_RAD=2,
-        SIM_GPS_USED=10,
-        SENS_GPS0_DELAY=10,
-        SENS_GPS1_DELAY=10,
-        EKF2_MULTI_IMU=0,
-        SENS_IMU_MODE=1,
-    )
     cases = {}
     for name, native in [("x500-kestrel", False), ("x500-gazebo", True)]:
-        settings = dict(common, SIM_GZ_EN=int(native), SIM_BAT_DRAIN=1200, MPC_THR_HOVER=0.6)
-        if not native:
-            settings.update({f"PWM_MAIN_FUNC{i}": 100 + i for i in range(1, 5)})
+        settings = x500_params(native)
         require(not settings.keys() - params, f"Unknown parameters {settings.keys()-params}")
         env = dict(
             PX4_BUILD=str(build),
@@ -145,7 +150,7 @@ def prepare(px4, out, board, timing_patch=False, stages=False, lockstep=False):
     for k, default in (("EKF2_MULTI_IMU", 3), ("SENS_IMU_MODE", 0)):
         pattern = f"param set-default {k} {default}"
         require(body.count(pattern) == 1, f"Unexpected {k} default")
-        body = body.replace(pattern, f"param set-default {k} {common[k]}")
+        body = body.replace(pattern, f"param set-default {k} {settings[k]}")
     (staged / script).write_text(body)
     cases["x500-kestrel"]["env"]["PX4_TEST_ETC"] = str(staged)
     cases["x500-gazebo"]["env"]["PX4_TEST_ETC"] = str(build / "etc")

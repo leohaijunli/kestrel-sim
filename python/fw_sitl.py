@@ -90,7 +90,9 @@ class Link:
         self.g.setblocking(False)
         self.gs = M.MAVLink(self, srcSystem=254, srcComponent=190)
         self.ack = False
-        self.mode = 0
+        self.mode = self.submode = 0
+        self.checked = 0
+        self.request_tick = -250
         self.seq = -1
         self.prev = [0, 0, 0]
         self.armed = False
@@ -167,10 +169,10 @@ class Link:
                 self.tick([0, 0, -self.pad, 0, 0, 0, 0, self.elevation, 90], 0, None)
                 if qgc and self.k == 2000:
                     print("QGC: open Kestrel-E.plan, upload, then Start Mission", flush=True)
-                if self.armed and self.mode == 4:
+                if self.ready():
                     break
             else:
-                raise RuntimeError("Timed out waiting for PX4 to start Auto Mission")
+                raise RuntimeError(f"Mission timeout: armed={self.armed} mode={self.mode}/{self.submode} seq={self.seq} verified={self.checked}")
         except BaseException:
             self.close()
             raise
@@ -190,6 +192,34 @@ class Link:
     def coords(self, n, e):
         return coords(self.home, n, e)
 
+    def ready(self):
+        if not (self.armed and self.mode == 4 and self.submode == 4 and self.seq == 0):
+            self.checked = 0
+            return False
+        if not self.qgc and not self.ack:
+            return False
+        # QGC uploads on a different link. Read back the actual PX4 mission.
+        if self.checked == 3:
+            return True
+        if self.k - self.request_tick >= 125:
+            self.gs.mission_request_list_send(1, 1)
+            self.request_tick = self.k
+        return False
+
+    def verify_item(self, m):
+        cmd, n, e, radius = mission(self.route)[self.checked]
+        lat, lon = self.coords(n, e)
+        if not (m.command == cmd and m.frame in (3, 6)
+                and abs(m.x - lat) <= 2 and abs(m.y - lon) <= 2
+                and abs(m.z - (self.target - self.pad)) < 0.05
+                and (cmd != 17 or abs(m.param3 - radius) < 0.05)):
+            raise RuntimeError(f"Unexpected PX4 mission item {m.seq}")
+        self.checked += 1
+        if self.checked == 3:
+            self.gs.mission_ack_send(1, 1, 0)
+        else:
+            self.gs.mission_request_int_send(1, 1, self.checked)
+
     def ground(self):
         while True:
             try:
@@ -197,9 +227,23 @@ class Link:
             except BlockingIOError:
                 break
             for m in self.gs.parse_buffer(b) or []:
+                if (m.get_srcSystem(), m.get_srcComponent()) != (1, 1):
+                    continue
                 typ = m.get_type()
-                if typ == "HEARTBEAT" and m.get_srcComponent() == 1:
+                if (self.armed and self.checked < 3 and self.request_tick >= 0
+                        and getattr(m, "target_system", None) == 254
+                        and getattr(m, "target_component", 0) in (0, 190)
+                        and getattr(m, "mission_type", 0) == 0):
+                    if typ == "MISSION_COUNT":
+                        if m.count != 3:
+                            raise RuntimeError("Expected three Kestrel-E mission items")
+                        self.checked = 0
+                        self.gs.mission_request_int_send(1, 1, 0)
+                    elif typ == "MISSION_ITEM_INT" and m.seq == self.checked < 3:
+                        self.verify_item(m)
+                if typ == "HEARTBEAT":
                     self.mode = m.custom_mode >> 16 & 255
+                    self.submode = m.custom_mode >> 24 & 255
                 if (
                     not self.qgc
                     and typ in ["MISSION_REQUEST", "MISSION_REQUEST_INT"]
@@ -228,7 +272,7 @@ class Link:
                 if typ in ["MISSION_ACK", "COMMAND_ACK", "STATUSTEXT"]:
                     print(m)
         if not self.qgc and self.k % 250 == 0:
-            self.gs.heartbeat_send(18, 8, 0, 0, 4)
+            self.gs.heartbeat_send(M.MAV_TYPE_GCS, 8, 0, 0, 4)
             if self.k >= 2000 and not self.ack:
                 self.gs.mission_count_send(1, 1, 3)
             elif self.ack and not self.armed and self.k >= 3500:
@@ -297,6 +341,8 @@ class Link:
             if not buf:
                 raise ConnectionError
             for m in self.h.parse_buffer(buf) or []:
+                if (m.get_srcSystem(), m.get_srcComponent()) != (1, 1):
+                    continue
                 if m.get_type() == "HIL_ACTUATOR_CONTROLS" and (
                     self.k < 2000 or m.time_usec >= t
                 ):
@@ -405,6 +451,7 @@ if __name__ == "__main__":
         link = Link(cfg, args.out, args.build.resolve(), args.pace, args.route,
                     qgc=args.qgc is not None, stop=stop)
         report = simulate(cfg, args.out / "flight.csv", Flight(cfg["powered"], link))
+        report.update(home=cfg["home"], target_m=link.target, planned_laps=1 if args.qgc else 2)
         (args.out / "release.json").write_text(json.dumps(report, indent=2))
     except InterruptedError:
         raise SystemExit(130)

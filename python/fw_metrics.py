@@ -17,6 +17,15 @@ def crossing(angle, xy, target):
     )
 
 
+def orbit_crossings(angle, pos, meta):
+    first = crossing(angle, pos, 360)
+    laps = meta.get("planned_laps", 2 if meta["turn_deg"] >= 720 else 1)
+    if laps not in (1, 2) or not 360 * laps <= meta["turn_deg"] < 360 * laps + 1:
+        raise ValueError("Incomplete orbit")
+    second = crossing(angle, pos, 720) if laps == 2 else None
+    return first, second, laps
+
+
 def measure(root):
     read = lambda name: np.genfromtxt(root / name, delimiter=",", names=True)
     track = read("flight.csv")
@@ -29,8 +38,8 @@ def measure(root):
     pos = np.column_stack((track["pos_e_m"], track["pos_n_m"]))
     yaw = np.unwrap(np.deg2rad(track["yaw_deg"][i:]))
     angle = np.rad2deg(yaw - yaw[0])
-    first = crossing(angle, pos[i:], 360)
-    second = crossing(angle, pos[i:], 720)
+    first, second, laps = orbit_crossings(angle, pos[i:], meta)
+    home = meta.get("home", dict(lat_deg=48.55614, lon_deg=-123.38194))
     distance = lambda x, y: float(np.linalg.norm(x - y))
     paths = list(root.glob("*.ulg")) or list((root / "log").rglob("*.ulg"))
     if len(paths) != 1:
@@ -66,19 +75,19 @@ def measure(root):
     lat = float(nav["current.lat"][idx])
     lon = float(nav["current.lon"][idx])
     center = [
-        (lon + 123.38194) * 111320 * np.cos(np.deg2rad(48.55614)),
-        (lat - 48.55614) * 111200,
+        (lon - home["lon_deg"]) * 111320 * np.cos(np.deg2rad(home["lat_deg"])),
+        (lat - home["lat_deg"]) * 111200,
     ]
     radius = abs(float(nav["current.loiter_radius"][idx]))
     radial = np.linalg.norm(pos - center, axis=1) - radius
     results = dict(
         entry_gap_m=distance(first, pos[i]),
-        repeat_gap_m=distance(first, second),
+        repeat_gap_m=distance(first, second) if second is not None else None,
         center_en_m=center,
         radius_m=radius,
         entry_position=pos[i].tolist(),
         turn1=first.tolist(),
-        turn2=second.tolist(),
+        turn2=second.tolist() if second is not None else None,
         nav_states=np.unique(status["nav_state"][armed]).tolist(),
         failsafe_samples=int(status["failsafe"][armed].sum()),
         gcs_lost=int(status["gcs_connection_lost"][armed].sum()),
@@ -105,7 +114,7 @@ def measure(root):
     results["ulog_dropouts"] = len(log.dropouts)
     results["px4_orbit_setpoint_s"] = (float(nav["timestamp"][idx]) - timestamp) / 1e6
     results["first_turn_s"] = float(crossing(angle, t[i:], 360))
-    results["second_turn_s"] = float(crossing(angle, t[i:], 720))
+    results["second_turn_s"] = float(crossing(angle, t[i:], 720)) if laps == 2 else None
     for name in (
         "tecs_status",
         "fixed_wing_lateral_guidance_status",
@@ -135,8 +144,11 @@ def measure(root):
         ("entry_lap", (t >= meta["orbit_s"]) & (t < t[i + np.argmax(angle >= 360)])),
         ("repeat_lap", t >= t[i + np.argmax(angle >= 360)]),
     ]:
+        if name == "repeat_lap" and laps == 1:
+            results[name] = None
+            continue
         results[name] = dict(
-            height_error=stats(-track["pos_d_m"][mask] - 60),
+            height_error=stats(-track["pos_d_m"][mask] - meta.get("target_m", 60)),
             speed=stats(
                 np.sqrt(
                     sum(track[k][mask] ** 2 for k in ["vn_mps", "ve_mps", "vd_mps"])

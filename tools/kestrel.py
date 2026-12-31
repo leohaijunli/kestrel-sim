@@ -4,12 +4,14 @@
 Wraps the existing tools/*.py scripts and cargo invocations behind one
 command so a new contributor only has to remember
 `python tools/kestrel.py <subcommand>` instead of each script's own flags.
-Every subcommand just shells out to the existing tool/cargo command
+Legacy subcommands shell out to the existing tool/cargo command
 unchanged - this is a discoverability layer, not a reimplementation, so all
 existing per-script documentation (README.md, --help on each script) still
 applies.
 
 Usage:
+    python tools/kestrel.py doctor x500 --px4 BUILD
+    python tools/kestrel.py sitl kestrel-e --px4 BUILD
     python tools/kestrel.py setup                 # setup_env.py --setup venv terrain build
     python tools/kestrel.py terrain                # fetch_scene.py
     python tools/kestrel.py build [extra cargo args]
@@ -86,6 +88,9 @@ def main() -> int:
         print(__doc__)
         return 0 if argv else 1
     name, rest = argv[0], argv[1:]
+    if name in ("doctor", "sitl"):
+        from sitl import main as sitl_main
+        return sitl_main(name, rest)
     handler = SUBCOMMANDS.get(name)
     if handler is None:
         print(
