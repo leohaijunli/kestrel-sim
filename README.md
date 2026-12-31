@@ -25,6 +25,26 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 > HITL (physical flight-controller hardware) has not been tested yet;
 > reports of what worked or didn't are still very welcome.
 
+## Kestrel-E fixed-wing SITL from Studio
+
+On Linux, open `config/powered.json` in Studio. Go to **Physical Parameters → Test Mission**, enter the PX4 1.18 SITL build directory and QGroundControl executable, and select **Save and Start PX4 + QGC**. In QGC, open and upload the generated `Kestrel-E.plan`, then return to Fly and hold **Start Mission**. Studio archives the flight and shuts down its PX4 and QGC processes after one right-hand orbit. [Setup and dependencies](docs/fw-sitl.md#从-studio-启动)
+
+Two flights were uploaded and started from QGroundControl 5.1.5 with PX4 SITL 1.18.0 and JSBSim 1.3.3 at 250 Hz. Both completed rail launch, climb, cruise at the 60 m target and one right-hand orbit. The second run also verified that Studio reported completion. The figures below are from the first run, with altitude measured in JSBSim relative to the test field.
+
+| Phase | Measured result |
+| --- | --- |
+| Rail exit | 1.85 s after simulation start at 20.00 m/s |
+| Climb | Peak altitude 63.20 m |
+| Cruise | Entered at 19.67 s. Mean altitude 59.58 m |
+| Right orbit | Entered at 33.08 s. Altitude 59.17–59.96 m. Turned 360.03° |
+| End of run | 66.19 s |
+
+![Studio's fixed-wing PX4 and QGC launch controls](docs/images/kestrel-e-qgc/studio-entry.png)
+
+![Live QGroundControl views of rail exit, climb, cruise and right orbit](docs/images/kestrel-e-qgc/qgc-mission.jpg)
+
+![Native Bevy replay with HUD from the same flight](docs/images/kestrel-e-qgc/bevy-replay.jpg)
+
 ## X500 closed-loop QGroundControl comparison
 
 [Continuous Orbit Box60 report, QGC screenshots and curves](reports/x500-qgc-orbit/README.md)
@@ -125,7 +145,7 @@ Runtime controls: `Space` pauses/resumes the simulation, `.` single-steps one
 tick while paused, `F11` toggles borderless fullscreen, `Esc` quits, `T`
 toggles the 3D flight-path trail.
 
-The native HUD's bottom-left **MAP** tab opens a north-up track and relative-altitude history for the primary vehicle. Click it again to collapse the panel. History is sampled up to 5 Hz in simulation time and starts over after a replay seek.
+The native HUD's bottom-left **MAP** tab opens a north-up track and relative-altitude history for the primary vehicle. Click it again to collapse the panel. History is sampled up to 5 Hz in simulation time and starts over after a replay seek. [HUD minimap screenshot](docs/images/hud-minimap.jpg)
 
 ## Feature overview
 

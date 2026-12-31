@@ -126,6 +126,9 @@ enum Msg {
     Save,
     Undo,
     Launch,
+    LaunchWingSitl,
+    Px4Build(String),
+    QgcExecutable(String),
     Stop,
     Tick,
     Resolution(String),
@@ -172,6 +175,9 @@ struct Studio {
     vehicle: usize,
     status: String,
     child: Option<Child>,
+    wing_sitl: Option<PathBuf>,
+    px4_build: String,
+    qgc_executable: String,
     output: Option<PathBuf>,
     resolution: String,
     samples: String,
@@ -287,6 +293,9 @@ fn main() -> iced::Result {
                     vehicle: 0,
                     status: String::new(),
                     child: None,
+                    wing_sitl: None,
+                    px4_build: std::env::var("PX4_BUILD").unwrap_or_default(),
+                    qgc_executable: std::env::var("QGC_EXECUTABLE").unwrap_or_default(),
                     output: None,
                     resolution: "1280x720".into(),
                     samples: "4".into(),
@@ -872,19 +881,37 @@ impl Studio {
                 }
             }
             Msg::Launch => self.status = self.launch(false, false, false).err().unwrap_or_default(),
+            Msg::Px4Build(path) => self.px4_build = path,
+            Msg::QgcExecutable(path) => self.qgc_executable = path,
+            Msg::LaunchWingSitl => {
+                if let Err(error) = self.launch_wing_sitl() {
+                    self.status = error;
+                }
+            }
             Msg::Tick => {
                 if let Some(child) = &mut self.child {
                     match child.try_wait() {
                         Ok(Some(code)) => {
-                            self.status = match self.output.take() {
-                                Some(path) if code.success() && path.is_file() => {
-                                    format!("已导出 {}", path.display())
+                            self.status = if let Some(path) = self.wing_sitl.take() {
+                                match code.code() {
+                                    Some(0) => format!("固定翼联调完成 · {}", path.display()),
+                                    Some(130) => "已停止固定翼联调".into(),
+                                    _ => format!(
+                                        "固定翼联调失败 · {}",
+                                        path.join("sitl.log").display()
+                                    ),
                                 }
-                                Some(path) => format!(
-                                    "导出未完成，详见 {}",
-                                    path.with_extension("log").display()
-                                ),
-                                None => format!("仿真结束  {code}"),
+                            } else {
+                                match self.output.take() {
+                                    Some(path) if code.success() && path.is_file() => {
+                                        format!("已导出 {}", path.display())
+                                    }
+                                    Some(path) => format!(
+                                        "导出未完成，详见 {}",
+                                        path.with_extension("log").display()
+                                    ),
+                                    None => format!("仿真结束  {code}"),
+                                }
                             };
                             self.child = None;
                             if self.page == 10 && self.review.is_none() && code.success() {

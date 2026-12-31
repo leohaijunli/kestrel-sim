@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from fw_metrics import crossing
-from fw_sitl import decode, Flight
+from fw_sitl import coords, decode, Flight, qgc_plan
 from types import SimpleNamespace
 import io
 import json
@@ -27,10 +27,22 @@ class IntegrationTests(unittest.TestCase):
             crossing(a, np.column_stack((a, a)), 720), [720, 720]
         )
 
+    def test_qgc_plan_uses_local_coordinates_and_home_relative_height(self):
+        cfg = json.loads((ROOT / "config/powered.json").read_text())
+        items = qgc_plan(cfg, "local")["mission"]["items"]
+        self.assertEqual([item["command"] for item in items], [22, 16, 17])
+        for item in items:
+            self.assertEqual(item["frame"], 6)
+            self.assertAlmostEqual(item["params"][-1], 58.95)
+        self.assertEqual(items[-1]["params"][2], 90)
+        self.assertEqual(items[-1]["params"][4:6],
+                         [n / 1e7 for n in coords(cfg["home"], -90, 600)])
+
     def test_stop_on_stale_or_disarmed(self):
         cfg = json.loads((ROOT / "config/powered.json").read_text())
         link = SimpleNamespace(
             armed=True,
+            qgc=False,
             k=1,
             reply=996000,
             commands=[0.5, 0, 0, 0],

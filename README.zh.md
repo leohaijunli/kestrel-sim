@@ -6,6 +6,26 @@
 
 KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
+## Studio 固定翼 PX4 SITL 与 QGroundControl 联调
+
+在 Linux 上用 Studio 打开 `config/powered.json`，进入「物理参数工作台 → 试飞任务」，填写 PX4 1.18 SITL 构建目录和 QGroundControl 可执行文件，点击「保存并启动 PX4 + QGC」。在 QGC 打开并上传生成的 `Kestrel-E.plan`，返回 Fly 后长按 **Start Mission**。完成一圈右盘旋后，Studio 归档轨迹并退出本次启动的 PX4 和 QGC。[启动说明与依赖](docs/fw-sitl.md#从-studio-启动)
+
+使用 QGroundControl 5.1.5 上传并启动两次试飞，配合 PX4 SITL 1.18.0 和 JSBSim 1.3.3，以 250 Hz 完成滑轨弹射、爬升、60 m 定高巡航和一圈右盘旋。第二轮还验证了 Studio 正确显示联调完成。下表和飞行截图取自首轮，高度采用 JSBSim 相对试验场的真值。
+
+| 阶段 | 实测结果 |
+| --- | --- |
+| 滑轨离轨 | 仿真开始后 1.85 s，离轨速度 20.00 m/s |
+| 爬升 | 峰值高度 63.20 m |
+| 定高巡航 | 19.67 s 进入巡航，平均高度 59.58 m |
+| 右盘旋 | 33.08 s 进入盘旋，高度 59.17–59.96 m，累计转向 360.03° |
+| 试验结束 | 66.19 s |
+
+![Studio 固定翼工作台的 PX4 与 QGC 启动入口](docs/images/kestrel-e-qgc/studio-entry.png)
+
+![QGroundControl 实测画面，依次为离轨、爬升、巡航和右盘旋](docs/images/kestrel-e-qgc/qgc-mission.jpg)
+
+![同次试飞的原生 Bevy 回放，保留 HUD](docs/images/kestrel-e-qgc/bevy-replay.jpg)
+
 ## X500 闭环 QGroundControl 对照
 
 [60 m 连续 Orbit、Box 与返航降落报告，含 QGC 截图和曲线](reports/x500-qgc-orbit/README.md)
@@ -124,7 +144,7 @@ $env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
 
 - 窗口标题 `KestrelSim`，默认 1280×720，可自由缩放；`F11` 切换无边框全屏，`Esc` 退出。
 - 时间控制：`Space` 暂停/恢复仿真，`.`（句点）在暂停状态下单步推进一个仿真周期。
-- 原生 HUD 底栏左侧的 **MAP** 按钮可展开或收纳小地图，显示主飞行器的北向朝上轨迹与相对高度历史。轨迹按仿真时间最高以 5 Hz 采样，回放跳转后重新记录。
+- 原生 HUD 底栏左侧的 **MAP** 按钮可展开或收纳小地图，显示主飞行器的北向朝上轨迹与相对高度历史。轨迹按仿真时间最高以 5 Hz 采样，回放跳转后重新记录。 [HUD 小地图运行截图](docs/images/hud-minimap.jpg)
 - 左下角叠加机头摄像头（离屏渲染）画面；当前仅用于画面预览，尚未做 GPU→CPU 回读供外部视觉算法或 MAVLink 视频流消费。机头摄像头位置/朝向为近似值，可按需要调整。
 - IBL 环境光照：当前仓库未附带 `assets/environment/diffuse.ktx2` 与 `assets/environment/specular.ktx2`，缺失时自动回退为方向光 + 环境光（日志会提示资源缺失，不影响运行）；放入这两个 ktx2 文件即可启用金属漆面反射。
 - 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
@@ -256,10 +276,6 @@ Windows 使用 --binary target/release/kestrel-sim.exe。--start 和 --seconds �
 ## v0.8.5 地景与数据边界
 
 [M 键标注覆盖范围，N 键按需加载高清影像](docs/saanich-085.md)
-
-## v0.8.4 固定翼 PX4 SITL
-
-[运行 Kestrel-E 弹射、巡航与两圈盘旋，核对 TECS、NPFG 及航迹误差](docs/fw-sitl.md)
 
 ## v0.8.3 动力固定翼
 

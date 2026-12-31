@@ -93,6 +93,57 @@ impl Studio {
         info.push(text("无风 · 标准海平面密度").size(13).color(MUTED))
             .into()
     }
+    pub fn launch_wing_sitl(&mut self) -> Result<(), String> {
+        if !cfg!(target_os = "linux") {
+            return Err("固定翼 PX4 SITL 联调需要 Linux".into());
+        }
+        if self.child.is_some() {
+            return Err("已有任务运行中".into());
+        }
+        let (doc, _) = self.project.draft()?;
+        if doc.get("powered").is_none() {
+            return Err("请打开 Kestrel-E 动力固定翼项目".into());
+        }
+        check(&doc)?;
+        let build = PathBuf::from(self.px4_build.trim());
+        if !build.join("bin/px4").is_file()
+            || !build.join("etc/init.d-posix/px4-rc.mavlinksim").is_file()
+        {
+            return Err("请选择包含 MAVLink 模拟器的 PX4 1.18 SITL 构建目录".into());
+        }
+        let qgc = PathBuf::from(self.qgc_executable.trim());
+        if !qgc.is_file() {
+            return Err("请填写 QGroundControl 可执行文件路径".into());
+        }
+        self.project.save()?;
+        let config = runs::prepare(&self.project)?;
+        let directory = config.parent().unwrap();
+        let log = std::fs::File::create(directory.join("sitl.log")).map_err(|e| e.to_string())?;
+        self.child = Some(
+            Command::new(python())
+                .arg("-u")
+                .arg(root().join("python/fw_sitl.py"))
+                .arg(build)
+                .arg(directory)
+                .arg("--config")
+                .arg(&config)
+                .arg("--qgc")
+                .arg(qgc)
+                .arg("--studio-pipe")
+                .stdin(std::process::Stdio::piped())
+                .stderr(log.try_clone().map_err(|e| e.to_string())?)
+                .stdout(log)
+                .spawn()
+                .map_err(|e| e.to_string())?,
+        );
+        self.wing_sitl = Some(directory.to_owned());
+        self.status = format!(
+            "在 QGC 导入并上传 {}",
+            directory.join("Kestrel-E.plan").display()
+        );
+        Ok(())
+    }
+
     pub fn wing_editor(&self) -> Element<'static, Msg> {
         let mut tabs = row![].spacing(8);
         let section = self.physics_section.min(3);
@@ -200,6 +251,26 @@ impl Studio {
             body = body
                 .push(text("滑轨弹射 → 爬升 → 定高巡航 12 s → 右转一圈"))
                 .push(text("高度 20–100 m    空速 10–35 m/s    坡度 10–40°").color(MUTED));
+            if cfg!(target_os = "linux") {
+                body = body
+                    .push(horizontal_rule(1))
+                    .push(text("PX4 1.18 SITL 与 QGroundControl").size(18))
+                    .push(
+                        text_input("PX4 SITL 构建目录", &self.px4_build)
+                            .on_input(Msg::Px4Build)
+                            .padding(7),
+                    )
+                    .push(
+                        text_input("QGroundControl 可执行文件", &self.qgc_executable)
+                            .on_input(Msg::QgcExecutable)
+                            .padding(7),
+                    )
+                    .push(
+                        button("保存并启动 PX4 + QGC")
+                            .on_press_maybe(self.child.is_none().then_some(Msg::LaunchWingSitl)),
+                    )
+                    .push(text("在 QGC 打开生成的 Kestrel-E.plan，上传后启动任务。联调空速为 19 m/s，右盘旋半径为 90 m。").size(14).color(MUTED));
+            }
         }
         body.push(
             text("保存并启动后计算航迹。场景加载完成后按空格回放。")

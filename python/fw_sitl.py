@@ -2,6 +2,8 @@
 
 import random
 import math, socket, os, time, json, subprocess, argparse
+import sys
+from threading import Event, Thread
 from pathlib import Path
 from pymavlink.dialects.v20 import common as M
 from powered import Pilot
@@ -15,9 +17,60 @@ def decode(u):
     return values
 
 
+def mission(route):
+    east = 1800 if route == "east" else 600
+    if route == "north":
+        return [(22, 0, 330, 0), (16, 1780, 510, 0), (17, 1800, 600, 90)]
+    return [(22, 0, 330, 0), (16, 0, east - 20, 0), (17, -90, east, 90)]
+
+
+def coords(home, n, e):
+    lat = home["lat_deg"]
+    return round((lat + n / 111200) * 1e7), round(
+        (home["lon_deg"] + e / (111320 * math.cos(math.radians(lat)))) * 1e7
+    )
+
+
+def qgc_plan(cfg, route):
+    home = cfg["home"]
+    pad = cfg["rail"]["cg_height_m"]
+    altitude = cfg["powered"]["altitude_m"] - pad
+    items = []
+    for index, (command, north, east, radius) in enumerate(mission(route), 1):
+        lat, lon = coords(home, north, east)
+        items.append(dict(
+            type="SimpleItem", autoContinue=True, command=command, doJumpId=index,
+            frame=6, params=[10 if command == 22 else 0, 0, radius, None,
+                             lat / 1e7, lon / 1e7, altitude],
+            Altitude=altitude, AltitudeMode=1, AMSLAltAboveTerrain=None,
+        ))
+    return dict(
+        fileType="Plan", groundStation="QGroundControl", version=1,
+        mission=dict(
+            version=2, firmwareType=12, vehicleType=1,
+            cruiseSpeed=19, hoverSpeed=5, globalPlanAltitudeMode=1, items=items,
+            plannedHomePosition=[home["lat_deg"], home["lon_deg"], home["alt_msl"] + pad],
+        ),
+        geoFence=dict(version=2, circles=[], polygons=[]),
+        rallyPoints=dict(version=2, points=[]),
+    )
+
+
+def terminate(proc):
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(4)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 class Link:
-    def __init__(self, cfg, out, build, pace, route="local"):
+    def __init__(self, cfg, out, build, pace, route="local", qgc=False, stop=None):
         self.route = route
+        self.qgc = qgc
+        self.stop = stop
         if not math.isfinite(pace) or pace <= 0:
             raise ValueError("Invalid pace")
         self.pad = cfg["rail"]["cg_height_m"]
@@ -109,12 +162,15 @@ class Link:
             )
             self.start = time.monotonic()
             server.close()
-            for i in range(7000):
+            deadline = self.start + 240
+            while (time.monotonic() < deadline if qgc else self.k < 7000):
                 self.tick([0, 0, -self.pad, 0, 0, 0, 0, self.elevation, 90], 0, None)
+                if qgc and self.k == 2000:
+                    print("QGC: open Kestrel-E.plan, upload, then Start Mission", flush=True)
                 if self.armed and self.mode == 4:
                     break
             else:
-                raise RuntimeError("not ready")
+                raise RuntimeError("Timed out waiting for PX4 to start Auto Mission")
         except BaseException:
             self.close()
             raise
@@ -126,21 +182,13 @@ class Link:
             self.h.file.close()
         if hasattr(self, "s"):
             self.s.close()
-        self.proc.terminate()
-        try:
-            self.proc.wait(4)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait()
+        terminate(self.proc)
 
     def write(self, b):
         return self.g.sendto(b, ("127.0.0.1", 14580))
 
     def coords(self, n, e):
-        lat = self.home["lat_deg"]
-        return round((lat + n / 111200) * 1e7), round(
-            (self.home["lon_deg"] + e / (111320 * math.cos(math.radians(lat)))) * 1e7
-        )
+        return coords(self.home, n, e)
 
     def ground(self):
         while True:
@@ -153,16 +201,11 @@ class Link:
                 if typ == "HEARTBEAT" and m.get_srcComponent() == 1:
                     self.mode = m.custom_mode >> 16 & 255
                 if (
-                    typ in ["MISSION_REQUEST", "MISSION_REQUEST_INT"]
+                    not self.qgc
+                    and typ in ["MISSION_REQUEST", "MISSION_REQUEST_INT"]
                     and m.target_system == 254
                 ):
-                    east = 1800 if self.route == "east" else 600
-                    north = self.route == "north"
-                    cmd, n, e, r = [
-                        (22, 0, 330, 0),
-                        (16, 1780, 510, 0) if north else (16, 0, east - 20, 0),
-                        (17, 1800, 600, 90) if north else (17, -90, east, 90),
-                    ][m.seq]
+                    cmd, n, e, r = mission(self.route)[m.seq]
                     self.gs.mission_item_int_send(
                         1,
                         1,
@@ -184,7 +227,7 @@ class Link:
                     self.seq = m.seq
                 if typ in ["MISSION_ACK", "COMMAND_ACK", "STATUSTEXT"]:
                     print(m)
-        if self.k % 250 == 0:
+        if not self.qgc and self.k % 250 == 0:
             self.gs.heartbeat_send(18, 8, 0, 0, 4)
             if self.k >= 2000 and not self.ack:
                 self.gs.mission_count_send(1, 1, 3)
@@ -192,6 +235,8 @@ class Link:
                 self.gs.command_long_send(1, 1, 300, 0, 0, 0, 0, 0, 0, 0, 0)
 
     def tick(self, state, accel, f):
+        if self.stop is not None and self.stop.is_set():
+            raise InterruptedError("Stopped by Studio")
         n, e, d, vn, ve, vd, *ang = state
 
         a, b, c = map(math.radians, ang)
@@ -320,7 +365,7 @@ class Flight(Pilot):
                 self.phase = "ORBIT"
             self.angle += math.radians(math.remainder(state[8] - self.last, 360))
         self.last = state[8]
-        self.complete = self.angle >= 2 * math.tau
+        self.complete = self.angle >= (1 if self.link.qgc else 2) * math.tau
 
 
 if __name__ == "__main__":
@@ -329,12 +374,42 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--pace", type=float, default=1)
     parser.add_argument("--route", choices=["local", "east", "north"], default="local")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/powered.json")
+    parser.add_argument("--qgc", type=Path, help="QGroundControl executable; pilot uploads and starts the plan")
+    parser.add_argument("--studio-pipe", action="store_true")
     args = parser.parse_args()
-    cfg = json.loads((ROOT / "config/powered.json").read_text())
-    args.out.mkdir(parents=True)
-    link = Link(cfg, args.out, args.build.resolve(), args.pace, args.route)
+    cfg = json.loads(args.config.read_text())
+    if not args.studio_pipe:
+        args.out.mkdir(parents=True)
+    stop = None
+    if args.studio_pipe:
+        stop = Event()
+        def watch_stdin():
+            # Avoid a buffered stdin lock held by a daemon during interpreter shutdown.
+            os.read(sys.stdin.fileno(), 1)
+            stop.set()
+        Thread(target=watch_stdin, daemon=True).start()
+    qgc = link = None
     try:
+        if args.qgc:
+            header = args.build / "src/lib/version/build_git_version.h"
+            if '#define PX4_GIT_TAG_STR "v1.18.' not in header.read_text():
+                raise RuntimeError("Expected a PX4 v1.18 SITL build")
+            plan = args.out / "Kestrel-E.plan"
+            plan.write_text(json.dumps(qgc_plan(cfg, args.route), indent=2))
+            print(f"QGC plan: {plan}", flush=True)
+            with (args.out / "qgc.log").open("w") as log:
+                qgc = subprocess.Popen(
+                    [args.qgc.resolve()], cwd=args.out, stdout=log, stderr=subprocess.STDOUT,
+                )
+        link = Link(cfg, args.out, args.build.resolve(), args.pace, args.route,
+                    qgc=args.qgc is not None, stop=stop)
         report = simulate(cfg, args.out / "flight.csv", Flight(cfg["powered"], link))
         (args.out / "release.json").write_text(json.dumps(report, indent=2))
+    except InterruptedError:
+        raise SystemExit(130)
     finally:
-        link.close()
+        if link:
+            link.close()
+        if qgc:
+            terminate(qgc)

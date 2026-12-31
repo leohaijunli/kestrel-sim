@@ -2,6 +2,14 @@
 
 本试验使用 Linux、Python 3.12、JSBSim 1.3.3、pymavlink、pyulog 和 NumPy。先构建带 simulator_mavlink 和固定翼模块的 PX4 v1.18.0 SITL，再启动 QGroundControl，开启本机 UDP 14550 自动连接。使用空闲的 PX4 实例 0 和新目录。只用于仿真。请勿连接真实飞控。
 
+## 从 Studio 启动
+
+在 Linux 上打开 `config/powered.json`，进入「物理参数工作台 → 试飞任务」。填写 PX4 1.18 SITL 构建目录（含 `bin/px4`）和 QGroundControl 可执行文件。也可用 `PX4_BUILD` 和 `QGC_EXECUTABLE` 预填路径。使用 `FLIGHT_SIM_PYTHON` 选择已安装下列依赖的 Python 环境。
+
+点击「保存并启动 PX4 + QGC」。Studio 保存配置并启动联调，在项目 `logs/powered/<运行编号>/` 下生成 `Kestrel-E.plan`，底栏显示实际位置。QGC 显示 Ready 后，在 Plan 中打开并上传该文件，返回 Fly 长按 **Start Mission**。PX4 收到 QGC 命令后开始弹射、爬升、巡航及右盘旋。联调沿用工作台的机体、气动参数和目标高度，空速为 19 m/s，盘旋半径为 90 m。完成一圈后自动保存仿真轨迹和 PX4 ULog，并结束本次启动的 PX4 和 QGC。运行中可点击 Studio 的「停止仿真」。
+
+## 命令行回归
+
 ```sh
 python -m pip install -r python/requirements-fw-sitl.txt
 python python/fw_sitl.py /path/to/PX4-Autopilot/build/px4_sitl_default logs/fw84
