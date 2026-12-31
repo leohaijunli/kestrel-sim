@@ -6,6 +6,10 @@
 
 KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
+## X500 闭环 QGroundControl 对照
+
+[60 m 连续 Orbit、Box 与返航降落报告，含 QGC 截图和曲线](reports/x500-qgc-orbit/README.md)
+
 ## X500 开环动力学验证
 
 [V&V 0.1 / 0.2 协议与复跑说明](docs/x500-vv.md) · [交互曲线与误差](reports/x500-vv-0.2/report.html) · [PDF 报告](reports/x500-vv-0.2/report.pdf)

@@ -1,0 +1,50 @@
+{
+  "KestrelSim": {
+    "item_count": 31,
+    "mission_accepted": true,
+    "qgc_arm": {
+      "mavpackettype": "COMMAND_LONG",
+      "target_system": 1,
+      "target_component": 1,
+      "command": 400,
+      "confirmation": 255,
+      "param1": 1.0,
+      "param2": 0.0,
+      "param3": 0.0,
+      "param4": 0.0,
+      "param5": 0.0,
+      "param6": 0.0,
+      "param7": 0.0
+    },
+    "qgc_mode": {
+      "mavpackettype": "SET_MODE",
+      "target_system": 1,
+      "base_mode": 29,
+      "custom_mode": 67371008
+    }
+  },
+  "Gazebo": {
+    "item_count": 31,
+    "mission_accepted": true,
+    "qgc_arm": {
+      "mavpackettype": "COMMAND_LONG",
+      "target_system": 1,
+      "target_component": 1,
+      "command": 400,
+      "confirmation": 255,
+      "param1": 1.0,
+      "param2": 0.0,
+      "param3": 0.0,
+      "param4": 0.0,
+      "param5": 0.0,
+      "param6": 0.0,
+      "param7": 0.0
+    },
+    "qgc_mode": {
+      "mavpackettype": "SET_MODE",
+      "target_system": 1,
+      "base_mode": 29,
+      "custom_mode": 67371008
+    }
+  }
+}

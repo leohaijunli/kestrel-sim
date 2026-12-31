@@ -25,6 +25,10 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 > HITL (physical flight-controller hardware) has not been tested yet;
 > reports of what worked or didn't are still very welcome.
 
+## X500 closed-loop QGroundControl comparison
+
+[Continuous Orbit Box60 report, QGC screenshots and curves](reports/x500-qgc-orbit/README.md)
+
 ## X500 open-loop dynamics verification
 
 [V&V 0.1 / 0.2 protocol and rerun instructions](docs/x500-vv.md) · [Interactive curves](reports/x500-vv-0.2/report.html) · [PDF](reports/x500-vv-0.2/report.pdf)
