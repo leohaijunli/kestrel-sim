@@ -4,13 +4,14 @@
 
 ## 准备
 
-使用 Python 3.12、已编译的 PX4 SITL 和 Rust。固定翼不需要编译 Rust。
+使用 Python 3.12、已编译的 PX4 SITL 和 Rust。固定翼自 v0.9.1 开发版起需要 Rust HIL 动态库。
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r python/requirements-fw-sitl.txt
 cargo build --release --locked --no-default-features --bin kestrel_headless
+cargo build --release --locked -p kestrel-wing-hil
 export PX4_BUILD="$HOME/PX4-Autopilot/build/px4_sitl_default"
 python tools/kestrel.py doctor x500
 python tools/kestrel.py doctor kestrel-e
@@ -54,3 +55,11 @@ python tools/kestrel.py sitl kestrel-e --home-from config/powered.json --qgc /pa
 ```
 
 --home-from 只读取保存项目的 home。X500 在输出目录生成 x500.json 和 X500-Box60.plan。未指定时 X500 保留苏黎世基准配置。连续 Orbit 仍需配合任务助手，传入同一 home 的纬度、经度。
+
+## v0.9.1 开发进度
+
+两个机型共用 src/hil.rs 的时间戳匹配、回包等待窗口、节拍恢复、真值调度和单步控制。固定翼通过进程内 Rust 动态库处理 HIL TCP 与编解码，仍使用 Python 调用 JSBSim 和处理任务链路。Linux 默认加载 target/release/libkestrel_wing_hil.so，可用 KESTREL_WING_HIL 指定路径。调试构建使用 --profile debug。
+
+启动时加 --debug-control。在本次输出目录创建空文件 pause，等待 paused 文件出现后读取帧号。每次创建 step 会推进一帧，确认帧号递增后再发下一次。删除 pause 恢复。请先确认仿真暂停再挂起 PX4，正常运行中的断线和超时保护仍生效。
+
+原试验场 v0.9.0 QGC 复测中，X500 完成连续 Orbit、Box 和返航上锁，盘旋半径 RMSE 0.168 m，Box 横向 RMSE 0.348 m，落点偏差 0.267 m。QGC 出现解锁错误提示，但 MAVLink 回执为接受，ULog 确认飞行完成。Kestrel-E 完成一次右盘旋，累计 360.04°。上述结果为开发测试，未作性能排名。v0.9.1 新桥仍在联调。双后端一键报告和真实 PX4 CI 仍待完成。

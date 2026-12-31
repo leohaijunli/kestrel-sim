@@ -19,6 +19,8 @@ pub mod autopilot;
 pub use kestrel_config::config;
 pub mod fdm;
 pub mod link;
+mod hil;
+pub mod wing_hil;
 #[cfg(feature = "render")]
 pub mod main_types;
 pub use kestrel_config::math;

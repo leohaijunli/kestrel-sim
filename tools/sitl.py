@@ -48,6 +48,8 @@ def check(args):
     binaries = [build / "bin/px4", build / "bin/px4-simulator_mavlink"]
     if args.model == "x500":
         binaries.append(args.sim)
+    elif not args.library.is_file():
+        raise ValueError(f"Missing {args.library}. Build kestrel-wing-hil first")
     if args.qgc:
         args.qgc = args.qgc.expanduser().resolve()
         binaries.append(args.qgc)
@@ -160,6 +162,8 @@ def main(command, argv):
     parser.add_argument("model", choices=["x500", "kestrel-e"])
     parser.add_argument("--px4", type=Path, default=os.getenv("PX4_BUILD"))
     parser.add_argument("--home-from", type=Path, help="Use home from a Studio project")
+    parser.add_argument("--profile", choices=["debug", "release"], default="release")
+    parser.add_argument("--debug-control", action="store_true", help="Enable frame stepping via run directory")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--duration", type=int, help="X500 simulation seconds")
     mode = parser.add_mutually_exclusive_group()
@@ -170,8 +174,9 @@ def main(command, argv):
         parser.error("Set PX4_BUILD or pass --px4 BUILD")
     if args.duration is not None and (args.model != "x500" or args.duration <= 0):
         parser.error("--duration requires x500 and positive seconds")
-    args.sim = (Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) /
-                "release/kestrel_headless").resolve()
+    binaries = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")).resolve() / args.profile
+    args.sim = binaries / "kestrel_headless"
+    args.library = Path(os.getenv("KESTREL_WING_HIL", binaries / "libkestrel_wing_hil.so")).resolve()
     try:
         if args.home_from:
             args.home_from = args.home_from.resolve()
@@ -181,6 +186,8 @@ def main(command, argv):
             return 0
         out = (args.out or ROOT / "logs" / args.model / str(time.time_ns())).resolve()
         out.mkdir(parents=True)
+        if args.debug_control:
+            os.environ["KESTREL_DEBUG_DIR"] = str(out)
         print("Run", out, flush=True)
         (out / "launch.json").write_text(json.dumps(dict(vars(args), version=tags),
                                                     default=str, indent=2))
@@ -196,7 +203,7 @@ def main(command, argv):
                 cmd.extend(["--config", cfg])
             if args.qgc:
                 cmd.extend(["--qgc", args.qgc])
-            subprocess.run(cmd, check=True)
+            subprocess.run(cmd, check=True, env=dict(os.environ, KESTREL_WING_HIL=str(args.library)))
             report = subprocess.check_output([sys.executable, ROOT / "python/fw_metrics.py", out / "flight"])
             (out / "metrics.json").write_bytes(report)
         return 0

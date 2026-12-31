@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = [".", "crates/config", "crates/studio"]
+members = [".", "crates/config", "crates/studio", "crates/wing-hil"]
 
 [package]
 name = "kestrel-sim"

@@ -1,5 +1,6 @@
 """Kestrel-E / PX4 v1.18 SITL-only local HIL experiment."""
 
+import ctypes
 import random
 import math, socket, os, time, json, subprocess, argparse
 import sys
@@ -96,11 +97,14 @@ class Link:
         self.seq = -1
         self.prev = [0, 0, 0]
         self.armed = False
-        server = socket.socket()
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server.bind(("127.0.0.1", 4560))
-        server.listen(1)
-        server.settimeout(15)
+        target = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target"))
+        lib = os.getenv("KESTREL_WING_HIL", target / "release/libkestrel_wing_hil.so")
+        self.native = ctypes.CDLL(str(lib))
+        self.native.ks_close.restype = None
+        self.native.ks_exchange.argtypes = [
+            ctypes.POINTER(ctypes.c_double), ctypes.c_double, ctypes.POINTER(ctypes.c_double)
+        ]
+        self.output = (ctypes.c_double * 18)()
         params = dict(
             FW_TKO_AIRSPD=18,
             SIM_BAT_DRAIN=1200,
@@ -148,22 +152,16 @@ class Link:
             .replace("EKF2_MULTI_IMU 3", "EKF2_MULTI_IMU 0")
             .replace("SENS_IMU_MODE 0", "SENS_IMU_MODE 1")
         )
-        self.proc = subprocess.Popen(
-            [build / "bin/px4", "-d", etc],
-            env=env,
-            cwd=out,
-            stdout=open(out / "px.log", "w"),
-            stderr=subprocess.STDOUT,
-        )
+        if self.native.ks_open():
+            raise RuntimeError("Cannot bind Rust HIL endpoint")
+        self.proc = None
         try:
-            self.s = server.accept()[0]
-            self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self.s.settimeout(3)
-            self.h = M.MAVLink(
-                self.s.makefile("wb", buffering=0), srcSystem=1, srcComponent=51
-            )
+            with (out / "px.log").open("w") as log:
+                self.proc = subprocess.Popen(
+                    [build / "bin/px4", "-d", etc], env=env, cwd=out,
+                    stdout=log, stderr=subprocess.STDOUT,
+                )
             self.start = time.monotonic()
-            server.close()
             deadline = self.start + 240
             while (time.monotonic() < deadline if qgc else self.k < 7000):
                 self.tick([0, 0, -self.pad, 0, 0, 0, 0, self.elevation, 90], 0, None)
@@ -180,11 +178,9 @@ class Link:
     def close(self):
         self.control.close()
         self.g.close()
-        if hasattr(self, "h"):
-            self.h.file.close()
-        if hasattr(self, "s"):
-            self.s.close()
-        terminate(self.proc)
+        self.native.ks_close()
+        if self.proc is not None:
+            terminate(self.proc)
 
     def write(self, b):
         return self.g.sendto(b, ("127.0.0.1", 14580))
@@ -306,55 +302,22 @@ class Link:
         alt = self.home["alt_msl"] - d
         pressure = 1013.25 * (1 - alt / 44330) ** 5.255
         v = math.hypot(*vel)
-        t = 1000000 + self.k * 4000
-        if self.k % 25 == 0:
-            self.h.hil_gps_send(
-                t,
-                3,
-                *self.coords(n, e),
-                round(alt * 1000),
-                40,
-                70,
-                round(math.hypot(vn, ve) * 100),
-                *[round(x * 100) for x in vel],
-                round(math.degrees(math.atan2(ve, vn)) % 360 * 100) % 36000,
-                16
-            )
 
         def noisy(vec, sigma):
             return [x + self.noise.gauss(0, sigma) for x in vec]
 
-        acc, rates, mag = noisy(acc, 0.005), noisy(rates, 0.0025), noisy(mag, 0.0003)
-        pressure += self.noise.gauss(0, 0.002)
-        self.h.hil_sensor_send(
-            t, *acc, *rates, *mag, pressure, 0.006125 * v * v, alt, 15, 8191
+        # SI sample only. Rust owns TCP, MAVLink HIL, time and frame matching.
+        sample = (ctypes.c_double * 26)(
+            *self.coords(n, e), alt, *vel, a, b, c, *acc, *rates,
+            *noisy(acc, 0.005), *noisy(rates, 0.0025), *noisy(mag, 0.0003),
+            pressure + self.noise.gauss(0, 0.002), v,
         )
-        ctrl = None
-        self.s.settimeout(0.002 if self.k < 2000 else 2)
-        while ctrl is None:
-            try:
-                buf = self.s.recv(8192)
-            except socket.timeout:
-                if self.k < 2000:
-                    break
-                raise
-            if not buf:
-                raise ConnectionError
-            for m in self.h.parse_buffer(buf) or []:
-                if (m.get_srcSystem(), m.get_srcComponent()) != (1, 1):
-                    continue
-                if m.get_type() == "HIL_ACTUATOR_CONTROLS" and (
-                    self.k < 2000 or m.time_usec >= t
-                ):
-                    ctrl = m
-            if self.k < 500:
-                break
-        if ctrl:
-            self.reply = ctrl.time_usec
-            self.armed = bool(ctrl.mode & 128)
-            u = ctrl.controls
-            # 1032: motor 5, differential ailerons 7/6, elevator 8, rudder 3.
-            self.commands = decode(u)
+        if self.native.ks_exchange(sample, self.pace, self.output):
+            raise ConnectionError(f"Rust HIL failed at tick {self.k}")
+        self.reply = int(self.output[0])
+        if self.reply:
+            self.armed = bool(self.output[1])
+            self.commands = decode(self.output[2:])
         self.ground()
         if self.k % 250 == 0:
             print(
@@ -368,9 +331,6 @@ class Link:
                 ]
             )
         self.k += 1
-        delay = self.start + self.k * 0.004 / self.pace - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
 
 
 class Flight(Pilot):

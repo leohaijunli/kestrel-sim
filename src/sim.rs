@@ -81,30 +81,7 @@ fn due(tick: u64, interval: u64) -> bool {
     tick == 1 || tick.is_multiple_of(interval.max(1))
 }
 
-/// PX4 requests message 115 in microseconds. Cross absolute simulation
-/// deadlines so a 5 ms period is not rounded to one 4 ms physics tick.
-fn truth_due(interval: Option<u64>, tick: u64, dt: f64, default_steps: u64) -> bool {
-    match interval {
-        None => due(tick, default_steps),
-        Some(0) => false,
-        Some(us) => {
-            let bucket = |t: u64| (t as f64 * dt * 1e6).round() as u64 / us;
-            bucket(tick) != bucket(tick.saturating_sub(1))
-        }
-    }
-}
-
-fn truth_request(us: f32, dt: f64) -> Result<Option<u64>, MavResult> {
-    match us {
-        -1. => Ok(Some(0)),
-        0. => Ok(None),
-        n if n.is_finite() && n >= 1. && n.round() as f64 >= (dt * 1e6).round() => {
-            Ok(Some(n.round() as u64))
-        }
-        _ => Err(MavResult::MAV_RESULT_DENIED),
-    }
-}
-
+use crate::hil::{next_deadline, truth_due, truth_request, Decision, Gate, Timing, Window};
 #[test]
 fn px4_truth_request_250hz() {
     let dt = 0.004;
@@ -213,6 +190,7 @@ pub struct Simulation {
     sim_time: f64,
     tick: u64,
     shut_down: bool,
+    gate: Gate,
     deadline: Option<Instant>,
     phase: Option<Instant>,
     trace: Option<BufWriter<File>>,
@@ -315,6 +293,7 @@ impl Simulation {
             sim_time: 0.0,
             tick: 0,
             shut_down: false,
+            gate: Gate::from_env(),
             deadline: None,
             phase: None,
             hil_batch: Vec::with_capacity(3),
@@ -394,6 +373,13 @@ impl Simulation {
         // 1. Receive and dispatch incoming MAVLink.
         // PX4 lockstep uses the preceding HIL_SENSOR timestamp. Never wait
         // indefinitely on a stalled/disconnected peer or during startup.
+        if self.gate.boundary(self.tick)? {
+            self.phase = None;
+            self.deadline = None;
+            for h in &mut self.hil {
+                h.timing.sent = None;
+            }
+        }
         let sent_us = (self.sim_time * 1e6).round() as u64;
         let period = Duration::from_secs_f64(self.config.dt);
         let start = Instant::now();
@@ -413,11 +399,11 @@ impl Simulation {
             .max();
         // Preserve the former reply budget (one frame plus 20 ms grace),
         // anchored to the emission instead of restarting after a sleep.
-        let timeout = previous.unwrap_or(start) + period + Duration::from_millis(20);
+        let mut window = Window::new(previous.unwrap_or(start), period);
         // In offline benchmarks a stalled host must not advance the simulated
         // clock through multiple stale actuator steps. Keep the normal budget
         // as a measured deadline, with a separate bounded liveness check.
-        let mut deadline = timeout;
+
         loop {
             for pkt in self.link.poll_recv() {
                 self.handle_packet(&pkt)?;
@@ -442,39 +428,32 @@ impl Simulation {
             let pending = |i: usize| {
                 self.hil[i]
                     .timing
-                    .pending(self.hil[i].armed, sent_us, deadline == timeout)
+                    .pending(self.hil[i].armed, sent_us, !window.extended())
                     && self.config.vehicles[i]
                         .hil_tcp
                         .as_ref()
                         .is_some_and(|c| c.sync_actuators)
             };
-            if !(0..self.hil.len()).any(pending) {
-                break;
-            }
-            if Instant::now() >= deadline {
-                if !(0..self.hil.len()).any(|i| self.hil[i].armed && pending(i)) {
-                    break;
-                }
-                if deadline != timeout {
-                    return Err(format!(
-                        "HIL lockstep stalled at {sent_us} us, simulation frozen"
-                    ));
-                }
-                for i in 0..self.hil.len() {
-                    if self.hil[i].armed
-                        && self.hil[i].timing.reply < sent_us
-                        && self.config.vehicles[i]
-                            .hil_tcp
-                            .as_ref()
-                            .is_some_and(|c| c.sync_actuators)
-                    {
-                        self.hil[i].timing.deadline_holds += 1;
+            let waiting = (0..self.hil.len()).any(pending);
+            let armed_pending = (0..self.hil.len()).any(|i| self.hil[i].armed && pending(i));
+            match window.decide(waiting, armed_pending, sent_us)? {
+                Decision::Advance => break,
+                Decision::Wait(deadline) => self.link.wait_hil(pending, deadline)?,
+                Decision::Hold => {
+                    for i in 0..self.hil.len() {
+                        if self.hil[i].armed
+                            && self.hil[i].timing.reply < sent_us
+                            && self.config.vehicles[i]
+                                .hil_tcp
+                                .as_ref()
+                                .is_some_and(|c| c.sync_actuators)
+                        {
+                            self.hil[i].timing.deadline_holds += 1;
+                        }
                     }
+                    window.extend();
                 }
-                deadline = timeout + Duration::from_secs(2);
-                continue;
             }
-            self.link.wait_hil(pending, deadline)?;
         }
         for (i, h) in self.hil.iter_mut().enumerate() {
             if self.config.vehicles[i]
@@ -937,6 +916,10 @@ impl Simulation {
                             "HIL {i} sensor send failed at {now_us} us: {delivered:?}"
                         ));
                     }
+                    if matches!(delivered, Ok(1)) {
+                        self.hil[i].timing.truth_count += u64::from(state_due);
+                        self.hil[i].timing.report(i, tick);
+                    }
                     if state_due && matches!(delivered, Ok(1)) {
                         if let Some(log) = &mut self.truth_trace {
                             let _ = writeln!(log, "{i},{tick},{now_us}");
@@ -1123,58 +1106,6 @@ impl Drop for Simulation {
     }
 }
 
-#[derive(Debug, Default)]
-struct Timing {
-    sent: Option<Instant>,
-    reply: u64,
-    ready: bool,
-    accepted: u64,
-    rejected: u64,
-    misses: u64,
-    deadline_holds: u64,
-    streak: u32,
-    max_wait_us: u128,
-    max_interval_us: u128,
-}
-impl Timing {
-    fn pending(&self, armed: bool, now: u64, preflight: bool) -> bool {
-        (armed || (self.ready && preflight)) && self.reply < now
-    }
-    fn accept(&mut self, t: u64, now: u64, finite: bool) -> bool {
-        // A late valid sample may enable the next wait, never drive motors.
-        self.ready |= finite && t > 0 && t <= now;
-        if !finite || t <= self.reply || t != now {
-            self.rejected += 1;
-            return false;
-        }
-        self.reply = t;
-        self.accepted += 1;
-        true
-    }
-    fn check(&mut self, armed: bool, now: u64, wait: Duration) -> Result<(), String> {
-        if !armed {
-            self.streak = 0;
-            return Ok(());
-        }
-        self.max_wait_us = self.max_wait_us.max(wait.as_micros());
-        if let Some(t) = self.sent {
-            self.max_interval_us = self.max_interval_us.max(t.elapsed().as_micros());
-        }
-        if self.reply == now {
-            self.streak = 0;
-            return Ok(());
-        }
-        self.misses += 1;
-        self.streak += 1;
-        if self.streak == 1 && self.misses.is_power_of_two() {
-            eprintln!("HIL timeout: {self:?}");
-        }
-        if self.streak >= 8 {
-            return Err(format!("stopped after 8 missing HIL replies: {self:?}"));
-        }
-        Ok(())
-    }
-}
 #[test]
 fn sync_window_and_watchdog() {
     let mut t = Timing::default();
@@ -1195,18 +1126,6 @@ fn sync_window_and_watchdog() {
     assert!(t.check(true, 16000, Duration::ZERO).is_err());
     t.check(false, 16000, Duration::ZERO).unwrap();
     assert_eq!(t.streak, 0);
-}
-
-// Keep simulation dt fixed. Recover a temporary host delay gradually, with
-// no step skipping, no back-to-back bursts, and no debt after a long pause.
-fn next_deadline(phase: Instant, period: Duration, emitted: Instant) -> (Instant, Instant) {
-    let late = emitted.saturating_duration_since(phase);
-    let next = if late >= Duration::from_secs(1) {
-        emitted + period
-    } else {
-        phase + period
-    };
-    (next, next.max(emitted + (period - period / 4)))
 }
 
 #[test]

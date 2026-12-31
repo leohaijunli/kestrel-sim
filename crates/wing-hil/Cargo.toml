@@ -1,0 +1,11 @@
+[package]
+name = "kestrel-wing-hil"
+version = "0.9.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kestrel-sim = { path = "../..", default-features = false }

@@ -4567,6 +4567,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-wing-hil"
+version = "0.9.1"
+dependencies = [
+ "kestrel-sim",
+]
+
+[[package]]
 name = "khronos-egl"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
