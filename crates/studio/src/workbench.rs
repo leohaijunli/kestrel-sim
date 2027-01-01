@@ -191,21 +191,18 @@ impl Studio {
         .iter()
         .enumerate()
         {
-            tabs = tabs.push(
-                button(text(*t).size(15))
-                    .padding([8, 12])
-                    .style(if i == sel {
-                        button::primary
-                    } else {
-                        button::secondary
-                    })
-                    .on_press(Msg::Section(i)),
-            );
+            use icons::{Icon, LILAC, TEAL};
+            let (glyph, tint) = match i {
+                0 => (Some(Icon::Cube), BLUE),
+                5 => (Some(Icon::Layers), LILAC),
+                6 => (Some(Icon::Power), GOLD),
+                _ => (None, TEAL),
+            };
+            tabs = tabs.push(icons::tab(t, glyph, tint, i == sel, Msg::Section(i)));
         }
         page = page.push(
             row![
-                tabs,
-                horizontal_space(),
+                container(tabs.wrap()).width(Fill),
                 button(crate::i18n::tr("恢复原模型", "Restore model"))
                     .style(button::text)
                     .on_press(Msg::Physics(false))

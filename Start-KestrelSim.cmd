@@ -34,8 +34,11 @@ python -m venv .venv || goto :python
 :packages
 echo [2/5] Checking JSBSim and terrain packages...
 "%FLIGHT_SIM_PYTHON%" -c "import sys,struct; sys.exit(0 if sys.version_info >= (3,10) and struct.calcsize('P') == 8 else 1)" || goto :python
-"%FLIGHT_SIM_PYTHON%" -c "import jsbsim,numpy,rasterio,PIL,importlib.metadata as m; assert m.version('jsbsim')=='1.3.3'" >nul 2>&1 && goto :map
+"%FLIGHT_SIM_PYTHON%" -c "import jsbsim,numpy,rasterio,PIL,importlib.metadata as m; assert m.version('jsbsim')=='1.3.3'" >nul 2>&1 && goto :analysis
 "%FLIGHT_SIM_PYTHON%" -m pip install --only-binary=:all: jsbsim==1.3.3 numpy pillow rasterio || goto :python
+:analysis
+"%FLIGHT_SIM_PYTHON%" -c "import pyulog" >nul 2>&1 && goto :map
+"%FLIGHT_SIM_PYTHON%" -m pip install --prefer-binary pyulog==1.4.0 || echo Offline ULog analysis requires pyulog. Studio can still open.
 :map
 echo [3/5] Checking local terrain imagery...
 if not exist "assets\terrain\terrain_meta.json" goto :wrongdir

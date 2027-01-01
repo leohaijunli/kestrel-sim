@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, fs, io::Write, path::PathBuf};
 pub struct Project {
     pub path: PathBuf,
     original: String,
+    last_save_error: Option<String>,
     pub data: Value,
     pub edits: BTreeMap<String, String>,
 }
@@ -25,6 +26,7 @@ impl Project {
         Ok(Self {
             path,
             original,
+            last_save_error: None,
             data,
             edits: BTreeMap::new(),
         })
@@ -163,7 +165,18 @@ impl Project {
         crate::wing::check(&raw)?;
         Ok((raw, cfg))
     }
+    pub fn matches_disk(&self) -> bool {
+        fs::read_to_string(&self.path).is_ok_and(|s| s == self.original)
+    }
+    pub fn last_save_error(&self) -> Option<&str> {
+        self.last_save_error.as_deref()
+    }
     pub fn save(&mut self) -> Result<(), String> {
+        let result = self.try_save();
+        self.last_save_error = result.as_ref().err().cloned();
+        result
+    }
+    fn try_save(&mut self) -> Result<(), String> {
         let (raw, cfg) = self.draft()?;
         if fs::read_to_string(&self.path).map_err(|e| e.to_string())? != self.original {
             return Err(crate::i18n::tr(
@@ -302,6 +315,18 @@ mod tests {
         assert_eq!(saved.value("/vehicles/0/visual_model"), "iris");
         assert_eq!(saved.value("/vehicles/1/visual_model"), "tarot650");
         assert_eq!(saved.value("/vehicles/1/fdm/model"), "F450");
+    }
+    #[test]
+    fn save_error_survives_without_edits_until_successful_retry() {
+        let (_dir, mut p) = sample();
+        assert!(p.edits.is_empty());
+        fs::write(&p.path, "changed").unwrap();
+        let reason = p.save().unwrap_err();
+        assert_eq!(p.last_save_error(), Some(reason.as_str()));
+        assert_eq!(fs::read_to_string(&p.path).unwrap(), "changed");
+        fs::write(&p.path, &p.original).unwrap();
+        p.save().unwrap();
+        assert_eq!(p.last_save_error(), None);
     }
     #[test]
     fn protect_file() {

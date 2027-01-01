@@ -1,8 +1,10 @@
 #[macro_use]
 mod i18n;
+mod analysis;
 mod cad;
 mod diagram;
 mod icons;
+mod layout;
 mod project;
 mod properties;
 mod review;
@@ -51,8 +53,8 @@ fn lens(mode: &str) -> &'static str {
 }
 use iced::{
     widget::{
-        button, checkbox, column, container, horizontal_rule, horizontal_space, image, pick_list,
-        row, scrollable, text, text_input,
+        button, checkbox, column, container, horizontal_space, image, pick_list, row, scrollable,
+        text, text_input,
     },
     Color, Element, Font,
     Length::Fill,
@@ -65,6 +67,13 @@ use std::{
 };
 const BLUE: Color = iced::color!(0x52b5e8);
 const MUTED: Color = iced::color!(0xabbccd);
+// Separators should be quieter than editable field borders and placeholder text.
+fn horizontal_rule<'a>(height: u16) -> iced::widget::Rule<'a, Theme> {
+    iced::widget::horizontal_rule(height).style(|theme| iced::widget::rule::Style {
+        color: iced::color!(0x324356),
+        ..iced::widget::rule::default(theme)
+    })
+}
 fn page_labels() -> [&'static str; 16] {
     [
         crate::i18n::tr("项目概览", "Overview"),
@@ -96,6 +105,7 @@ fn tab_labels() -> [&'static str; 4] {
 #[derive(Debug, Clone)]
 enum Msg {
     Menu(Option<toolbar::Menu>),
+    Analysis(analysis::Action),
     NavGroup(usize),
     Language,
     FieldHome,
@@ -166,6 +176,7 @@ enum Msg {
 }
 struct Studio {
     menu: Option<toolbar::Menu>,
+    analysis: analysis::Panel,
     nav_group: Option<usize>,
     slot: usize,
     cut_at: String,
@@ -182,6 +193,7 @@ struct Studio {
     end: String,
     review: Option<std::sync::Arc<review::Review>>,
     review_generation: u64,
+    review_notice: Option<String>,
     fps: &'static str,
     speed: &'static str,
     unit: &'static str,
@@ -255,7 +267,7 @@ fn main() -> iced::Result {
             ..Default::default()
         })
         .theme(|_| {
-            Theme::custom(
+            Theme::custom_with_fn(
                 "Graphite".into(),
                 iced::theme::Palette {
                     background: iced::color!(0x10141b),
@@ -263,6 +275,17 @@ fn main() -> iced::Result {
                     primary: BLUE,
                     success: iced::color!(0x45c995),
                     danger: iced::color!(0xef6b68),
+                },
+                |palette| {
+                    use iced::theme::palette::{Extended, Pair};
+                    let mut colors = Extended::generate(palette);
+                    let surface = |color| Pair::new(color, palette.text);
+                    colors.background.weak = surface(iced::color!(0x1c2b3e));
+                    colors.background.strong = surface(iced::color!(0x8295ab));
+                    colors.secondary.base = surface(iced::color!(0x253c53));
+                    colors.secondary.strong = surface(iced::color!(0x34536f));
+                    colors.primary.strong = Pair::new(iced::color!(0x56beef), palette.background);
+                    colors
                 },
             )
         })
@@ -297,6 +320,7 @@ fn main() -> iced::Result {
             (
                 Studio {
                     menu: None,
+                    analysis: Default::default(),
                     nav_group: None,
                     sitl: sitl::Panel::new(&project),
                     project,
@@ -320,6 +344,7 @@ fn main() -> iced::Result {
                     end: String::new(),
                     review: None,
                     review_generation: 0,
+                    review_notice: None,
                     fps: "24",
                     speed: "1",
                     unit: "mm",
@@ -378,12 +403,12 @@ impl Studio {
             .filter(|id| entries.contains(id))
             .or_else(|| entries.into_iter().next());
         let Some(id) = &self.run else {
-            self.status = crate::i18n::tr("暂无归档记录", "No archived flights").into();
+            self.review_notice = None;
             return Task::none();
         };
         let dir = runs::root(&self.project).join(id);
         let generation = self.review_generation;
-        self.status = crate::i18n::tr("正在分析记录…", "Reading flight log…").into();
+        self.review_notice = Some(crate::i18n::tr("正在分析记录…", "Reading flight log…").into());
         Task::perform(
             async move { review::Review::load(&dir).map(std::sync::Arc::new) },
             move |r| Msg::Loaded(generation, r),
@@ -549,12 +574,17 @@ impl Studio {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         if !matches!(
             &msg,
-            Msg::Tick | Msg::Compact(_) | Msg::Received(..) | Msg::Loaded(..)
+            Msg::Tick
+                | Msg::Compact(_)
+                | Msg::Received(..)
+                | Msg::Loaded(..)
+                | Msg::Analysis(analysis::Action::Finished(_))
         ) {
             self.menu = None;
         }
         match msg {
             Msg::Menu(menu) => self.menu = menu,
+            Msg::Analysis(a) => return self.analysis_action(a),
             Msg::NavGroup(group) => self.nav_group = Some(group),
             Msg::Language => {
                 let group = tuning::group_index(self.group);
@@ -661,11 +691,11 @@ impl Studio {
                     match result {
                         Ok(r) => {
                             self.review = Some(r);
-                            self.status.clear()
+                            self.review_notice = None;
                         }
                         Err(e) => {
-                            self.status =
-                                tr_format!("记录读取失败 · {e}", "Could not read log · {e}")
+                            self.review_notice =
+                                Some(tr_format!("记录读取失败 · {e}", "Could not read log · {e}"))
                         }
                     }
                 }
@@ -680,7 +710,7 @@ impl Studio {
             Msg::End(v) => self.end = v,
             Msg::Fps(v) => self.fps = v,
             Msg::Speed(v) => self.speed = v,
-            Msg::Browse => match cad::choose() {
+            Msg::Browse => match cad::choose(cad::FileKind::Stl) {
                 Ok(Some(file)) => return self.update(Msg::Drop(file)),
                 Ok(None) => {}
                 Err(e) => self.status = e,
@@ -798,6 +828,10 @@ impl Studio {
                 self.status = self.launch(true, video, false).err().unwrap_or_default()
             }
             Msg::Drop(src) => {
+                if self.page == 10 && self.analysis.tab != analysis::Tab::Flight {
+                    return self
+                        .analysis_action(analysis::Action::Path(src.to_string_lossy().into()));
+                }
                 if self.page == 3 {
                     match cad::import(&src, &self.project.path, self.unit) {
                         Ok(file) => {
@@ -860,11 +894,28 @@ impl Studio {
             }
             Msg::Page(i) => {
                 self.nav_group = None;
+                let changed = self.page != i || i == 10;
                 self.page = i;
                 self.closing = false;
-                if i == 10 && self.review.is_none() && self.child.is_none() {
-                    return self.refresh();
+                let refresh = if i == 10
+                    && self.analysis.tab == analysis::Tab::Flight
+                    && self.review.is_none()
+                    && self.child.is_none()
+                {
+                    self.refresh()
+                } else {
+                    Task::none()
+                };
+                if changed {
+                    let top = |id| {
+                        scrollable::snap_to(
+                            scrollable::Id::new(id),
+                            scrollable::RelativeOffset::default(),
+                        )
+                    };
+                    return Task::batch([refresh, top("settings"), top("summary")]);
                 }
+                return refresh;
             }
             Msg::Tab(i) => self.tab = i,
             Msg::Airframe(model) => {
@@ -897,6 +948,7 @@ impl Studio {
                 .into();
             }
             Msg::Vehicle(i) => {
+                self.analysis.vehicle_changed();
                 self.vehicle = i - 1;
                 self.invalidate();
                 self.group = crate::i18n::tr("全部", "All");
@@ -1167,6 +1219,12 @@ impl Studio {
                 .color(MUTED)
                 .width(if key.contains("/autopilot/") {
                     225
+                } else if key.starts_with("/weather/") || key.contains("/sensors/") {
+                    if self.compact {
+                        185
+                    } else {
+                        166
+                    }
                 } else {
                     175
                 }),
@@ -1180,23 +1238,31 @@ impl Studio {
         use icons::{icon, Icon, GOLD, LILAC, TEAL};
         let entry = |i: usize| {
             let selected = self.page == i;
-            let (glyph, color) = match i {
-                0 => (Icon::Overview, BLUE),
-                sitl::PAGE => (Icon::Sim, TEAL),
-                10 => (Icon::Replay, GOLD),
-                _ => (Icon::Right, if selected { BLUE } else { MUTED }),
-            };
+            let (glyph, color) = icons::PAGES[i];
+            let nested = !matches!(i, 0 | 10 | sitl::PAGE);
             button(
                 row![
-                    icon(glyph, color, 17),
-                    text(page_labels()[i]).size(15).width(Fill)
+                    icon(glyph, color, if nested { 16 } else { 18 }),
+                    text(page_labels()[i])
+                        .size(if nested { 14 } else { 15 })
+                        .width(Fill)
                 ]
                 .align_y(iced::Center)
                 .spacing(9),
             )
             .width(Fill)
-            .padding([9, 8])
-            .style(move |_, s| toolbar::subtle(selected, s))
+            .padding(
+                iced::Padding::from([if self.compact { 5 } else { 9 }, 8]).left(if nested {
+                    if self.compact {
+                        10
+                    } else {
+                        18
+                    }
+                } else {
+                    8
+                }),
+            )
+            .style(move |_, s| icons::tinted(selected, color, s))
             .on_press(Msg::Page(i))
         };
         let mut nav = column![
@@ -1206,12 +1272,12 @@ impl Studio {
             entry(10),
             horizontal_rule(1),
         ]
-        .spacing(6)
-        .padding(if self.compact { 10 } else { 14 });
+        .spacing(if self.compact { 3 } else { 6 })
+        .padding(if self.compact { 8 } else { 14 });
         for (title, glyph, tint, pages) in [
             (
                 tr("仿真与环境", "Simulation"),
-                Icon::Weather,
+                Icon::Globe,
                 TEAL,
                 &[1, 2, 9][..],
             ),
@@ -1228,8 +1294,8 @@ impl Studio {
                 &[6, 7, 8][..],
             ),
             (
-                tr("画面与导出", "Camera & export"),
-                Icon::Camera,
+                tr("画面与导出", "Visuals"),
+                Icon::Layers,
                 LILAC,
                 &[11, 12][..],
             ),
@@ -1243,7 +1309,7 @@ impl Studio {
                     row![
                         icon(glyph, tint, 17),
                         text(title).size(14).width(Fill).color(if selected || open {
-                            BLUE
+                            tint
                         } else {
                             MUTED
                         }),
@@ -1252,7 +1318,7 @@ impl Studio {
                     .spacing(7)
                     .align_y(iced::Center),
                 )
-                .padding([8, 4])
+                .padding([if self.compact { 5 } else { 8 }, 4])
                 .width(Fill)
                 .style(|_, s| toolbar::subtle(false, s))
                 .on_press(Msg::NavGroup(if open { 0 } else { pages[0] })),
@@ -1275,18 +1341,37 @@ impl Studio {
         let prefix = format!("/vehicles/{}/", self.vehicle);
         let val = |k: &str| p.value(&format!("{prefix}{k}"));
         let count = p.data["vehicles"].as_array().unwrap().len();
+        use icons::{heading, Icon, GOLD, LILAC, TEAL};
         let mut body = column![
-            text(if self.page == 14 && p.data.get("powered").is_some() {
-                crate::i18n::tr("固定翼气动参数工作台", "Fixed-wing aerodynamics")
-            } else {
-                page_labels()[self.page]
-            })
-            .size(27),
+            icons::title(
+                self.page,
+                if self.page == 14 && p.data.get("powered").is_some() {
+                    crate::i18n::tr("固定翼气动参数工作台", "Fixed-wing aerodynamics")
+                } else {
+                    page_labels()[self.page]
+                }
+            ),
             horizontal_rule(1)
         ]
-        .spacing(14)
-        .padding(22);
+        .spacing(if self.compact && self.page == 10 {
+            7
+        } else {
+            14
+        })
+        .padding(if self.compact && self.page == 10 {
+            12
+        } else {
+            22
+        });
+        let offline = self.page == 10 && self.analysis.tab != analysis::Tab::Flight;
+        if self.page == 10 {
+            body = body.push(self.analysis.tabs());
+        }
         let fields: &[(&str, &str)] = match self.page {
+            10 if offline => {
+                body = body.push(self.analysis.view(self.vehicle + 1));
+                &[]
+            }
             sitl::PAGE => {
                 body = body.push(self.sitl_page());
                 &[]
@@ -1302,6 +1387,7 @@ impl Studio {
             0 => {
                 body = body
                     .push(self.overview_status(invalid.as_deref()))
+                    .push(self.setup_links(&prefix))
                     .push(text(crate::i18n::tr("项目飞行器", "Project aircraft")).size(18));
                 body = body.push(
                     row![
@@ -1349,7 +1435,11 @@ impl Studio {
                     .map(|x| format!("{:.2} Hz", 1. / x))
                     .unwrap_or_default();
                 body = body
-                    .push(text(crate::i18n::tr("仿真时间", "Simulation time")).color(BLUE))
+                    .push(heading(
+                        crate::i18n::tr("仿真时间", "Simulation time"),
+                        Icon::Clock,
+                        TEAL,
+                    ))
                     .push(
                         row![
                             self.field(crate::i18n::tr("时间步长  s", "Time step · s"), "/dt"),
@@ -1359,13 +1449,11 @@ impl Studio {
                         .align_y(iced::Center),
                     )
                     .push(horizontal_rule(1))
-                    .push(
-                        text(crate::i18n::tr(
-                            "渲染设置   ·   本次启动",
-                            "Rendering · this session",
-                        ))
-                        .color(BLUE),
-                    )
+                    .push(heading(
+                        crate::i18n::tr("渲染设置   ·   本次启动", "Rendering · this session"),
+                        Icon::Layers,
+                        LILAC,
+                    ))
                     .push(
                         checkbox(crate::i18n::tr("无头运行", "Headless"), self.headless)
                             .on_toggle(Msg::Headless),
@@ -1397,9 +1485,11 @@ impl Studio {
                                 .on_toggle(Msg::Shadows),
                         );
                 }
-                body = body
-                    .push(horizontal_rule(1))
-                    .push(text(crate::i18n::tr("数据记录", "Recording")).color(BLUE));
+                body = body.push(horizontal_rule(1)).push(heading(
+                    crate::i18n::tr("数据记录", "Recording"),
+                    Icon::Save,
+                    GOLD,
+                ));
                 &[
                     (crate::i18n::tr("CSV 日志", "CSV log"), "/log_csv"),
                     (crate::i18n::tr("UDP 快照", "UDP snapshot"), "/snapshot_udp"),
@@ -1455,8 +1545,9 @@ impl Studio {
                         row![
                             button(crate::i18n::tr("四画面预览", "Quad view"))
                                 .on_press_maybe(self.child.is_none().then_some(Msg::Grid)),
-                            button(crate::i18n::tr("选择记录 / 导出", "Log / export"))
-                                .on_press(Msg::Page(10)),
+                            button(crate::i18n::tr("选择记录 / 导出", "Log / export")).on_press(
+                                Msg::Analysis(analysis::Action::Tab(analysis::Tab::Flight))
+                            ),
                             button(crate::i18n::tr("载入 Box60 切镜", "Box60 cuts"))
                                 .on_press(Msg::BoxCuts)
                         ]
@@ -1580,68 +1671,8 @@ impl Studio {
                 &[]
             }
             9 => {
-                let mut presets = row![].spacing(8);
-                for (i, name) in [
-                    crate::i18n::tr("晴朗", "Clear"),
-                    crate::i18n::tr("阴天", "Overcast"),
-                    crate::i18n::tr("薄雾", "Haze"),
-                    crate::i18n::tr("降雨", "Rain"),
-                ]
-                .iter()
-                .enumerate()
-                {
-                    presets = presets.push(button(*name).on_press(Msg::Preset(i)));
-                }
-                body = body.push(presets).push(
-                    text(crate::i18n::tr(
-                        "大气与风场   /   平均风速在初始位置与环境中配置",
-                        "Atmosphere & wind · Set mean wind under Home & environment",
-                    ))
-                    .color(BLUE),
-                );
-                &[
-                    (
-                        crate::i18n::tr("海平面气温  °C", "Sea level temp · °C"),
-                        "/weather/temperature_c",
-                    ),
-                    (
-                        crate::i18n::tr("海平面气压  hPa", "Sea level pressure · hPa"),
-                        "/weather/pressure_hpa",
-                    ),
-                    (
-                        crate::i18n::tr("相对湿度  %", "Humidity · %"),
-                        "/weather/humidity_pct",
-                    ),
-                    (
-                        crate::i18n::tr("北向阵风  m/s", "North gust · m/s"),
-                        "/weather/gust_mps",
-                    ),
-                    (
-                        crate::i18n::tr("湍流强度  m/s", "Turbulence · m/s"),
-                        "/weather/turbulence_mps",
-                    ),
-                    (crate::i18n::tr("随机种子", "Seed"), "/weather/seed"),
-                    (
-                        crate::i18n::tr("云量  %", "Cloud cover · %"),
-                        "/weather/cloud_pct",
-                    ),
-                    (
-                        crate::i18n::tr("能见度  km", "Visibility · km"),
-                        "/weather/visibility_km",
-                    ),
-                    (
-                        crate::i18n::tr("降雨  mm/h", "Rain · mm/h"),
-                        "/weather/rain_mm_h",
-                    ),
-                    (
-                        crate::i18n::tr("太阳方位  °", "Sun azimuth · °"),
-                        "/weather/sun_azimuth_deg",
-                    ),
-                    (
-                        crate::i18n::tr("太阳高度  °", "Sun elevation · °"),
-                        "/weather/sun_elevation_deg",
-                    ),
-                ]
+                body = body.push(self.weather_settings());
+                &[]
             }
             10 => {
                 let entries = runs::list(p);
@@ -1839,8 +1870,10 @@ impl Studio {
                             .align_y(iced::Center),
                         );
                     }
+                } else if let Some(notice) = &self.review_notice {
+                    body = body.push(text(notice.clone()).color(MUTED));
                 } else {
-                    body = body.push(
+                    body = body.push(heading(crate::i18n::tr("暂无归档记录","No archived flights"),Icon::Replay,GOLD)).push(
                         text(crate::i18n::tr("开启自动归档，运行一次仿真后即可查看航迹、选取片段并导出视频。", "Enable auto archive and run a simulation to view tracks, select clips and export video."))
                             .color(MUTED),
                     );
@@ -1862,13 +1895,14 @@ impl Studio {
             11 => {
                 let mode = p.value("/camera/mode");
                 body = body
-                    .push(
-                        text(crate::i18n::tr(
+                    .push(heading(
+                        crate::i18n::tr(
                             "主镜头    /    仿真、回放与导出",
                             "Main camera · simulation, replay & export",
-                        ))
-                        .color(BLUE),
-                    )
+                        ),
+                        Icon::Camera,
+                        LILAC,
+                    ))
                     .push(
                         pick_list(lenses().to_vec(), Some(lens(&mode)), |name| {
                             let i = lenses().iter().position(|v| *v == name).unwrap();
@@ -1957,7 +1991,7 @@ impl Studio {
                 }
                 body = body.push(
                     button(crate::i18n::tr("选择飞行记录与导出", "Logs & export"))
-                        .on_press(Msg::Page(10)),
+                        .on_press(Msg::Analysis(analysis::Action::Tab(analysis::Tab::Flight))),
                 );
                 &[]
             }
@@ -1966,10 +2000,13 @@ impl Studio {
                 let custom = ["root_dir", "aircraft_path", "engine_path", "systems_path"]
                     .iter()
                     .any(|k| !val(&format!("fdm/{k}")).is_empty());
-                let mut models =
-                    row![text(crate::i18n::tr("多旋翼预设", "Multirotor presets")).color(BLUE)]
-                        .spacing(8)
-                        .align_y(iced::Center);
+                let mut models = row![heading(
+                    crate::i18n::tr("多旋翼预设", "Multirotor presets"),
+                    Icon::Sim,
+                    TEAL
+                )]
+                .spacing(8)
+                .align_y(iced::Center);
                 for (key, name) in [
                     ("F450", "F450"),
                     ("IronMan650", "Iron Man 650"),
@@ -1985,7 +2022,7 @@ impl Studio {
                             .on_press_maybe((!custom).then_some(Msg::Airframe(key))),
                     );
                 }
-                body = body.push(models).push(
+                body = body.push(models.wrap()).push(
                     text(if custom {
                         crate::i18n::tr("有自定义模型路径，请先清空路径再选择预设。", "Clear the custom model path before choosing a preset.")
                     } else {
@@ -2270,17 +2307,15 @@ impl Studio {
             4 => {
                 let mut tabs = row![].spacing(4);
                 for (i, t) in tab_labels().iter().enumerate() {
-                    tabs = tabs.push(
-                        button(text(*t).size(14))
-                            .style(if self.tab == i {
-                                button::primary
-                            } else {
-                                button::text
-                            })
-                            .on_press(Msg::Tab(i)),
-                    )
+                    let (glyph, tint) = [
+                        (Icon::Cube, BLUE),
+                        (Icon::Controls, GOLD),
+                        (Icon::Target, LILAC),
+                        (Icon::Check, TEAL),
+                    ][i];
+                    tabs = tabs.push(icons::tab(t, Some(glyph), tint, self.tab == i, Msg::Tab(i)));
                 }
-                body = body.push(tabs);
+                body = body.push(tabs.wrap());
                 match self.tab {
                     0 => &[
                         (crate::i18n::tr("模型名称", "Model name"), "fdm/model"),
@@ -2459,47 +2494,7 @@ impl Studio {
                 }
             }
             5 => {
-                body = body.push(self.field(
-                    crate::i18n::tr("传感器误差模型", "Sensor error model"),
-                    &format!("{prefix}sensors/enabled"),
-                ));
-                for (group, title) in [
-                    (
-                        "imu_acc",
-                        crate::i18n::tr("加速度计  ·  m/s²", "Accelerometer · m/s²"),
-                    ),
-                    (
-                        "imu_gyro",
-                        crate::i18n::tr("陀螺仪  ·  rad/s", "Gyroscope · rad/s"),
-                    ),
-                    ("baro", crate::i18n::tr("气压计  ·  Pa", "Barometer · Pa")),
-                    ("mag", crate::i18n::tr("磁力计", "Magnetometer")),
-                    ("gps", "GPS"),
-                ] {
-                    let base = format!("{prefix}sensors/{group}");
-                    body = body.push(horizontal_rule(1)).push(text(title).color(BLUE));
-                    for key in p.data.pointer(&base).unwrap().as_object().unwrap().keys() {
-                        let label = match key.as_str() {
-                            "bias" => crate::i18n::tr("偏置", "Bias"),
-                            "scale" => crate::i18n::tr("比例误差", "Scale error"),
-                            "noise_sigma" => crate::i18n::tr("噪声标准差", "Noise SD"),
-                            "drift_sigma_per_s" => {
-                                crate::i18n::tr("漂移标准差 / 秒", "Drift SD / s")
-                            }
-                            "pos_sigma_m" => crate::i18n::tr("水平位置  m", "Horizontal pos · m"),
-                            "alt_sigma_m" => crate::i18n::tr("高度  m", "Height · m"),
-                            "vel_sigma_mps" => crate::i18n::tr("速度  m/s", "Speed · m/s"),
-                            "drift_sigma_m_per_s" => {
-                                crate::i18n::tr("位置漂移  m/s", "Position drift · m/s")
-                            }
-                            "satellites" => crate::i18n::tr("卫星数", "Satellites"),
-                            "cog_sigma_deg" => crate::i18n::tr("航迹角  °", "Course · °"),
-                            "period_s" => crate::i18n::tr("采样周期  s", "Sample period · s"),
-                            _ => key,
-                        };
-                        body = body.push(self.field(label, &format!("{base}/{key}")));
-                    }
-                }
+                body = body.push(self.sensor_settings(&prefix));
                 &[]
             }
             6 => {
@@ -2584,7 +2579,7 @@ impl Studio {
                         continue;
                     }
                     if last != group {
-                        rows = rows.push(text(group).color(BLUE));
+                        rows = rows.push(heading(group, Icon::Controls, GOLD));
                         last = group;
                     }
                     shown += 1;
@@ -2615,6 +2610,7 @@ impl Studio {
                             field,
                             button(text(tr_format!("默认 {value}", "Default {value}")).size(12))
                                 .width(105)
+                                .style(move |_, state| icons::tinted(changed, TEAL, state))
                                 .on_press_maybe(changed.then_some(Msg::Edit(path.clone(), value))),
                             button(text(crate::i18n::tr("撤回", "Revert")).size(13))
                                 .style(button::secondary)
@@ -2649,55 +2645,125 @@ impl Studio {
                     "hil_failsafe_timeout_s",
                 ),
             ],
-            _ => &[
-                (crate::i18n::tr("演示任务", "Demo mission"), "demo_mission"),
-                (crate::i18n::tr("Rhai 脚本", "Rhai script"), "script_path"),
-            ],
+            8 => {
+                let external = val("input_mode") == "hil";
+                let source = if external {
+                    crate::i18n::tr("外部飞控负责执行任务。以下内置任务仅在 Direct 模式下生效。","External flight control runs the mission. The built-in mission below applies only in Direct mode.")
+                } else {
+                    crate::i18n::tr("内置飞控 · Direct", "Built-in controller · Direct")
+                };
+                body = body
+                    .push(layout::panel(
+                        crate::i18n::tr("任务控制方式", "Mission control"),
+                        Icon::Controls,
+                        GOLD,
+                        column![
+                            text(source).color(MUTED).size(15),
+                            row![
+                                layout::shortcut(7, crate::i18n::tr("切换输入模式", "Input mode")),
+                                layout::shortcut(2, crate::i18n::tr("核对起点", "Review Home")),
+                                layout::shortcut(
+                                    if external { sitl::PAGE } else { 6 },
+                                    if external {
+                                        crate::i18n::tr("PX4 联调", "PX4 SITL")
+                                    } else {
+                                        crate::i18n::tr("飞控参数", "Flight controller")
+                                    }
+                                )
+                            ]
+                            .spacing(8)
+                            .wrap()
+                        ]
+                        .spacing(12),
+                    ))
+                    .push(layout::panel(
+                        crate::i18n::tr("内置任务", "Built-in mission"),
+                        Icon::Route,
+                        TEAL,
+                        column![
+                            self.field(
+                                crate::i18n::tr("演示任务", "Demo mission"),
+                                &format!("{prefix}demo_mission")
+                            ),
+                            self.field(
+                                crate::i18n::tr("Rhai 脚本", "Rhai script"),
+                                &format!("{prefix}script_path")
+                            )
+                        ]
+                        .spacing(10),
+                    ));
+                &[]
+            }
+            _ => &[],
         };
-        for (label, k) in fields {
-            if *k == "hil_tcp" && val("input_mode") != "hil" {
-                body = body.push(
-                    text(crate::i18n::tr(
-                        "Direct 模式不使用 HIL 通道",
-                        "Direct mode does not use HIL channels.",
-                    ))
-                    .color(MUTED),
-                );
-                if val("hil_tcp").is_empty() {
-                    break;
+        if self.page == 4 && self.tab == 0 {
+            let split = fields
+                .iter()
+                .position(|(_, k)| *k == "fdm/root_dir")
+                .unwrap_or(fields.len());
+            for (name, glyph, tint, params) in [
+                (
+                    crate::i18n::tr("动力学模型", "Dynamics model"),
+                    Icon::Cube,
+                    BLUE,
+                    &fields[..split],
+                ),
+                (
+                    crate::i18n::tr("资源路径", "Asset paths"),
+                    Icon::Folder,
+                    GOLD,
+                    &fields[split..],
+                ),
+            ] {
+                let mut group = iced::widget::Column::new().spacing(10);
+                for (label, k) in params {
+                    group = group.push(self.field(label, &format!("{prefix}{k}")));
                 }
+                body = body.push(layout::panel(name, glyph, tint, group));
             }
-            if *k == "demo_mission" && val("input_mode") == "hil" {
-                body = body.push(
-                    text(crate::i18n::tr(
-                        "HIL 模式由外部飞控执行任务。请在 Direct 模式配置内置任务。",
-                        "External control runs the HIL mission. Use Direct for built-in missions.",
-                    ))
-                    .color(MUTED),
-                );
-            }
-            let heading = match *k {
-                "/wind_ned_mps/0" => {
-                    crate::i18n::tr("风速向量  ·  NED 正方向", "Wind vector · NED positive")
+        } else {
+            for (label, k) in fields {
+                if *k == "hil_tcp" && val("input_mode") != "hil" {
+                    body = body.push(
+                        text(crate::i18n::tr(
+                            "Direct 模式不使用 HIL 通道",
+                            "Direct mode does not use HIL channels.",
+                        ))
+                        .color(MUTED),
+                    );
+                    if val("hil_tcp").is_empty() {
+                        break;
+                    }
                 }
-                "fdm/model" => crate::i18n::tr("动力学模型", "Dynamics model"),
-                "fdm/root_dir" => crate::i18n::tr("资源路径", "Asset paths"),
-                "udp_bind" => crate::i18n::tr("通信端点", "Endpoints"),
-                _ => "",
-            };
-            if !heading.is_empty() {
-                body = body.push(text(heading).color(BLUE));
+                let heading = match *k {
+                    "/wind_ned_mps/0" => {
+                        crate::i18n::tr("风速向量  ·  NED 正方向", "Wind vector · NED positive")
+                    }
+                    "udp_bind" => crate::i18n::tr("通信端点", "Endpoints"),
+                    _ => "",
+                };
+                if !heading.is_empty() {
+                    let (glyph, tint) = match *k {
+                        "/wind_ned_mps/0" => (Icon::Weather, TEAL),
+                        _ => (Icon::Link, GOLD),
+                    };
+                    body = body.push(icons::heading(heading, glyph, tint));
+                }
+                let key = if k.starts_with('/') {
+                    k.to_string()
+                } else {
+                    format!("{prefix}{k}")
+                };
+                body = body.push(self.field(label, &key));
             }
-            let key = if k.starts_with('/') {
-                k.to_string()
-            } else {
-                format!("{prefix}{k}")
-            };
-            body = body.push(self.field(label, &key));
         }
-        let mut info = column![text(crate::i18n::tr("当前飞行器", "Aircraft")).size(18)]
-            .spacing(16)
-            .padding(if self.compact { 12 } else { 20 });
+        let mut info = column![heading(
+            crate::i18n::tr("当前飞行器", "Aircraft"),
+            Icon::Aircraft,
+            BLUE
+        )]
+        .spacing(16)
+        .padding(if self.compact { 12 } else { 20 });
         let names: Vec<_> = (0..count)
             .map(|i| format!("{:02}   {}", i + 1, p.value(&format!("/vehicles/{i}/name"))))
             .collect();
@@ -2760,7 +2826,9 @@ impl Studio {
             ]
             .spacing(12),
         );
-        if self.page == 10 {
+        if self.page == 9 {
+            info = self.weather_summary();
+        } else if self.page == 10 {
             info = column![text(crate::i18n::tr("飞行摘要", "Flight summary")).size(19)]
                 .padding(18)
                 .spacing(12);
@@ -2896,6 +2964,30 @@ impl Studio {
                     self.results(&prefix)
                 });
         }
+        if self.page == 5 {
+            info = info
+                .push(horizontal_rule(1))
+                .push(heading(
+                    crate::i18n::tr("传感器误差", "Sensor errors"),
+                    Icon::Chip,
+                    TEAL,
+                ))
+                .push(
+                    text(if val("sensors/enabled") == "true" {
+                        crate::i18n::tr(
+                            "已启用。仿真将使用当前飞行器的误差参数。",
+                            "Enabled for this aircraft.",
+                        )
+                    } else {
+                        crate::i18n::tr(
+                            "未启用。可先编辑参数，再勾选误差模型使其生效。",
+                            "Off. Edit values, then enable the error model to apply them.",
+                        )
+                    })
+                    .color(MUTED)
+                    .size(14),
+                );
+        }
         if self.page == 4
             && p.data.get("powered").is_none()
             && !self.compact
@@ -2907,7 +2999,9 @@ impl Studio {
                     .height(160),
             );
         }
-        if self.page == sitl::PAGE {
+        if offline {
+            info = self.analysis.summary();
+        } else if self.page == sitl::PAGE {
             info = self.sitl_sidebar();
         } else {
             if self.page != 0 || self.child.is_some() || self.sitl.active() {
@@ -2915,10 +3009,12 @@ impl Studio {
                     .push(horizontal_rule(1))
                     .push(text(crate::i18n::tr("配置检查", "Validation")).size(18))
                     .push(match invalid {
-                        None => text(crate::i18n::tr("●  参数校验通过", "●  Valid settings"))
-                            .size(15)
-                            .color(iced::color!(0x45c995)),
-                        Some(e) => text(e).color(iced::color!(0xffae68)),
+                        None => heading(
+                            crate::i18n::tr("参数校验通过", "Valid settings"),
+                            Icon::Check,
+                            icons::GREEN,
+                        ),
+                        Some(e) => text(e).color(iced::color!(0xffae68)).into(),
                     });
             }
             if !self.status.is_empty()
@@ -2933,20 +3029,47 @@ impl Studio {
                 .width(if self.compact { 165 } else { 195 })
                 .height(Fill)
                 .style(panel),
-            scrollable(body.width(Fill)).width(Fill),
-            container(scrollable(info.width(Fill)))
+            scrollable(body.width(Fill))
+                .id(scrollable::Id::new("settings"))
+                .width(Fill),
+            container(scrollable(info.width(Fill)).id(scrollable::Id::new("summary")))
                 .width(if self.compact { 226 } else { 270 })
                 .height(Fill)
                 .style(panel)
         ]
         .height(Fill);
+        // The session sidebar replaces project messages on PX4. Keep the
+        // result of the last save visible independently of session updates.
+        let (glyph, tint, label) = if let Some(reason) = p.last_save_error() {
+            (
+                icons::Icon::Alert,
+                icons::RED,
+                tr_format!("上次保存失败 · {reason}", "Last save failed · {reason}"),
+            )
+        } else if dirty {
+            (
+                icons::Icon::Save,
+                icons::GOLD,
+                crate::i18n::tr("未保存", "Unsaved").into(),
+            )
+        } else {
+            (
+                icons::Icon::Check,
+                icons::GREEN,
+                crate::i18n::tr("已保存", "Saved").into(),
+            )
+        };
         let mut bottom = row![
-            text(if dirty {
-                crate::i18n::tr("未保存", "Unsaved")
-            } else {
-                crate::i18n::tr("已保存", "Saved")
-            }),
-            horizontal_space(),
+            icons::icon(glyph, tint, 16),
+            text(label)
+                .size(14)
+                .color(if dirty || p.last_save_error().is_some() {
+                    tint
+                } else {
+                    MUTED
+                })
+                .width(Fill)
+                .wrapping(iced::widget::text::Wrapping::None),
             text(
                 p.path
                     .file_name()
@@ -2958,8 +3081,9 @@ impl Studio {
             .color(MUTED)
             .wrapping(iced::widget::text::Wrapping::None)
         ]
-        .padding(10)
-        .spacing(12);
+        .padding([10, 14])
+        .align_y(iced::Center)
+        .spacing(8);
         if self.closing {
             bottom = bottom
                 .push(button(crate::i18n::tr("取消", "Cancel")).on_press(Msg::Page(self.page)))

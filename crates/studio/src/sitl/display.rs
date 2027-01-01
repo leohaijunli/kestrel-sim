@@ -1,10 +1,10 @@
 use super::{Action, Mode, Panel, Section};
+use crate::horizontal_rule;
 use crate::i18n::tr;
 use crate::{Msg, Studio, BLUE, MUTED};
 use iced::{
     widget::{
-        button, checkbox, column, horizontal_rule, horizontal_space, pick_list, row, text,
-        text_input, Column,
+        button, checkbox, column, horizontal_space, pick_list, row, text, text_input, Column,
     },
     Color, Element,
     Length::Fill,
@@ -23,23 +23,38 @@ impl std::fmt::Display for Mode {
     }
 }
 
+fn path_style(missing: bool, theme: &iced::Theme, status: text_input::Status) -> text_input::Style {
+    let mut style = text_input::default(theme, status);
+    if missing && !matches!(status, text_input::Status::Focused) {
+        style.border.color = RED;
+        style.background = RED.scale_alpha(0.07).into();
+    }
+    style
+}
+
 fn section(p: &Panel, key: Section, label: &'static str, summary: String) -> Element<'static, Msg> {
     let expanded = p.expanded == Some(key);
+    let (glyph, tint) = match key {
+        Section::Connection => (Icon::Link, crate::icons::TEAL),
+        Section::Mission => (Icon::Route, AMBER),
+        Section::Diagnostics => (Icon::Graph, crate::icons::LILAC),
+    };
     let heading = row![
+        icon(glyph, tint, 18),
         text(label).size(16),
         horizontal_space(),
         text(if expanded { String::new() } else { summary })
             .size(14)
             .color(MUTED),
-        icon(if expanded { Icon::Down } else { Icon::Right }, BLUE, 16),
+        icon(if expanded { Icon::Down } else { Icon::Right }, tint, 16),
     ]
     .align_y(iced::Center)
     .spacing(12);
     column![
         horizontal_rule(1),
         button(heading)
-            .style(button::text)
-            .padding([8, 2])
+            .style(move |_, s| crate::icons::tinted(expanded, tint, s))
+            .padding([8, 9])
             .width(Fill)
             .on_press(Msg::Sitl(Action::Toggle(key))),
     ]
@@ -1047,6 +1062,9 @@ impl Studio {
                         .spacing(10),
                     );
                 } else {
+                    let missing_px4 = p.error.is_some() && self.px4_build.trim().is_empty();
+                    let missing_qgc =
+                        p.error.is_some() && !missing_px4 && self.qgc_executable.trim().is_empty();
                     if cfg!(windows) {
                         body = body.push(
                             text(crate::i18n::tr(
@@ -1067,6 +1085,7 @@ impl Studio {
                                 ),
                                 &self.px4_build
                             )
+                            .style(move |theme, state| path_style(missing_px4, theme, state))
                             .on_input(Msg::Px4Build)
                             .size(14)
                             .padding(7)
@@ -1084,6 +1103,7 @@ impl Studio {
                                     ),
                                     &self.qgc_executable
                                 )
+                                .style(move |theme, state| path_style(missing_qgc, theme, state))
                                 .on_input(Msg::QgcExecutable)
                                 .size(14)
                                 .padding(7)
@@ -1330,7 +1350,7 @@ impl Studio {
     pub fn sitl_sidebar(&self) -> Column<'static, Msg> {
         let p = &self.sitl;
         let mut side = column![
-            text(tr("本次会话", "Session")).size(18),
+            crate::icons::heading(tr("本次会话", "Session"), Icon::Sim, crate::icons::TEAL),
             text(if p.wing {
                 "Kestrel-E   /   1032"
             } else {
@@ -1388,7 +1408,7 @@ impl Studio {
             };
             side = side
                 .push(horizontal_rule(1))
-                .push(text(mission).size(16))
+                .push(crate::icons::heading(mission, Icon::Route, AMBER))
                 .push(text(route).size(14).color(MUTED));
             if p.expanded == Some(Section::Diagnostics) {
                 side = side

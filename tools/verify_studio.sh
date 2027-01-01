@@ -64,6 +64,18 @@ for page in {0..14}; do
     test -n "$window"
     sleep 1
     import -window "$window" "screenshots/Panel-$page.png"
+    if [ "$page" = 10 ]; then
+        # Navigate between existing offline tools without starting an analysis.
+        for tab in "380 Loop" "510 Report"; do
+            read -r x name <<< "$tab"
+            xdotool mousemove --window "$window" "$x" 163
+            sleep 0.2
+            xdotool click 1
+            sleep 0.5
+            import -window "$window" "screenshots/Panel-$name.png"
+        done
+        if cmp -s screenshots/Panel-Loop.png screenshots/Panel-Report.png; then exit 1; fi
+    fi
     kill "$pid" || true
     wait "$pid" || true
 done

@@ -139,16 +139,20 @@ impl Studio {
         .iter()
         .enumerate()
         {
-            tabs = tabs.push(
-                button(text(*name).size(15))
-                    .padding([8, 12])
-                    .style(if i == section {
-                        button::primary
-                    } else {
-                        button::secondary
-                    })
-                    .on_press(Msg::Section(i)),
-            );
+            use icons::{Icon, LILAC, TEAL};
+            let (glyph, tint) = [
+                (Icon::Graph, TEAL),
+                (Icon::Cube, BLUE),
+                (Icon::Power, icons::GOLD),
+                (Icon::Route, LILAC),
+            ][i];
+            tabs = tabs.push(icons::tab(
+                name,
+                Some(glyph),
+                tint,
+                i == section,
+                Msg::Section(i),
+            ));
         }
         let fields: &[(&str, &str)] = match section {
             0 => &[
@@ -227,7 +231,7 @@ impl Studio {
             ],
         };
         let mut body = column![
-            tabs,
+            tabs.wrap(),
             text(crate::i18n::tr(
                 "Kestrel-E    /    电动固定翼    ·    JSBSim  6-DOF",
                 "Kestrel-E    /    Powered wing · JSBSim 6-DOF"

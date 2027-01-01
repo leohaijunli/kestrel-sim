@@ -102,10 +102,21 @@ fn ascii_mm_to_binary_metres() {
     assert_eq!(data.len(), 134);
     assert_eq!(f32::from_le_bytes(data[108..112].try_into().unwrap()), 1.);
 }
-pub fn choose() -> Result<Option<PathBuf>, String> {
+#[derive(Copy, Clone)]
+pub enum FileKind {
+    Stl,
+    ULog,
+    Directory,
+}
+pub fn choose(kind: FileKind) -> Result<Option<PathBuf>, String> {
+    let kind = match kind {
+        FileKind::Stl => "stl",
+        FileKind::ULog => "ulg",
+        FileKind::Directory => "dir",
+    };
     // Fixed scripts only. Paths are returned as UTF-8 data and never interpolated.
     #[cfg(windows)]
-    let result = Command::new("powershell.exe")
+    let result = Command::new("powershell.exe").env("KESTREL_PICKER",kind)
         .args([
             "-NoProfile",
             "-STA",
@@ -113,28 +124,34 @@ pub fn choose() -> Result<Option<PathBuf>, String> {
             r#"
     Add-Type -AssemblyName System.Windows.Forms
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = 'STL (*.stl)|*.stl'
-    if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.FileName) }
+    if ($env:KESTREL_PICKER -eq 'dir') {
+        $d = New-Object System.Windows.Forms.FolderBrowserDialog
+        if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
+    } else {
+        $d = New-Object System.Windows.Forms.OpenFileDialog
+        $d.Filter = if ($env:KESTREL_PICKER -eq 'ulg') {'PX4 ULog (*.ulg)|*.ulg'} else {'STL (*.stl)|*.stl'}
+        if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.FileName) }
+    }
     "#,
         ])
         .output();
     #[cfg(not(windows))]
-    let result = Command::new("python3")
+    let result = Command::new("python3").env("KESTREL_PICKER",kind)
         .args([
             "-c",
             r#"import tkinter as tk
-from tkinter.filedialog import askopenfilename
+from tkinter.filedialog import askopenfilename, askdirectory
+import os
 tk.Tk().withdraw()
-print(askopenfilename(filetypes=[("STL", "*.stl *.STL")]))"#,
+kind=os.environ["KESTREL_PICKER"]
+print(askdirectory() if kind=="dir" else askopenfilename(filetypes=[(kind.upper(),f"*.{kind} *.{kind.upper()}")]))"#,
         ])
         .output();
-    let out = result
-        .map_err(|e| tr_format!("可拖放 STL 文件导入 · {e}", "Drop an STL to import · {e}"))?;
+    let out = result.map_err(|e| tr_format!("可拖放导入 · {e}", "Drop the item here · {e}"))?;
     if !out.status.success() {
         return Err(crate::i18n::tr(
-            "文件选择器不可用，请直接拖放 STL 文件",
-            "File picker unavailable. Drop an STL here.",
+            "选择器不可用，请直接拖放",
+            "Picker unavailable. Drop the item here.",
         )
         .into());
     }

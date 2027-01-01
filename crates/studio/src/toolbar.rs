@@ -1,8 +1,9 @@
+use crate::horizontal_rule;
 use crate::{i18n::tr, icons::*, sitl, Msg, Studio, BLUE, MUTED};
 use iced::{
     widget::{
-        button, column, container, horizontal_rule, horizontal_space, mouse_area, opaque, row,
-        stack, text, Column, Space,
+        button, column, container, horizontal_space, mouse_area, opaque, row, stack, text, Column,
+        Space,
     },
     Background, Color, Element,
     Length::Fill,
@@ -80,9 +81,9 @@ fn item(label: &'static str, glyph: Icon, color: Color, msg: Option<Msg>) -> Ele
 impl Studio {
     fn brand_width(&self) -> u16 {
         if self.compact {
-            160
+            165
         } else {
-            198
+            195
         }
     }
 
@@ -102,18 +103,19 @@ impl Studio {
 
     pub fn toolbar(&self) -> Element<'static, Msg> {
         let brand = row![
-            icon(Icon::Logo, TEAL, 29),
+            icon(Icon::Logo, TEAL, 26),
             text(if self.compact {
                 "KestrelSim"
             } else {
                 "KestrelSim Studio"
             })
-            .size(19)
+            .size(16)
+            .wrapping(iced::widget::text::Wrapping::None)
         ]
-        .spacing(9)
+        .spacing(7)
         .align_y(iced::Center);
         let mut bar =
-            row![container(brand).padding([0, 14]).width(self.brand_width())].align_y(iced::Center);
+            row![container(brand).padding([0, 11]).width(self.brand_width())].align_y(iced::Center);
         for menu in [Menu::File, Menu::Simulation, Menu::View] {
             let open = self.menu == Some(menu);
             bar = bar.push(
@@ -184,53 +186,60 @@ impl Studio {
             .style(|_, s| subtle(false, s))
             .padding([8, 9])
             .on_press(Msg::Save),
-            button(
-                row![
-                    icon(
-                        if stop { Icon::Stop } else { Icon::Start },
-                        if waiting {
-                            GREEN
-                        } else {
-                            iced::color!(0x101b22)
-                        },
-                        16
-                    ),
-                    text(run).size(15)
-                ]
-                .spacing(7)
-                .align_y(iced::Center)
-            )
-            .padding([9, 13])
-            .on_press(msg)
-            .style(move |theme, s| {
-                if waiting {
-                    return subtle(true, s);
-                }
-                let mut style = button::primary(theme, s);
-                style.text_color = iced::color!(0x101b22);
-                style.background = Some(Background::Color(match s {
-                    button::Status::Hovered => {
-                        if stop {
-                            iced::color!(0xffa49a)
-                        } else {
-                            iced::color!(0x7ceac1)
-                        }
-                    }
-                    button::Status::Pressed => {
-                        if stop {
-                            iced::color!(0xeb786d)
-                        } else {
-                            iced::color!(0x3eba92)
-                        }
-                    }
-                    _ => tint,
-                }));
-                style.border = iced::Border::default().rounded(6);
-                style
-            })
         ]
         .spacing(7)
         .align_y(iced::Center);
+        let actions =
+            if !stop && self.page == 10 && self.analysis.tab != crate::analysis::Tab::Flight {
+                actions
+            } else {
+                actions.push(
+                    button(
+                        row![
+                            icon(
+                                if stop { Icon::Stop } else { Icon::Start },
+                                if waiting {
+                                    GREEN
+                                } else {
+                                    iced::color!(0x101b22)
+                                },
+                                16
+                            ),
+                            text(run).size(15)
+                        ]
+                        .spacing(7)
+                        .align_y(iced::Center),
+                    )
+                    .padding([9, 13])
+                    .on_press(msg)
+                    .style(move |theme, s| {
+                        if waiting {
+                            return subtle(true, s);
+                        }
+                        let mut style = button::primary(theme, s);
+                        style.text_color = iced::color!(0x101b22);
+                        style.background = Some(Background::Color(match s {
+                            button::Status::Hovered => {
+                                if stop {
+                                    iced::color!(0xffa49a)
+                                } else {
+                                    iced::color!(0x7ceac1)
+                                }
+                            }
+                            button::Status::Pressed => {
+                                if stop {
+                                    iced::color!(0xeb786d)
+                                } else {
+                                    iced::color!(0x3eba92)
+                                }
+                            }
+                            _ => tint,
+                        }));
+                        style.border = iced::Border::default().rounded(6);
+                        style
+                    }),
+                )
+            };
         bar = bar.push(actions).push(Space::with_width(14));
         container(bar.width(Fill))
             .height(60)
@@ -240,7 +249,10 @@ impl Studio {
     }
 
     fn menu_items(&self, menu: Menu) -> Column<'static, Msg> {
-        let page = |i| Some(Msg::Page(i));
+        let page = |i: usize| {
+            let (glyph, tint) = PAGES[i];
+            item(crate::page_labels()[i], glyph, tint, Some(Msg::Page(i)))
+        };
         match menu {
             Menu::File => column![
                 item(
@@ -267,31 +279,11 @@ impl Studio {
                 let (run, msg) = self.run_command();
                 let stop = matches!(msg, Msg::Stop);
                 let mut items = column![
-                    item(
-                        tr("仿真设置", "Simulation settings"),
-                        Icon::Controls,
-                        BLUE,
-                        page(1)
-                    ),
-                    item(
-                        tr("起点与环境", "Home & environment"),
-                        Icon::Globe,
-                        TEAL,
-                        page(2)
-                    ),
-                    item(
-                        tr("天气与风场", "Weather & wind"),
-                        Icon::Weather,
-                        LILAC,
-                        page(9)
-                    ),
+                    page(1),
+                    page(2),
+                    page(9),
                     horizontal_rule(1),
-                    item(
-                        tr("PX4 联调", "PX4 SITL"),
-                        Icon::Sim,
-                        BLUE,
-                        page(sitl::PAGE)
-                    )
+                    page(sitl::PAGE)
                 ];
                 if self.page == sitl::PAGE && self.sitl.can_check() {
                     items = items.push(item(
@@ -310,14 +302,32 @@ impl Studio {
                 ))
             }
             Menu::View => column![
-                item(tr("项目概览", "Overview"), Icon::Overview, BLUE, page(0)),
-                item(tr("摄像机", "Camera"), Icon::Camera, LILAC, page(11)),
-                item(tr("多机位导演", "Director"), Icon::Aircraft, TEAL, page(12)),
+                page(0),
+                page(11),
+                page(12),
                 item(
-                    tr("飞行记录与回放", "Logs & replay"),
+                    crate::page_labels()[10],
                     Icon::Replay,
                     GOLD,
-                    page(10)
+                    Some(Msg::Analysis(crate::analysis::Action::Tab(
+                        crate::analysis::Tab::Flight
+                    )))
+                ),
+                item(
+                    crate::analysis::Tab::Loop.label(),
+                    Icon::Graph,
+                    TEAL,
+                    Some(Msg::Analysis(crate::analysis::Action::Tab(
+                        crate::analysis::Tab::Loop
+                    )))
+                ),
+                item(
+                    crate::analysis::Tab::Report.label(),
+                    Icon::Layers,
+                    LILAC,
+                    Some(Msg::Analysis(crate::analysis::Action::Tab(
+                        crate::analysis::Tab::Report
+                    )))
                 ),
                 horizontal_rule(1),
                 item(

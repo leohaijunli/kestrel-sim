@@ -1,12 +1,13 @@
 //! The first item on Overview and PX4: the live state, a blocker when present,
 //! and one suggested action. Diagnostic history stays in its own section.
+use crate::horizontal_rule;
 use crate::{
     i18n::tr,
     icons::{icon, Icon, GOLD, GREEN, RED},
     Msg, Studio, BLUE, MUTED,
 };
 use iced::{
-    widget::{column, container, horizontal_rule, row, text},
+    widget::{column, container, row, text},
     Color, Element,
     Length::Fill,
     Theme,
