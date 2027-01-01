@@ -144,7 +144,8 @@ class Vehicle:
             if self.kind != "quad_x":
                 raise ValueError("Built-in quad profiles require quad_x")
             from quad_profiles import Quad
-            self.quad = Quad(self.model,fdm,spec.get("physics"))
+            self.quad = Quad(self.model, fdm, spec.get("physics"),
+                             body_drag_arm_m=spec.get("body_drag_arm_m"))
             ok = True
         elif aircraft_path or engine_path or systems_path:
             ap = aircraft_path or fdm.get_aircraft_path()

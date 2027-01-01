@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Regression scope: quick (X500 + Kestrel-E landing) or full (+ local 1-lap / 2-lap)'
+        description: 'Quick, full (+ fixed-wing 2 laps), or repeat20 (20 X500 trials + fixed-wing landing)'
         required: false
         default: 'quick'
         type: choice
         options:
           - quick
           - full
+          - repeat20
 
 permissions:
   contents: read
@@ -28,7 +29,7 @@ env:
 jobs:
   px4-sitl:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -93,6 +94,7 @@ jobs:
 
       - name: Run X500 60m continuous Orbit + Box + RTL closed-loop SITL and align report
         env:
+          MODE: ${{ inputs.mode }}
           PX4_BUILD: ${{ runner.temp }}/px4-build
           KESTREL_SOURCE_STAMP: "1"
           KESTREL_BODY_MG: "1"
@@ -100,10 +102,10 @@ jobs:
           KESTREL_TIMING: "1"
         run: |
           . .venv/bin/activate
-          python tools/x500_ci_flight.py --px4 "$PX4_BUILD" \
-            --sim target/release/kestrel_headless \
-            --home-from config/powered.json --continuous-orbit --out ci-runs/x500-box60
-          python tools/ulog_align.py ci-runs/x500-box60 --out ci-runs/x500-box60/aligned.json
+          runs=1
+          if [ "$MODE" = repeat20 ]; then runs=20; fi
+          python tools/kestrel.py repeat --px4 "$PX4_BUILD" --require-source-stamp \
+            --home-from config/powered.json --runs "$runs" --out ci-runs/x500-box60
 
       - name: Run Kestrel-E 8-item landing closed-loop SITL and align report
         env:
@@ -140,6 +142,12 @@ jobs:
         with:
           name: px4-sitl-regression-${{ github.run_id }}
           path: |
+            ci-runs/**/*.html
+            ci-runs/**/summary.json
+            ci-runs/**/batch.*
+            ci-runs/**/inputs.json
+            ci-runs/**/orbit-evidence.json
+            ci-runs/**/aligned_50hz.csv
             ci-runs/**/metrics.json
             ci-runs/**/aligned.json
             ci-runs/**/release.json

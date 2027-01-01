@@ -97,6 +97,7 @@ fn step_name(stage: &str) -> &'static str {
         "checked" => "启动前检查",
         "starting" => "启动仿真与 PX4",
         "running" => "仿真运行",
+        "report" => "生成飞行报告",
         _ => "启动器",
     }
 }
@@ -214,11 +215,16 @@ impl Panel {
                     "启动时会再次检查依赖和端口。任务文件将保存在新运行目录中。".into(),
                 );
             }
-            if stage == "finished" && self.wing {
+            if stage == "finished"
+                && self
+                    .dir
+                    .as_ref()
+                    .is_some_and(|d| d.join("report.html").is_file())
+            {
                 return (
                     GREEN,
                     "运行结束 · 报告已保存".into(),
-                    "在「飞行记录与回放」查看轨迹和高度。本次运行目录包含 metrics.json。".into(),
+                    "复制报告路径，用浏览器打开 report.html 查看航迹、阶段和估计误差。".into(),
                 );
             }
             return (
@@ -230,6 +236,13 @@ impl Panel {
                 }
                 .into(),
                 "下方保留最后一次采样和日志。".into(),
+            );
+        }
+        if stage == "report" {
+            return (
+                BLUE,
+                "正在生成报告".into(),
+                "正在对齐 ULog 与仿真真值，请等待写入完成。".into(),
             );
         }
         if self.stale() {
@@ -658,6 +671,9 @@ impl Studio {
                     .spacing(10),
                 );
             } else {
+                if cfg!(windows) {
+                    body = body.push(text("WSL2 联调 · 填写 Linux 内的 PX4 和 QGC 路径。首次检查会准备依赖，进度见 sitl.log。").size(14).color(BLUE));
+                }
                 body = body.push(
                     row![
                         text("PX4").width(46).color(MUTED).size(14),
@@ -710,6 +726,16 @@ impl Studio {
                     "Saanich   /   48.55614    −123.38194    19.11 m MSL".into()
                 };
                 body = body.push(text(home).size(14).color(MUTED));
+                if !p.wing {
+                    body = body.push(
+                        checkbox(
+                            "Box60 自动连续盘旋一圈，随后恢复矩形航线",
+                            p.continuous_orbit,
+                        )
+                        .text_size(14)
+                        .on_toggle(|v| Msg::Sitl(Action::Orbit(v))),
+                    );
+                }
             }
             let mut buttons = row![].spacing(8);
             if !monitor {
@@ -730,6 +756,21 @@ impl Studio {
             body = body.push(reading(aircraft, connection, BLUE));
         }
         body = body.push(p.banner());
+        if p.active && !monitor && !p.doctor && !p.wing && p.session["stage"] == "running" {
+            let (message, color) = match p.session["orbit"].as_str() {
+                Some("failed") => (
+                    "盘旋助手已退出，请在 QGC 检查模式和航线，并查看 orbit.log",
+                    RED,
+                ),
+                Some("complete") => ("连续盘旋已完成，已请求恢复矩形航线", GREEN),
+                Some("checking") => ("盘旋助手正在核对任务或跟踪盘旋进度", BLUE),
+                _ => (
+                    "在 QGC 上传本次 31 项计划并启动，落地上锁后将自动生成报告",
+                    MUTED,
+                ),
+            };
+            body = body.push(text(message).size(14).color(color));
+        }
         if p.active && !monitor && !p.doctor {
             let control = p.can_control();
             let paused = p.snapshot.as_ref().and_then(|s| s.paused_tick).is_some();
@@ -950,6 +991,9 @@ impl Studio {
                 .push(horizontal_rule(1))
                 .push(action("复制日志目录", Action::Copy(false), true, false))
                 .push(text(dir.display().to_string()).size(12).color(MUTED));
+            if dir.join("report.html").is_file() {
+                side = side.push(action("复制报告路径", Action::Report, true, true));
+            }
         }
         side
     }

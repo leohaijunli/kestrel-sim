@@ -24,7 +24,8 @@ def route(lat,lon):
 if __name__=='__main__':
     from pymavlink import mavutil
     parser=argparse.ArgumentParser()
-    parser.add_argument('--site',choices=['ironman','x500','saanich'],default='x500')
+    parser.add_argument('--site',choices=['ironman','x500','saanich'],default='saanich',
+                        help='x500 selects the historical Zurich benchmark only')
     parser.add_argument('--home-from', type=Path, help='Read home.lat_deg/lon_deg from a project JSON')
     args=parser.parse_args()
     if args.home_from:
@@ -45,11 +46,12 @@ if __name__=='__main__':
     end=time.monotonic()+30
     while time.monotonic()<end:
         msg=m.recv_match(type=['MISSION_REQUEST_INT','MISSION_ACK','MISSION_REQUEST'],blocking=True,timeout=3)
-        if msg is None:continue
+        if msg is None or (msg.get_srcSystem(), msg.get_srcComponent()) != (1, 1):continue
         if msg.get_type()=='MISSION_ACK':
             if msg.type or len(requested)!=len(items):raise SystemExit(str(msg))
             print('PX4 accepted',len(items),'items',home)
             break
+        if not 0 <= msg.seq < len(items):raise SystemExit('Invalid mission request index')
         requested.add(msg.seq)
         m.mav.mission_item_int_send(*items[msg.seq])
     else:raise SystemExit('Upload timed out')

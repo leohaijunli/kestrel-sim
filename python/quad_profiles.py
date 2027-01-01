@@ -36,6 +36,13 @@ def xml(name, p):
         f'</direction></moment>' for axis in "xyz")
     feet=[]
     motors=[]
+    if 'body_drag_arm_m' in p:
+        # Optional airframe drag acts at the pressure centre relative to the CG.
+        dx,dy,dz = p['body_drag_arm_m']
+        for axis in 'xyz':
+            motors.append(f'''<force name="body_drag_{axis}" frame="BODY">
+            <location unit="M"><x>{-cx-dx}</x><y>{cy+dy}</y><z>{-cz-dz}</z></location>
+            <direction><x>{int(axis=='x')}</x><y>{int(axis=='y')}</y><z>{int(axis=='z')}</z></direction></force>''')
     for n,(a,b) in enumerate(LAYOUT):
         feet.append(f'''<contact type="STRUCTURE" name="foot{n}">
         <location unit="M"><x>{-a*x*.55}</x><y>{b*y*.55}</y><z>{-p['height']}</z></location>
@@ -106,8 +113,10 @@ class Battery:
 
 
 class Quad:
-    def __init__(self, name, fdm, physics=None):
+    def __init__(self, name, fdm, physics=None, *, body_drag_arm_m=None):
         self.p=p=dict(PROFILES.get(name,dict(xy=(.1591,.1591),height=.15)))
+        if body_drag_arm_m is not None:
+            p['body_drag_arm_m'] = tuple(map(float, body_drag_arm_m))
         if physics:
             body=physics['body']
             p.update(mass=body['mass'], cg=body['cg'], inertia=body['inertia'][:3],
@@ -136,7 +145,7 @@ class Quad:
             if not fdm.load_model(name):
                 raise RuntimeError('Cannot load '+name)
 
-    def rotor_drag(self, fdm):
+    def rotor_drag(self, fdm, density_ratio=1.):
         # Gazebo Sim 8.16 MulticopterMotorModel. Project each hub's air
         # velocity onto its rotor plane. JSBSim applies r cross F at the hub.
         u,v = (fdm[f'velocities/{key}-aero-fps']*.3048 for key in 'uv')
@@ -147,16 +156,14 @@ class Quad:
             x,y,z = (a-b for a,b in zip(motor['pos'],cg))
             lateral = (u+q*z-r*y, v+r*x-p*z)
             for j,axis in enumerate('xy'):
-                scale = -abs(self.speed[i])*lateral[j]
+                scale = -abs(self.speed[i])*lateral[j]*density_ratio
                 fdm[f'external_reactions/drag{axis}{i}/magnitude'] = scale*self.p['drag']/4.44822161526
                 roll[j] += scale*self.p['rolling']
         for axis,value in zip('xy',roll):
             fdm[f'external_reactions/rolling{axis}/magnitude-lbsft'] = value/1.355817948
 
-    def update(self,fdm,u,dt):
-        old = self.speed.copy()
-        reaction=0.0
-        watts=0.
+    def advance_motors(self, u, dt):
+        """Propagate shaft speeds for the interval with a held ESC command."""
         scale=self.battery.scale() if self.battery else 1.
         self.command=sum(u)/4
         for i,v in enumerate(u):
@@ -165,9 +172,30 @@ class Quad:
             tau=p['rise'] if target>self.speed[i] else p['fall']
             delta = (target-self.speed[i])*(-math.expm1(-dt/tau))
             self.speed[i] += delta
-            self.force[i]=p['k']*self.speed[i]**2
+
+    def motor_loads(self, dt, density_ratio=1.):
+        """Compute loads at the current shaft speeds and account for battery use."""
+        reaction=0.0
+        watts=0.
+        for i,p in enumerate(self.p['motors']):
+            self.force[i]=p['k']*self.speed[i]**2*density_ratio
             watts+=self.force[i]*p['arm']*self.speed[i]
             reaction+=self.force[i]*p['arm']*(1 if p['ccw'] else -1)
+        if self.battery:
+            self.battery.step(watts,dt)
+        return reaction
+
+    def apply_loads(self, fdm, reaction, density_ratio=1.):
+        for i, force in enumerate(self.force):
+            fdm[f'external_reactions/motor{i}/magnitude']=force/4.44822161526
+        if self.p.get('drag'):
+            self.rotor_drag(fdm, density_ratio)
+        fdm['external_reactions/reaction/magnitude-lbsft']=reaction/1.355817948
+
+    def update(self,fdm,u,dt):
+        old = self.speed.copy()
+        self.advance_motors(u, dt)
+        reaction = self.motor_loads(dt)
         if self.rotors.enabled and not fdm['forces/hold-down']:
             rates = [fdm[f'velocities/{c}-rad_sec'] for c in 'pqr']
             accel = [fdm[f'accelerations/{c}dot-rad_sec2'] for c in 'pqr']
@@ -185,10 +213,4 @@ class Quad:
                     fdm.resume_integration()
                     for key in keys:
                         fdm[key] = 0.
-        for i, force in enumerate(self.force):
-            fdm[f'external_reactions/motor{i}/magnitude']=force/4.44822161526
-        if self.p.get("drag"):
-            self.rotor_drag(fdm)
-        if self.battery:
-            self.battery.step(watts,dt)
-        fdm['external_reactions/reaction/magnitude-lbsft']=reaction/1.355817948
+        self.apply_loads(fdm, reaction)

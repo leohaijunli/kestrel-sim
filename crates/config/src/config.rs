@@ -1211,6 +1211,49 @@ pub fn jsbsim_request(config: &SimConfig) -> serde_json::Value {
     })
 }
 
+/// Resolve a quad snapshot for offline ULog analysis without running the simulator.
+/// Reuse exactly the same assembled mass, inertia, motor kit and battery as flight.
+pub fn quad_replay_model(config: &SimConfig, index: usize) -> Result<serde_json::Value, String> {
+    let v = config.vehicles.get(index).ok_or("未找到指定飞行器")?;
+    let j = v.jsbsim();
+    if !matches!(j.control, JsbsimControl::QuadX)
+        || crate::physics::Physics::preset(&j.model).is_none()
+        || [&j.root_dir, &j.aircraft_path, &j.engine_path, &j.systems_path]
+            .iter()
+            .any(|v| v.is_some())
+    {
+        return Err("开环回放支持内置四旋翼，请选择 X500 预设或切换机架".into());
+    }
+    if j.model == "F450" && j.physics.is_none() {
+        return Err("F450 请先在物理参数工作台启用项目物理参数，或使用 X500 预设".into());
+    }
+    if !j.init_properties.is_empty() {
+        return Err("回放需要标准 JSBSim 大气和外力，请清空该机型的初始化属性覆盖".into());
+    }
+    let mut request = jsbsim_request(config);
+    let physics = request["vehicles"][index]["physics"].take();
+    if j.physics.is_some() && physics.is_null() {
+        return Err("未能装配回放物理参数".into());
+    }
+    Ok(serde_json::json!({
+        "model": j.model, "physics": physics, "dt": config.dt,
+        "weather": config.weather, "wind_ned_mps": config.wind_ned_mps,
+        "esc_idle_fraction": v.hil_tcp.as_ref().map_or(0., |h| h.esc_idle_fraction),
+        "project_home": config.home,
+    }))
+}
+
+#[test]
+fn offline_quad_uses_flight_assembly() {
+    let cfg = SimConfig::from_json(include_str!("../../../config/ironman650_payload.json")).unwrap();
+    let model = quad_replay_model(&cfg, 0).unwrap();
+    assert_eq!(model["physics"], jsbsim_request(&cfg)["vehicles"][0]["physics"]);
+    assert_eq!(model["physics"]["body"]["mass"], 3.1);
+    assert!(quad_replay_model(&cfg, 1).is_err());
+    let wing = SimConfig::from_json(include_str!("../../../config/powered.json")).unwrap();
+    assert!(quad_replay_model(&wing, 0).is_err());
+}
+
 #[test]
 fn x500_px4_118_scenario_validates() {
     let config = SimConfig::from_json(include_str!("../../../config/x500_px4_gps.json")).unwrap();

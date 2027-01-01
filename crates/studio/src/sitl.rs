@@ -30,6 +30,8 @@ pub enum Action {
     Connect(Mode),
     Port(String),
     Home(bool),
+    Orbit(bool),
+    Report,
     Check,
     Launch,
     Wing,
@@ -46,6 +48,7 @@ pub struct Panel {
     mode: Mode,
     wing: bool,
     use_project_home: bool,
+    continuous_orbit: bool,
     port: String,
     active: bool,
     doctor: bool,
@@ -69,6 +72,7 @@ impl Panel {
             mode: Mode::Managed,
             wing,
             use_project_home: wing,
+            continuous_orbit: true,
             port: "14551".into(),
             active: false,
             doctor: false,
@@ -351,8 +355,8 @@ impl Studio {
             p.active = true;
             return Ok(());
         }
-        if !cfg!(target_os = "linux") {
-            return Err("请在 Linux 或 Ubuntu 24.04 WSL 中运行 Studio 以启动 PX4".into());
+        if !cfg!(any(target_os = "linux", windows)) {
+            return Err("PX4 联调需要 Linux 或 Windows + WSL2".into());
         }
         if self.px4_build.trim().is_empty() {
             return Err("请填写 PX4 1.18 构建目录或源码目录".into());
@@ -367,31 +371,68 @@ impl Studio {
         let log = File::create_new(dir.join("sitl.log")).map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let profile = exe.parent().ok_or("无法确定 Studio 所在目录")?;
-        let mut cmd = Command::new(python());
-        cmd.arg("-u")
-            .arg(root().join("tools/kestrel.py"))
-            .arg(if doctor { "doctor" } else { "sitl" })
-            .arg(if p.wing { "kestrel-e" } else { "x500" })
-            .arg("--px4")
-            .arg(self.px4_build.trim())
-            .args(["--diagnostics", "--studio-pipe", "--debug-control", "--out"])
-            .arg(&dir);
-        if let Some(name @ ("debug" | "release")) = profile.file_name().and_then(|v| v.to_str()) {
-            cmd.env("CARGO_TARGET_DIR", profile.parent().unwrap())
-                .args(["--profile", name]);
-        } else if profile.join("kestrel_headless").is_file() {
-            cmd.env("KESTREL_BIN_DIR", profile);
-        }
-        cmd.env("KESTREL_HOME", root());
+        let mut cmd = if cfg!(windows) {
+            let mut wsl = Command::new("wsl.exe");
+            let distro =
+                std::env::var("KESTREL_WSL_DISTRO").unwrap_or_else(|_| "Ubuntu-24.04".into());
+            wsl.args(["-d", &distro, "--cd"]).arg(root()).arg("--exec");
+            if root().join("wsl/run.sh").is_file() {
+                wsl.args(["bash", "wsl/run.sh"]);
+            } else {
+                wsl.args(["python3", "-u", "tools/kestrel.py"]);
+            }
+            wsl.arg("quickstart")
+                .arg(if p.wing { "kestrel-e" } else { "x500" })
+                .arg("--studio-run")
+                .arg(&dir);
+            if doctor {
+                wsl.arg("--check");
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                wsl.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            }
+            wsl
+        } else {
+            let mut local = Command::new(python());
+            local
+                .arg("-u")
+                .arg(root().join("tools/kestrel.py"))
+                .arg(if doctor { "doctor" } else { "sitl" })
+                .arg(if p.wing { "kestrel-e" } else { "x500" })
+                .args(["--diagnostics", "--studio-pipe", "--debug-control", "--out"])
+                .arg(&dir);
+            if let Some(name @ ("debug" | "release")) = profile.file_name().and_then(|v| v.to_str())
+            {
+                local
+                    .env("CARGO_TARGET_DIR", profile.parent().unwrap())
+                    .args(["--profile", name]);
+            } else if profile.join("kestrel_headless").is_file() {
+                local.env("KESTREL_BIN_DIR", profile);
+            }
+            local.env("KESTREL_HOME", root());
+            local
+                .arg(if p.wing {
+                    "--wing-project"
+                } else {
+                    "--home-from"
+                })
+                .arg(dir.join(if p.wing { "config.json" } else { "home.json" }));
+            local
+        };
+        cmd.arg("--px4").arg(self.px4_build.trim());
         if p.mode == Mode::Managed {
             cmd.arg("--qgc").arg(self.qgc_executable.trim());
         } else {
             cmd.arg("--external-qgc");
         }
-        if p.wing {
-            cmd.arg("--wing-project").arg(dir.join("config.json"));
-        } else {
-            cmd.arg("--home-from").arg(dir.join("home.json"));
+        if !p.wing {
+            cmd.arg(if p.continuous_orbit {
+                "--continuous-orbit"
+            } else {
+                "--no-continuous-orbit"
+            });
         }
         p.dir = Some(dir);
         let child = cmd
@@ -399,7 +440,7 @@ impl Studio {
             .stderr(log.try_clone().map_err(|e| e.to_string())?)
             .stdout(log)
             .spawn()
-            .map_err(|e| format!("Python {:?} · {e}", python()))?;
+            .map_err(|e| format!("启动 {:?} 失败 · {e}", cmd.get_program()))?;
         p.active = true;
         p.doctor = doctor;
         self.child = Some(child);
@@ -432,6 +473,22 @@ impl Studio {
                 p.use_project_home = v;
                 Ok(())
             }
+            Orbit(enabled) if !p.active && !p.wing => {
+                p.invalidate();
+                p.continuous_orbit = enabled;
+                Ok(())
+            }
+            Report => {
+                if let Some(path) = p
+                    .dir
+                    .as_ref()
+                    .map(|d| d.join("report.html"))
+                    .filter(|f| f.is_file())
+                {
+                    return iced::clipboard::write(path.display().to_string());
+                }
+                Ok(())
+            }
             Port(port) if !p.active => {
                 p.invalidate();
                 p.port = port;
@@ -452,6 +509,11 @@ impl Studio {
                     p.refresh();
                 } else if let Some(child) = &mut self.child {
                     p.stopping = true;
+                    if cfg!(windows) {
+                        if let Some(dir) = &p.dir {
+                            let _ = File::create_new(dir.join("studio-stop"));
+                        }
+                    }
                     drop(child.stdin.take());
                 }
                 Ok(())

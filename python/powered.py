@@ -2,7 +2,6 @@
 
 import math
 from pathlib import Path
-import jsbsim
 import fw_aero
 
 
@@ -71,6 +70,7 @@ def aircraft(folder, p, *, belly=False):
     <ground_reactions>{belly_contacts(p['span_m']) if belly else ''}</ground_reactions>
     <external_reactions>{loads}</external_reactions><aerodynamics/></fdm_config>"""
     )
+    import jsbsim
     f = jsbsim.FGFDMExec(str(Path(jsbsim.__file__).parent))
     f.set_debug_level(0)
     f.set_aircraft_path(str(folder))

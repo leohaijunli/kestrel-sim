@@ -32,6 +32,11 @@ class PackageReleaseTests(unittest.TestCase):
                 "windows-portable", "0.9.4", fake_target, out, archive=True, wsl_tarball=wsl_tarball
             )
             pr.verify_bundle(bundle)
+            for rel in ("python/quad_replay.py", "tools/open_loop.py", "tools/replay_inputs.py",
+                        "tools/replay_report.py", "tools/replay_plot.js"):
+                self.assertTrue((bundle / rel).is_file(), rel)
+            subprocess.run([sys.executable, "-E", "-B", "tools/kestrel.py", "open-loop", "--help"],
+                           cwd=bundle, check=True, stdout=subprocess.PIPE)
             self.assertTrue((out / "kestrel-sim-0.9.4-windows-portable.zip").is_file())
             self.assertTrue((bundle / "Start-KestrelSim-Portable.cmd").is_file())
             self.assertTrue((bundle / "Start-WSL-SITL.cmd").is_file())
@@ -42,6 +47,10 @@ class PackageReleaseTests(unittest.TestCase):
             self.assertEqual(manifest["version"], "0.9.4")
             self.assertIn("bin/kestrel_headless.exe", manifest["files"])
             self.assertIn("tools/kestrel.py", manifest["files"])
+            for file in ("tools/quickstart.py", "tools/repeat_flights.py", "tools/flight_report.py",
+                         "python/fw_aero.py", "tools/x500_perf/continuous_orbit.py"):
+                self.assertIn(file, manifest["files"])
+            self.assertIn("quickstart", (bundle / "Start-WSL-SITL.cmd").read_text())
             self.assertIn("wsl/run.sh", manifest["files"])
             self.assertIn(f"wsl/{wsl_tarball.name}", manifest["files"])
             self.assertIn("THIRD_PARTY_LICENSES.md", manifest["files"])

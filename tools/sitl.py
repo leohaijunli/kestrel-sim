@@ -15,7 +15,25 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
-from sitl_runtime import RELAY, prepare_px4, relay_rc, terminate
+from sitl_runtime import RELAY, X500_MOTOR_LOG_HZ, prepare_px4, relay_rc, terminate
+
+
+def default_project():
+    if os.getenv("KESTREL_USER_DIR"):
+        saved = Path(os.environ["KESTREL_USER_DIR"]) / "config/powered.json"
+        if saved.is_file():
+            return saved
+    return ROOT / "config/powered.json"
+
+
+def logs_root():
+    if os.getenv("KESTREL_LOG_DIR"):
+        return Path(os.environ["KESTREL_LOG_DIR"])
+    if os.getenv("KESTREL_USER_DIR"):
+        return Path(os.environ["KESTREL_USER_DIR"]) / "logs"
+    if (ROOT / "Cargo.toml").is_file():
+        return ROOT / "logs"
+    return Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "kestrel-sim/logs"
 
 
 class Session:
@@ -111,8 +129,7 @@ def check(args, session=None):
     args.px4 = build
     if session:
         session.update(stage="python", build=str(build))
-    for name in ("jsbsim", "numpy", "pymavlink.dialects.v20.common", "pyulog"):
-        importlib.import_module(name)
+    check_dependencies()
     print("Python", sys.executable, "PX4", build)
     if getattr(args, 'wing_project', None):
         if session:
@@ -127,6 +144,8 @@ def check(args, session=None):
     if not any((rc.parent / "airframes").glob(f"{airframe}_*")):
         raise ValueError(f"Missing airframe {airframe} for {args.model}")
     modules = ['simulator_mavlink']
+    if getattr(args, 'continuous_orbit', False):
+        modules.extend(['commander', 'listener', 'param'])
     if getattr(args, 'diagnostics', False):
         relay_rc(rc.with_name('px4-rc.mavlink'))
         modules.extend(['mavlink', 'commander', 'ekf2', 'control_allocator', 'navigator'])
@@ -152,9 +171,13 @@ def check(args, session=None):
             raise ValueError(f"Expected a PX4 v1.18.x build: {version}")
         print("Warning: expected a PX4 v1.18.x build", file=sys.stderr)
     print(*tags, sep="\n")
+    args.stamp = stamp_mode(build / "bin/px4")
+    print(f"Clock: {args.stamp} (source verification requires a patched build and trace)")
+    if getattr(args, "require_source_stamp", False) and args.stamp != "source_requested":
+        raise ValueError("Source-stamp mode requires patched PX4 and KESTREL_SOURCE_STAMP=1")
     if session:
         session.update(stage='libraries', version=info.get('PX4_GIT_TAG_STR'),
-                       commit=info.get('PX4_GIT_VERSION_STR'), stamp=stamp_mode(build / 'bin/px4'))
+                       commit=info.get('PX4_GIT_VERSION_STR'), stamp=args.stamp)
     # The POSIX module entry points are normally symlinks to one binary.
     for exe in dict.fromkeys(p.resolve() for p in binaries):
         libraries(exe, exe == args.qgc)
@@ -168,6 +191,8 @@ def check(args, session=None):
                 if not hasattr(lib, name):
                     raise ValueError(f'{args.library}: missing symbol {name}')
     ports = [4560, 14580, 18570, 14280, 13030, 14540 if args.model == "kestrel-e" else 14562]
+    if getattr(args, 'continuous_orbit', False):
+        ports.append(14540)
     if args.qgc:
         ports.append(14550)
     if getattr(args, 'diagnostics', False):
@@ -180,6 +205,14 @@ def check(args, session=None):
         session.update(stage="checked")
     print("OK", args.model, flush=True)
     return tags
+
+
+def check_dependencies():
+    for name in ("jsbsim", "numpy", "pymavlink.dialects.v20.common", "pyulog"):
+        try:
+            importlib.import_module(name)
+        except ImportError as exc:
+            raise ImportError(f"{name}: {exc}. Use quickstart --check to prepare Python dependencies.") from exc
 
 
 def x500(args, out, session=None):
@@ -197,15 +230,15 @@ def x500(args, out, session=None):
     etc = prepare_px4(build, out, env)
     (out / "logs").mkdir()
     config = json.loads((ROOT / "config/x500_px4_gps.json").read_text())
-    if args.home_from:
-        config["home"] = read_home(args.home_from)
+    config["home"] = args.home
     config_path = out / ("config.json" if args.studio_pipe else "x500.json")
-    if args.studio_pipe:
-        config["log_csv"] = str(out / "flight.csv")
+    config["log_csv"] = str(out / ("flight.csv" if args.studio_pipe else "logs/x500_gps.csv"))
     config_path.write_text(json.dumps(config, indent=2))
     plan = out / "X500-Box60.plan"
     plan.write_text(json.dumps(box_plan(config["home"]), indent=2, allow_nan=False))
     print("QGC plan:", plan, flush=True)
+    print("Waiting for QGC: upload this 31-item plan, then select Start Mission in Fly."
+          if args.qgc or args.external_qgc else "Waiting for external mission control. No automatic arm.", flush=True)
     cmd = [args.sim, "--config", config_path, "--realtime"]
     if args.duration:
         cmd.extend(["--duration", str(args.duration)])
@@ -213,12 +246,12 @@ def x500(args, out, session=None):
     try:
         sim = start(cmd, out, "sim.log", env, pipe=bool(session))
         px = start([build / "bin/px4", "-d", etc], out, "px.log", env)
-        supervise(args, out, session, sim, px)
+        supervise(args, out, session, sim, px, env)
     finally:
-        if sim:
-            stop_sim(sim, out)
         if px:
             terminate(px)
+        if sim:
+            stop_sim(sim, out)
 
 
 def start(cmd, cwd, name, env, pipe=False):
@@ -241,16 +274,21 @@ def stop_sim(sim, out):
 
 def check_stop(args, delay):
     if args.studio_pipe:
+        if (args.out / "studio-stop").exists():
+            raise KeyboardInterrupt
         if select.select([sys.stdin], [], [], delay)[0]:
             raise KeyboardInterrupt
     elif delay:
         time.sleep(delay)
 
 
-def supervise(args, out, session, sim, px=None):
+def supervise(args, out, session, sim, px=None, env=None):
     """Manage owned processes by handle. External QGC is never signalled."""
     base = out if px or args.studio_pipe else out / 'flight'
     qgc = None
+    orbit = None
+    orbit_status = None
+    landed_at = None
     try:
         if args.qgc:
             qgc = start([args.qgc], out, 'qgc.log', os.environ)
@@ -264,6 +302,33 @@ def supervise(args, out, session, sim, px=None):
             check_stop(args, 0.2)
             if px and px.poll() is not None:
                 raise RuntimeError(f"PX4 exited. See {out}/px.log")
+            if px and ready and (getattr(args, "continuous_orbit", False) or getattr(args, "finish_on_land", False)):
+                log = (out / "px.log").read_text(errors="replace")
+                landed = "Disarmed by landing" in log
+                if args.continuous_orbit and not landed and orbit is None and "Takeoff detected" in log:
+                    cfg = out / ("config.json" if args.studio_pipe else "x500.json")
+                    orbit = start([sys.executable, "-u", ROOT / "tools/x500_perf/continuous_orbit.py",
+                                   "--run-dir", out, "--home-from", cfg, "--verify-box60"],
+                                  out, "orbit.log", env)
+                    orbit_status = "checking"
+                    if session:
+                        session.update(orbit=orbit_status)
+                if orbit and orbit_status == "checking" and orbit.poll() is not None:
+                    orbit_status = "failed" if orbit.returncode else "complete"
+                    print(f"Orbit {orbit_status}. See {out}/orbit.log", flush=True)
+                    if session:
+                        session.update(orbit=orbit_status)
+                    if orbit.returncode:
+                        message = f"Orbit helper failed. See {out}/orbit.log"
+                        if getattr(args, "headless", False):
+                            raise RuntimeError(message)
+                        print(message + " Check flight mode and take control in QGC.", flush=True)
+                        if session:
+                            session.update(orbit_error=message)
+                if landed and args.finish_on_land:
+                    landed_at = landed_at or time.monotonic()
+                    if time.monotonic() - landed_at >= 4:
+                        return
             if not ready:
                 now = time.monotonic()
                 if not (out / 'paused').exists():
@@ -300,6 +365,8 @@ def supervise(args, out, session, sim, px=None):
         if sim.returncode or not ready:
             raise RuntimeError(f"Simulator exit {sim.returncode}. See {out}/sim.log and {base}/px.log")
     finally:
+        if orbit:
+            terminate(orbit)
         if qgc:
             terminate(qgc)
 
@@ -335,7 +402,7 @@ def wing(args, out, session):
         cmd.extend(["--config", args.wing_project])
     elif args.home_from:
         config = json.loads((ROOT / "config/powered.json").read_text())
-        config["home"] = read_home(args.home_from)
+        config["home"] = args.home
         cfg = out / "powered.json"
         cfg.write_text(json.dumps(config, indent=2))
         cmd.extend(["--config", cfg])
@@ -363,6 +430,8 @@ def wing(args, out, session):
 def open_session(args, out):
     if args.studio_pipe:
         # Studio has reserved the archive and opened its log before spawn.
+        if (out / "studio-stop").exists():
+            raise KeyboardInterrupt
         for entry in out.iterdir():
             if entry.name not in ('sitl.log', 'home.json', 'config.json') and not entry.match('vehicle-*.stl'):
                 raise ValueError(f'Expected a new Studio archive: {entry}')
@@ -387,6 +456,12 @@ def main(command, argv):
     parser.add_argument("--debug-control", action="store_true", help="Enable frame stepping via run directory")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--duration", type=int, help="X500 simulation seconds")
+    parser.add_argument("--require-source-stamp", action="store_true",
+                        help="Require PX4 source timestamp instrumentation enabled")
+    parser.add_argument("--continuous-orbit", action=argparse.BooleanOptionalAction, default=None,
+                        help="Assist verified Box60 after takeoff (default with QGC)")
+    parser.add_argument("--finish-on-land", action=argparse.BooleanOptionalAction, default=None,
+                        help="Finish X500 and export a report after landing (default with QGC)")
     parser.add_argument("--route", choices=["landing", "local", "east", "north"],
                         help="Kestrel-E: landing (default) or an orbit-only regression")
     mode = parser.add_mutually_exclusive_group()
@@ -394,6 +469,15 @@ def main(command, argv):
     mode.add_argument("--external-qgc", action="store_true", help="Wait for an existing QGC to upload and start")
     mode.add_argument("--headless", action="store_true")
     args = parser.parse_args(argv)
+    if args.model != "x500" and (args.continuous_orbit or args.finish_on_land):
+        parser.error("Orbit and finish-on-land options require x500")
+    for name in ("continuous_orbit", "finish_on_land"):
+        if getattr(args, name) is None:
+            setattr(args, name, bool(args.model == "x500" and (args.qgc or args.external_qgc)))
+    if args.model == "x500" and not args.home_from:
+        args.home_from = default_project()
+    elif args.model == "kestrel-e" and not (args.home_from or args.wing_project) and default_project() != ROOT / "config/powered.json":
+        args.home_from = default_project()
     if not args.px4:
         parser.error("Set PX4_BUILD or pass --px4 BUILD")
     if args.studio_pipe and not (args.out and args.diagnostics):
@@ -424,16 +508,7 @@ def main(command, argv):
         ROOT / "lib" / "libkestrel_wing_hil.so",
     ]
     args.library = next((p.resolve() for p in lib_candidates if p and p.is_file()), (binaries / "libkestrel_wing_hil.so").resolve())
-    if os.getenv("KESTREL_LOG_DIR"):
-        default_logs = Path(os.environ["KESTREL_LOG_DIR"])
-    elif os.getenv("KESTREL_USER_DIR"):
-        default_logs = Path(os.environ["KESTREL_USER_DIR"]) / "logs"
-    elif (ROOT / "Cargo.toml").is_file():
-        default_logs = ROOT / "logs"
-    else:
-        user_root = Path(os.getenv("XDG_DATA_HOME") or (Path.home() / ".local/share"))
-        default_logs = user_root / "kestrel-sim/logs"
-    out = (args.out or default_logs / args.model / str(time.time_ns())).resolve()
+    out = (args.out or logs_root() / args.model / str(time.time_ns())).resolve()
     session = None
     try:
         if args.diagnostics:
@@ -444,7 +519,10 @@ def main(command, argv):
             print('Kestrel-E project', args.wing_project, 'Home', read_home(args.wing_project))
         if args.home_from:
             args.home_from = args.home_from.resolve()
-            print("Home", read_home(args.home_from))
+        args.home = read_home(args.home_from or args.wing_project or default_project())
+        print("Home", args.home)
+        if session:
+            session.update(home=args.home)
         tags = check(args, session)
         check_stop(args, 0)
         if command == "doctor":
@@ -452,12 +530,21 @@ def main(command, argv):
         if not session:
             out.mkdir(parents=True)
         print("Run", out, flush=True)
+        if args.model == 'x500':
+            args.motor_log_hz = X500_MOTOR_LOG_HZ
         (out / "launch.json").write_text(json.dumps(dict(vars(args), version=tags),
                                                     default=str, indent=2))
         if args.model == "x500":
             x500(args, out, session)
         else:
             wing(args, out, session)
+        if args.finish_on_land or args.model == "kestrel-e":
+            from flight_report import generate
+            if session:
+                session.update(stage="report")
+            report = generate(out, out)
+            if report["issues"]:
+                raise RuntimeError("Review report.html: " + ", ".join(report["issues"]))
         if session:
             session.update(stage='finished')
         return 0
@@ -465,7 +552,7 @@ def main(command, argv):
         if session:
             session.update(stage='stopped')
         return 130
-    except (ImportError, ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+    except (ImportError, ValueError, OSError, RuntimeError, KeyError, IndexError, subprocess.SubprocessError) as exc:
         print(f"{command}: {exc}", file=sys.stderr)
         if session:
             session.update(error=str(exc))

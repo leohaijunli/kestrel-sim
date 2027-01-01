@@ -52,6 +52,8 @@ jobs:
           python -m unittest discover -s python -p 'test_powered.py'
           python -m unittest discover -s python -p 'test_rail.py'
           python -m unittest discover -s tools -p 'test_sitl.py'
+          python -c "import sys; sys.path.insert(0, 'tools'); import sitl; sitl.check_dependencies()"
+          python -m unittest discover -s tools -p 'test_p0.py'
           python -m unittest discover -s tools -p 'test_ulog_align.py'
           python -m unittest discover -s tools -p 'test_package_release.py'
 

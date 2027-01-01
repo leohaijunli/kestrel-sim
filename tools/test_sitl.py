@@ -15,6 +15,7 @@ from sitl_runtime import GCS, RELAY, prepare_px4, relay_rc
 
 class DoctorTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("sitl.check_dependencies"))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
@@ -56,7 +57,8 @@ class DoctorTests(unittest.TestCase):
 
 
 class RouteTests(unittest.TestCase):
-    def test_default_and_orbit_only_routes_are_recorded_and_forwarded(self):
+    @patch("flight_report.generate", return_value={"issues": []})
+    def test_default_and_orbit_only_routes_are_recorded_and_forwarded(self, generate):
         with tempfile.TemporaryDirectory() as tmp, patch("sitl.check", return_value=[]), \
                 patch("sitl.subprocess.run") as start, patch("sitl.subprocess.check_output", return_value=b"{}"):
             for route in (None, "local", "north", "east"):
@@ -69,6 +71,7 @@ class RouteTests(unittest.TestCase):
                     launched = json.loads((out / "launch.json").read_text())
                     self.assertEqual(launched["route"], route or "landing")
                     self.assertEqual(start.call_args.args[0][-2:], ["--route", launched["route"]])
+                    generate.assert_called_with(out.resolve(), out.resolve())
 
     def test_route_is_fixed_wing_only(self):
         with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
@@ -99,6 +102,7 @@ class HomeTests(unittest.TestCase):
 
 class DiagnosticsTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("sitl.check_dependencies"))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -141,6 +145,20 @@ class DiagnosticsTests(unittest.TestCase):
             self.rc.write_text((GCS + '\n') * count)
             with self.assertRaisesRegex(ValueError, 'GCS link'):
                 relay_rc(self.rc)
+
+    def test_x500_logs_both_motor_streams_at_50_hz_in_private_etc(self):
+        topics = self.build / 'etc/logging/logger_topics.txt'
+        topics.parent.mkdir()
+        topics.write_text('vehicle_status 500 0\nactuator_motors 100 0')
+        before = topics.read_bytes()
+        rel = 'logging/logger_topics.txt'
+        etc = prepare_px4(self.build, self.out, {'PX4_SYS_AUTOSTART': '4001'})
+        config = (etc / rel).read_text()
+        self.assertTrue((etc / rel).read_bytes().startswith(before))
+        self.assertEqual(config.splitlines()[-2:], ['actuator_motors 20 0', 'actuator_outputs 20 0'])
+        self.assertEqual(topics.read_bytes(), before)
+        wing = prepare_px4(self.build, self.root/'wing', {'PX4_SYS_AUTOSTART': '1032'})
+        self.assertEqual((wing / rel).read_bytes(), before)
 
     def test_stamp_is_only_a_capability_hint(self):
         exe = self.root / 'px4-bin'

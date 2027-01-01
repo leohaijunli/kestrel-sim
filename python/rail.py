@@ -11,7 +11,6 @@ import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
-import jsbsim
 
 ROOT = Path(__file__).resolve().parents[1]
 FT = 0.3048
@@ -74,6 +73,7 @@ class Rail:
 def glider(folder):
     # Stock minisgs has Sw=42.23 ft² for 8 ft span and 0.5682 ft chord.
     # Use a private rectangular-wing approximation, never change the installation.
+    import jsbsim
     root = Path(jsbsim.__file__).parent
     model = ET.parse(root / "aircraft/minisgs/minisgs.xml")
     metrics = model.find("metrics")

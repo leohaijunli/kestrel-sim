@@ -10,6 +10,10 @@ existing per-script documentation (README.md, --help on each script) still
 applies.
 
 Usage:
+    python tools/kestrel.py quickstart [--px4 BUILD] [--qgc APP]
+    python tools/kestrel.py repeat --px4 BUILD --runs 20
+    python tools/kestrel.py report RUN_DIR [--out REPORT_DIR]
+    python tools/kestrel.py open-loop FLIGHT.ulg [--inspect | --mode environment|continuous|segmented]
     python tools/kestrel.py doctor x500 --px4 BUILD
     python tools/kestrel.py sitl kestrel-e --px4 BUILD
     python tools/kestrel.py align <run_dir> [--out report.json]
@@ -99,13 +103,30 @@ def main() -> int:
         print(__doc__)
         return 0 if argv else 1
     name, rest = argv[0], argv[1:]
+    if name == "open-loop":
+        try:
+            from open_loop import main as replay
+        except ImportError as e:
+            hint = ("Install the Python dependencies from python/requirements-fw-sitl.txt."
+                    if e.name in ("numpy", "pyulog", "jsbsim") else "Check the KestrelSim installation.")
+            print(f"Open-loop import failed: {e}. {hint}", file=sys.stderr)
+            return 1
+        return replay(rest)
+    if name in ("quickstart", "repeat", "report"):
+        if name == "quickstart":
+            from quickstart import main as execute
+        elif name == "repeat":
+            from repeat_flights import main as execute
+        else:
+            from flight_report import main as execute
+        return execute(rest)
     if name in ("doctor", "sitl"):
         from sitl import main as sitl_main
         return sitl_main(name, rest)
     handler = SUBCOMMANDS.get(name)
     if handler is None:
         print(
-            f"unknown subcommand '{name}' (choices: {', '.join(sorted(SUBCOMMANDS))})",
+            f"unknown subcommand '{name}' (choices: doctor, sitl, quickstart, repeat, report, open-loop, {', '.join(sorted(SUBCOMMANDS))})",
             file=sys.stderr,
         )
         return 2
@@ -113,4 +134,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        for stream in (sys.stdout, sys.stderr):
+            if stream and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     raise SystemExit(main())

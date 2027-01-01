@@ -346,6 +346,10 @@ def extract_phases(u: ULog, start_us: int, end_us: int, vehicle: str) -> list[di
         else:
             orbit_start = circle_us
         box_us = first_seq(26)
+        if continuous_orbit and box_us is not None:
+            # seq 26 may be queued during Orbit. Use the actual Mission re-entry.
+            resumed = np.flatnonzero((nav == 3) & (st_act > orbit_start))
+            box_us = int(st_act[resumed[0]]) if len(resumed) else None
         rtl_us = first_seq(30)
         land_hits = np.flatnonzero(nav == 5)
         rtl_nav_us = int(st_act[land_hits[0]]) if len(land_hits) else rtl_us
@@ -679,12 +683,60 @@ def inspect_origin(u: ULog, layout: dict[str, Any], start_us: int) -> dict[str, 
     return frame_info
 
 
+def check_coverage(name, timestamps, start_us, end_us, *, lead_us=100_000):
+    """Validate raw clocks before interpolation can hide missing flight samples."""
+    t = np.asarray(timestamps, dtype=float)
+    require(t.size >= 2 and np.isfinite(t).all() and np.all(np.diff(t) > 0),
+            f"{name}: timestamps must be finite and strictly increasing")
+    require(t[0] <= start_us + lead_us and t[-1] >= end_us - 100_000,
+            f"{name}: missing coverage at flight boundary")
+    left = max(0, int(t.searchsorted(start_us, side="right")) - 1)
+    right = int(t.searchsorted(end_us)) + 1
+    samples = t[left:right]
+    require(samples.size >= 2, f"{name}: insufficient flight samples")
+    gaps = np.diff(samples)
+    k = int(gaps.argmax())
+    require(gaps[k] <= 250_000,
+            f"{name}: gap {gaps[k]/1e6:.3f}s at {samples[k]/1e6:.3f}s exceeds 0.250s")
+    return dict(samples=int(samples.size), max_gap_ms=float(gaps[k] / 1000))
+
+
+def logged_box_route(u, home, start_us, end_us):
+    """Check flown discrete waypoints. Orbit skips 3..25 and requires separate readback."""
+    if not home:
+        return False
+    try:
+        data = u.get_dataset("navigator_mission_item").data
+    except (KeyError, IndexError):
+        return False
+    from px4_box60 import route
+    expected = list(route(home["lat_deg"], home["lon_deg"]))
+    next_seq = 2
+    for i in np.flatnonzero((data["timestamp"] >= start_us) & (data["timestamp"] <= end_us)):
+        seq = int(data["sequence_current"][i])
+        if seq < 2:
+            continue
+        if seq != next_seq or data["nav_cmd"][i] != expected[seq][4]:
+            return False
+        if seq == 30:
+            return True
+        x, y, z = expected[seq][-3:]
+        # navigator_mission_item uses float32 degrees.
+        if not (abs(data["latitude"][i] - x / 1e7) <= 5e-6
+                and abs(data["longitude"][i] - y / 1e7) <= 1e-5
+                and data["altitude_is_relative"][i] and abs(data["altitude"][i] - z) < .05):
+            return False
+        next_seq += 1
+    return False
+
+
 def align_run(folder: Path, export_csv: Path | None = None) -> dict[str, Any]:
     layout = detect_layout(folder)
     truth = load_truth(layout)
     topics = [
         "vehicle_status",
         "mission_result",
+        "navigator_mission_item",
         "vehicle_local_position",
         "vehicle_attitude",
         "vehicle_attitude_setpoint",
@@ -702,6 +754,13 @@ def align_run(folder: Path, export_csv: Path | None = None) -> dict[str, Any]:
     primary = max(arming["intervals"], key=lambda x: x["duration_s"])
     start_us, end_us = primary["arm_us"], primary["disarm_us"]
 
+    # Fixed-wing truth starts on the first controller frame after arming.
+    coverage = {"truth": check_coverage("truth", truth["t_us"], start_us, end_us,
+                                        lead_us=300_000 if layout["vehicle"] == "kestrel-e" else 100_000)}
+    for topic in ("vehicle_local_position", "vehicle_attitude"):
+        coverage[topic] = check_coverage(topic, u.get_dataset(topic).data["timestamp_sample"],
+                                         start_us, end_us)
+
     # Verify post-disarm tail coverage when truth has armed column
     post_disarm_tail_s = float((truth["t_us"][-1] - end_us) / 1e6)
 
@@ -709,6 +768,23 @@ def align_run(folder: Path, export_csv: Path | None = None) -> dict[str, Any]:
     aligned = align_signals(u, truth, start_us, end_us, layout["vehicle"])
     perf = summarize_hil_and_performance(layout["work_dir"], start_us, end_us, layout["backend"])
     origin = inspect_origin(u, layout, start_us)
+    mission = u.get_dataset("mission_result").data
+    window = (mission["timestamp"] >= start_us) & (mission["timestamp"] <= end_us)
+    # Include the last state before arming when the mission was uploaded earlier.
+    prior = np.flatnonzero(mission["timestamp"] <= start_us)
+    if len(prior):
+        window[prior[-1]] = True
+    mission_info = dict(
+        ids=sorted({int(i) for i in mission["mission_id"][window] if i}),
+        counts=sorted({int(i) for i in mission["seq_total"][window] if i}),
+        finished=bool(np.any(mission["finished"][window])),
+        failed=bool(np.any(mission["failure"][window])),
+        valid=bool(np.any(mission["valid"][window])),
+    )
+
+    if layout["vehicle"] == "x500":
+        mission_info["logged_box_route"] = logged_box_route(
+            u, origin.get("config_home"), start_us, end_us)
 
     # Optional 50 Hz aligned CSV export for plotting / regression diffing
     if export_csv is not None:
@@ -786,6 +862,8 @@ def align_run(folder: Path, export_csv: Path | None = None) -> dict[str, Any]:
         origin=origin,
         arming=arming,
         primary_window=primary,
+        mission=mission_info,
+        coverage=coverage,
         post_disarm_tail_s=post_disarm_tail_s,
         phases=phases,
         alignment=aligned,

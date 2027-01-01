@@ -25,8 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON_FILES = [
     "python/jsbsim_bridge.py",
     "python/quad_profiles.py",
+    "python/quad_replay.py",
     "python/rotor_dynamics.py",
     "python/fw_sitl.py",
+    "python/fw_aero.py",
     "python/fw_metrics.py",
     "python/powered.py",
     "python/rail.py",
@@ -36,6 +38,14 @@ PYTHON_FILES = [
 
 TOOL_FILES = [
     "tools/kestrel.py",
+    "tools/quickstart.py",
+    "tools/repeat_flights.py",
+    "tools/flight_report.py",
+    "tools/open_loop.py",
+    "tools/replay_inputs.py",
+    "tools/replay_report.py",
+    "tools/replay_plot.js",
+    "docs/p0.md",
     "tools/package_release.py",
     "tools/sitl.py",
     "tools/px4_box60.py",
@@ -108,6 +118,7 @@ export KESTREL_USER_DIR="${KESTREL_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share
 export KESTREL_LOG_DIR="${KESTREL_LOG_DIR:-$KESTREL_USER_DIR/logs}"
 mkdir -p "$KESTREL_USER_DIR/config" "$KESTREL_LOG_DIR"
 PY="${FLIGHT_SIM_PYTHON:-$KESTREL_USER_DIR/.venv/bin/python}"
+if [ -z "${FLIGHT_SIM_PYTHON:-}" ] && [ -x "$KESTREL_USER_DIR/.venv-px4/bin/python" ]; then PY="$KESTREL_USER_DIR/.venv-px4/bin/python"; fi
 if [ ! -x "$PY" ]; then PY="$(command -v python3 || command -v python)"; fi
 export FLIGHT_SIM_PYTHON="$PY"
 exec "$PY" "$ROOT/tools/kestrel.py" "$@"
@@ -121,7 +132,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 PREFIX="${1:-${HOME}/.local/opt/kestrel-sim}"
 USER_DIR="${KESTREL_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/kestrel-sim}"
 mkdir -p "$PREFIX" "$USER_DIR/config" "$USER_DIR/logs" "$USER_DIR/cache"
-for sub in bin lib config python tools assets; do
+for sub in bin lib config python tools docs assets; do
   if [ -d "$SRC/$sub" ]; then
     rm -rf "$PREFIX/$sub"
     cp -a "$SRC/$sub" "$PREFIX/$sub"
@@ -159,6 +170,7 @@ for cfg in "$ROOT"/config/*.json; do
   [ -f "$KESTREL_USER_DIR/config/$base" ] || cp "$cfg" "$KESTREL_USER_DIR/config/$base"
 done
 PY="${FLIGHT_SIM_PYTHON:-$KESTREL_USER_DIR/.venv/bin/python}"
+if [ -z "${FLIGHT_SIM_PYTHON:-}" ] && [ -x "$KESTREL_USER_DIR/.venv-px4/bin/python" ]; then PY="$KESTREL_USER_DIR/.venv-px4/bin/python"; fi
 if [ ! -x "$PY" ]; then PY="$(command -v python3 || command -v python)"; fi
 export FLIGHT_SIM_PYTHON="$PY"
 CFG="${1:-$KESTREL_USER_DIR/config/powered.json}"
@@ -180,7 +192,7 @@ for %%F in ("%KESTREL_HOME%\config\*.json") do (
   if not exist "%KESTREL_USER_DIR%\config\%%~nxF" copy /y "%%F" "%KESTREL_USER_DIR%\config\%%~nxF" >nul
 )
 set "CFG=%~1"
-if "%CFG%"=="" set "CFG=%KESTREL_USER_DIR%\config\kestrel_sim.json"
+if "%CFG%"=="" set "CFG=%KESTREL_USER_DIR%\config\powered.json"
 "%KESTREL_HOME%\bin\kestrel-studio.exe" "%CFG%"
 exit /b %ERRORLEVEL%
 """
@@ -190,6 +202,12 @@ exit /b %ERRORLEVEL%
 setlocal EnableExtensions DisableDelayedExpansion
 set "DISTRO=%KESTREL_WSL_DISTRO%"
 if "%DISTRO%"=="" set "DISTRO=Ubuntu-24.04"
+set "WSL_DIR="
+wsl.exe -d "%DISTRO%" --exec uname -r | findstr /I "microsoft-standard WSL2" >nul
+if errorlevel 1 (
+  echo WSL2 check failed. Check wsl.exe -l -v and KESTREL_WSL_DISTRO.
+  exit /b 1
+)
 set "WIN_HOME=%~dp0"
 if "%WIN_HOME:~-1%"=="\" set "WIN_HOME=%WIN_HOME:~0,-1%"
 if not exist "%WIN_HOME%\wsl\run.sh" (
@@ -206,8 +224,14 @@ if "%WSL_DIR%"=="" (
   echo Failed to convert path for WSL distro %DISTRO%.
   exit /b 1
 )
+if "%~1"=="" goto :firstflight
 wsl.exe -d "%DISTRO%" --exec bash "%WSL_DIR%/run.sh" %*
 exit /b %ERRORLEVEL%
+:firstflight
+wsl.exe -d "%DISTRO%" --exec bash "%WSL_DIR%/run.sh" quickstart
+set "RESULT=%ERRORLEVEL%"
+pause
+exit /b %RESULT%
 """
     (bundle / "Start-WSL-SITL.cmd").write_text(wsl_cmd, encoding="utf-8", newline=chr(13) + chr(10))
 
@@ -238,6 +262,7 @@ if [ "$INSTALLED" != "$VER" ]; then
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
   tar -xzf "$TARBALL" -C "$TMP"
+  (cd "$TMP/kestrel-sim-$VER-linux-headless" && sha256sum --quiet -c SHA256SUMS.txt)
   KESTREL_USER_DIR="$USER_DIR" bash "$TMP/kestrel-sim-$VER-linux-headless/install.sh" "$PREFIX" >&2
   rm -rf "$TMP"
   trap - EXIT
@@ -256,7 +281,7 @@ exec "$PREFIX/kestrel" "$@"
 $ErrorActionPreference = "Stop"
 $Src = Split-Path -Parent $MyInvocation.MyCommand.Path
 New-Item -ItemType Directory -Force -Path $InstallDir, "$UserDir\config", "$UserDir\logs", "$UserDir\cache" | Out-Null
-foreach ($sub in @("bin", "lib", "config", "python", "tools", "assets", "wsl")) {
+foreach ($sub in @("bin", "lib", "config", "python", "tools", "docs", "assets", "wsl")) {
     $srcSub = Join-Path $Src $sub
     if (Test-Path $srcSub) {
         $dstSub = Join-Path $InstallDir $sub
@@ -295,6 +320,8 @@ def write_release_notes(bundle: Path, version: str, kind: str) -> None:
         )
     text = rf"""# KestrelSim {version} ({kind})
 
+- First flight with a local PX4 1.18 build and Python 3.12 + venv. Use {'Start-WSL-SITL.cmd' if windows else './kestrel'} quickstart --px4 /path/to/build/px4_sitl_default --headless for one automated X500 simulation. Add --check to prepare without flying. Replace --headless with --qgc /path/to/linux/QGroundControl for manual upload and start.
+- Generate a debrief with the report subcommand. The repeat subcommand runs 20 sequential X500 SITL flights by default.
 - Read-only install files live under `bin/`, `lib/`, `config/`, `python/`, `tools/`, and `assets/`; see `THIRD_PARTY_LICENSES.md` for asset attribution.
 - User-writable configs, logs, and caches default to `KESTREL_USER_DIR` (`~/.local/share/kestrel-sim` on Linux, `%LOCALAPPDATA%\KestrelSim` on Windows).
 - Re-running `install.sh` (Linux) or `install.ps1` (Windows) replaces program binaries while preserving existing files in `KESTREL_USER_DIR/config` and `KESTREL_USER_DIR/logs`.
@@ -429,8 +456,17 @@ def build_bundle(
             print(f"Packaged {zip_path} ({zip_path.stat().st_size / 1e6:.2f} MB)")
         else:
             tar_path = out_dir.resolve() / f"{name}.tar.gz"
+            def linux_permissions(info):
+                # Cross-packaging on Windows otherwise loses the execute bits.
+                if info.isdir() or info.name.startswith(name + "/bin/") or info.name in (
+                    name + "/kestrel", name + "/install.sh", name + "/kestrel-studio.sh"
+                ):
+                    info.mode = 0o755
+                else:
+                    info.mode = 0o644
+                return info
             with tarfile.open(tar_path, "w:gz") as tf:
-                tf.add(bundle, arcname=name)
+                tf.add(bundle, arcname=name, filter=linux_permissions)
             print(f"Packaged {tar_path} ({tar_path.stat().st_size / 1e6:.2f} MB)")
 
     print(f"Bundle ready: {bundle} ({len(files_meta)} files)")

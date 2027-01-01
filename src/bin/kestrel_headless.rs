@@ -10,6 +10,7 @@
 //!
 //! Usage:
 //!     kestrel_headless [--config PATH] [--duration SECS] [--realtime]
+//!     kestrel_headless --replay-model VEHICLE_NUMBER CONFIG_PATH
 //!
 //! `--config` defaults to `$KESTREL_SIM_CONFIG`, then `config/kestrel_sim.json`
 //! relative to the current working directory; if that does not exist it
@@ -70,6 +71,7 @@ fn parse_args() -> Args {
             "--realtime" => realtime = true,
             "-h" | "--help" => {
                 println!("kestrel_headless [--config PATH] [--duration SECS] [--realtime]");
+                println!("kestrel_headless --replay-model VEHICLE_NUMBER CONFIG_PATH");
                 std::process::exit(0);
             }
             other => {
@@ -140,6 +142,27 @@ fn log_env_overrides() {
 }
 
 fn main() {
+    // Separate offline export from normal startup: no bridge, logs, ports or flight.
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--replay-model")) {
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        let index = args
+            .first()
+            .and_then(|v| v.to_str()?.parse::<usize>().ok()?.checked_sub(1));
+        let Some(index) = index.filter(|_| args.len() == 2) else {
+            eprintln!("Expected --replay-model VEHICLE_NUMBER CONFIG_PATH (one-based)");
+            std::process::exit(2);
+        };
+        let result = SimConfig::from_file(std::path::Path::new(&args[1]))
+            .and_then(|cfg| kestrel_sim::config::quad_replay_model(&cfg, index));
+        match result {
+            Ok(model) => println!("{model}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     kestrel_sim::studio_control::listen();
     log_env_overrides();
     let args = parse_args();
