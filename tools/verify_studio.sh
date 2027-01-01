@@ -26,6 +26,17 @@ for language in zh en; do
     fi
     sleep 2
     import -window "$window" "screenshots/Panel-PX4-$language.png"
+    if [ "$language" = zh ]; then
+        # Inspect the two vehicle choices without changing the selected airframe.
+        xdotool mousemove --window "$window" 330 400
+        sleep 0.2
+        xdotool click 1
+        sleep 1
+        import -window "$window" screenshots/Panel-PX4-vehicles.png
+        xdotool mousemove --window "$window" 330 330
+        xdotool click 1
+        sleep 0.3
+    fi
     # With empty paths, Check setup must show a blocking issue before starting any process.
     xdotool mousemove --window "$window" "$check_x" 173
     sleep 0.2
@@ -33,14 +44,6 @@ for language in zh en; do
     xdotool mousemove --window "$window" 20 20
     sleep 1
     import -window "$window" "screenshots/Panel-PX4-blocked-$language.png"
-    if [ "$language" = zh ]; then
-        # Inspect the two vehicle choices without changing the selected airframe.
-        xdotool mousemove --window "$window" 330 426
-        sleep 0.2
-        xdotool click 1
-        sleep 1
-        import -window "$window" screenshots/Panel-PX4-vehicles.png
-    fi
     kill "$pid" || true
     wait "$pid" || true
 done

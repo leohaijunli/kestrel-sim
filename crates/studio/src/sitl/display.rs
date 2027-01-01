@@ -29,11 +29,10 @@ fn section(p: &Panel, key: Section, label: &'static str, summary: String) -> Ele
     let expanded = p.expanded == Some(key);
     let heading = row![
         text(label).size(16),
+        horizontal_space(),
         text(if expanded { String::new() } else { summary })
             .size(14)
-            .color(MUTED)
-            .width(Fill)
-            .align_x(iced::Right),
+            .color(MUTED),
         text(if expanded { "−" } else { "+" }).size(18).color(BLUE),
     ]
     .align_y(iced::Center)
