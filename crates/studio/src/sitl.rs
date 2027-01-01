@@ -24,6 +24,13 @@ pub enum Mode {
     Monitor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Connection,
+    Mission,
+    Diagnostics,
+}
+
 #[derive(Clone, Debug)]
 pub enum Action {
     Model(bool),
@@ -31,7 +38,7 @@ pub enum Action {
     Port(String),
     Home(bool),
     Orbit(bool),
-    Details,
+    Toggle(Section),
     Report,
     Check,
     Launch,
@@ -61,7 +68,7 @@ pub struct Panel {
     last_update: Instant,
     pause_requested: bool,
     stepping: Option<u64>,
-    details: bool,
+    expanded: Option<Section>,
     log: Option<&'static str>,
     tail: String,
     error: Option<String>,
@@ -86,7 +93,7 @@ impl Panel {
             last_update: Instant::now(),
             pause_requested: false,
             stepping: None,
-            details: false,
+            expanded: Some(Section::Connection),
             log: None,
             tail: String::new(),
             error: None,
@@ -95,6 +102,10 @@ impl Panel {
 
     pub fn active(&self) -> bool {
         self.active
+    }
+
+    fn toggle_section(&mut self, section: Section) {
+        self.expanded = (self.expanded != Some(section)).then_some(section);
     }
 
     pub fn needs_check(&self) -> bool {
@@ -369,6 +380,7 @@ impl Studio {
         }
         let p = &mut self.sitl;
         p.invalidate();
+        p.expanded = None;
         p.last_update = Instant::now();
         if p.mode == Mode::Monitor {
             let port = p.port.trim().parse::<u16>().map_err(|_| {
@@ -506,8 +518,8 @@ impl Studio {
         use Action::*;
         let p = &mut self.sitl;
         let result = match action {
-            Details => {
-                p.details = !p.details;
+            Toggle(section) => {
+                p.toggle_section(section);
                 return Task::none();
             }
             Model(wing) if !p.active => {
@@ -589,6 +601,9 @@ impl Studio {
             Pause | Step | Resume | RestartQgc => p.control(action),
             _ => Ok(()),
         };
+        if result.is_err() && !self.sitl.active {
+            self.sitl.expanded = Some(Section::Connection);
+        }
         self.sitl.error = result.err();
         self.status = self.sitl.error.clone().unwrap_or_default();
         Task::none()
@@ -600,6 +615,9 @@ impl Studio {
             match child.try_wait() {
                 Ok(Some(code)) => {
                     p.active = false;
+                    if !code.success() && p.doctor {
+                        p.expanded = Some(Section::Connection);
+                    }
                     self.child = None;
                     if !code.success() && !(p.stopping && code.code() == Some(130)) {
                         p.error = Some(tr_format!(

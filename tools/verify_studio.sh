@@ -33,6 +33,14 @@ for language in zh en; do
     xdotool mousemove --window "$window" 20 20
     sleep 1
     import -window "$window" "screenshots/Panel-PX4-blocked-$language.png"
+    if [ "$language" = zh ]; then
+        # Inspect the two vehicle choices without changing the selected airframe.
+        xdotool mousemove --window "$window" 330 426
+        sleep 0.2
+        xdotool click 1
+        sleep 1
+        import -window "$window" screenshots/Panel-PX4-vehicles.png
+    fi
     kill "$pid" || true
     wait "$pid" || true
 done

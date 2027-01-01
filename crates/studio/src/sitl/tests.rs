@@ -112,10 +112,32 @@ fn running(path: &Path, p: &Project) -> Panel {
 }
 
 #[test]
+fn switching_sections_keeps_setup_and_session_state() {
+    let (dir, p) = project(X500);
+    let mut panel = Panel::new(&p);
+    assert_eq!(panel.expanded, Some(Section::Connection));
+    panel.mode = Mode::ExternalQgc;
+    panel.continuous_orbit = false;
+    panel.dir = Some(dir.path().to_owned());
+    panel.doctor = true;
+    panel.session = json!({"stage":"checked"});
+    for section in [Section::Mission, Section::Diagnostics, Section::Connection] {
+        panel.toggle_section(section);
+        assert_eq!(panel.expanded, Some(section));
+        assert!(!panel.needs_check());
+        assert!(!panel.continuous_orbit);
+        assert_eq!(panel.mode, Mode::ExternalQgc);
+    }
+    panel.toggle_section(Section::Connection);
+    assert_eq!(panel.expanded, None);
+    assert_eq!(panel.dir.as_deref(), Some(dir.path()));
+}
+
+#[test]
 fn guidance_separates_setup_errors_from_actions_and_clears_them_after_edits() {
     let (dir, p) = project(X500);
     let mut panel = Panel::new(&p);
-    assert!(panel.needs_check() && !panel.details);
+    assert!(panel.needs_check() && panel.expanded == Some(Section::Connection));
     assert!(panel.guidance().blocker.is_none());
     panel.error = Some("Missing PX4 directory".into());
     let missing = panel.guidance();

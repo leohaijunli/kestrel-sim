@@ -1,17 +1,54 @@
-use super::{Action, Mode, Panel};
+use super::{Action, Mode, Panel, Section};
 use crate::i18n::tr;
 use crate::{Msg, Studio, BLUE, MUTED};
 use iced::{
     widget::{
-        button, checkbox, column, horizontal_rule, horizontal_space, row, text, text_input, Column,
+        button, checkbox, column, horizontal_rule, horizontal_space, pick_list, row, text,
+        text_input, Column,
     },
     Color, Element,
+    Length::Fill,
 };
 use kestrel_sitl::{Issue, Rate, Snapshot};
 
 const GREEN: Color = iced::color!(0x58d6aa);
 const AMBER: Color = iced::color!(0xffbc73);
 const RED: Color = iced::color!(0xff8580);
+
+impl std::fmt::Display for Mode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Mode::Managed => tr("托管 QGC", "Managed QGC"),
+            Mode::ExternalQgc => tr("已有 QGC", "Existing QGC"),
+            Mode::Monitor => tr("外部 PX4 · 只读", "Listen only"),
+        })
+    }
+}
+
+fn section(p: &Panel, key: Section, label: &'static str, summary: String) -> Element<'static, Msg> {
+    let expanded = p.expanded == Some(key);
+    let heading = row![
+        text(label).size(16),
+        text(if expanded { String::new() } else { summary })
+            .size(14)
+            .color(MUTED)
+            .width(Fill)
+            .align_x(iced::Right),
+        text(if expanded { "−" } else { "+" }).size(18).color(BLUE),
+    ]
+    .align_y(iced::Center)
+    .spacing(12);
+    column![
+        horizontal_rule(1),
+        button(heading)
+            .style(button::text)
+            .padding([8, 2])
+            .width(Fill)
+            .on_press(Msg::Sitl(Action::Toggle(key))),
+    ]
+    .spacing(3)
+    .into()
+}
 
 fn action(name: &'static str, a: Action, enabled: bool, primary: bool) -> Element<'static, Msg> {
     button(text(name).size(14))
@@ -309,7 +346,11 @@ impl Panel {
             return (
                 BLUE,
                 crate::i18n::tr("等待环境检查", "Ready to check").into(),
-                crate::i18n::tr("断开真实飞控，选择机型和连接方式，填写路径后点击「检查环境」。", "Disconnect real hardware. Choose the vehicle and connection, enter paths and click Check setup.").into(),
+                crate::i18n::tr(
+                    "断开真实飞控，填写连接设置，点击「检查环境」。",
+                    "Disconnect real hardware, enter connection settings and click Check setup.",
+                )
+                .into(),
             );
         }
         if !self.active {
@@ -318,8 +359,8 @@ impl Panel {
                     GREEN,
                     crate::i18n::tr("环境检查通过", "Environment ready").into(),
                     crate::i18n::tr(
-                        "确认机型和起点后启动联调。启动时会再次检查依赖和端口。",
-                        "Start to recheck dependencies and ports and generate a new mission file.",
+                        "确认机型和起点，再点击右上角的「保存并启动」。",
+                        "Check the vehicle and Home. Use Save & run in the toolbar.",
                     )
                     .into(),
                 );
@@ -944,155 +985,185 @@ impl Studio {
         let mut body = column![banner].spacing(12);
         if !p.active {
             let project_wing = p.wing && self.project.data.get("powered").is_some();
-            let model = row![
-                text(tr("机型", "Vehicle")).size(14).color(MUTED).width(78),
-                action("X500  ·  4001", Action::Model(false), true, !p.wing),
-                action("Kestrel-E  ·  1032", Action::Model(true), true, p.wing),
-            ]
-            .spacing(8)
-            .align_y(iced::Center)
-            .wrap();
-            let modes = row![
-                text(tr("连接方式", "Connection"))
-                    .size(14)
-                    .color(MUTED)
-                    .width(78),
-                action(
-                    tr("托管 QGC", "Managed QGC"),
-                    Action::Connect(Mode::Managed),
-                    true,
-                    p.mode == Mode::Managed
+            let aircraft = ["X500  ·  4001", "Kestrel-E  ·  1032"];
+            let selected = aircraft[usize::from(p.wing)];
+            body = body.push(section(
+                p,
+                Section::Connection,
+                tr("连接设置", "Connection"),
+                format!(
+                    "{}  /  {}",
+                    if p.wing { "Kestrel-E" } else { "X500" },
+                    p.mode
                 ),
-                action(
-                    tr("已有 QGC", "Existing QGC"),
-                    Action::Connect(Mode::ExternalQgc),
-                    true,
-                    p.mode == Mode::ExternalQgc
-                ),
-                action(
-                    tr("外部 PX4 · 只读", "Listen only"),
-                    Action::Connect(Mode::Monitor),
-                    true,
-                    monitor
-                ),
-            ]
-            .spacing(8)
-            .align_y(iced::Center)
-            .wrap();
-            body = body.push(model).push(modes);
-            if monitor {
+            ));
+            if p.expanded == Some(Section::Connection) {
                 body = body.push(
                     row![
-                        text("127.0.0.1").size(14).color(MUTED),
-                        text_input("14551", &p.port)
-                            .on_input(|s| Msg::Sitl(Action::Port(s)))
-                            .width(90)
-                            .size(14)
-                            .padding(7),
-                        text(crate::i18n::tr(
-                            "在外部地面站启用 UDP 转发",
-                            "Enable UDP forwarding in the GCS"
-                        ))
-                        .size(14)
+                        column![
+                            text(tr("机型", "Vehicle")).size(14).color(MUTED),
+                            pick_list(aircraft, Some(selected), move |v| Msg::Sitl(Action::Model(
+                                v == aircraft[1]
+                            )))
+                            .text_size(15)
+                            .padding(8)
+                            .width(Fill)
+                        ]
+                        .spacing(6)
+                        .width(Fill),
+                        column![
+                            text(tr("连接方式", "Ground station")).size(14).color(MUTED),
+                            pick_list(
+                                [Mode::Managed, Mode::ExternalQgc, Mode::Monitor],
+                                Some(p.mode),
+                                |mode| Msg::Sitl(Action::Connect(mode))
+                            )
+                            .text_size(15)
+                            .padding(8)
+                            .width(Fill)
+                        ]
+                        .spacing(6)
+                        .width(Fill),
                     ]
-                    .align_y(iced::Center)
-                    .spacing(10),
+                    .spacing(14),
                 );
-            } else {
-                if cfg!(windows) {
-                    body = body.push(text(crate::i18n::tr("WSL2 联调 · 填写 Linux 内的 PX4 和 QGC 路径。首次检查会准备依赖，进度见 sitl.log。", "WSL2 · Use Linux paths for PX4 and QGC. First check prepares dependencies. See sitl.log.")).size(14).color(BLUE));
-                }
-                body = body.push(
-                    row![
-                        text("PX4").width(46).color(MUTED).size(14),
-                        text_input(
-                            crate::i18n::tr(
-                                "PX4 SITL 构建目录或源码目录",
-                                "PX4 SITL build or source directory"
-                            ),
-                            &self.px4_build
-                        )
-                        .on_input(Msg::Px4Build)
-                        .size(14)
-                        .padding(7)
-                    ]
-                    .align_y(iced::Center),
-                );
-                if p.mode == Mode::Managed {
+                if monitor {
                     body = body.push(
                         row![
-                            text("QGC").width(46).color(MUTED).size(14),
+                            text("127.0.0.1").size(14).color(MUTED),
+                            text_input("14551", &p.port)
+                                .on_input(|s| Msg::Sitl(Action::Port(s)))
+                                .width(90)
+                                .size(14)
+                                .padding(7),
+                            text(crate::i18n::tr(
+                                "在外部地面站启用 UDP 转发",
+                                "Enable UDP forwarding in the GCS"
+                            ))
+                            .size(14)
+                        ]
+                        .align_y(iced::Center)
+                        .spacing(10),
+                    );
+                } else {
+                    if cfg!(windows) {
+                        body = body.push(
+                            text(crate::i18n::tr(
+                                "WSL2 请填写 Linux 路径。首次检查会准备依赖。",
+                                "Use Linux paths in WSL2. The first check prepares dependencies.",
+                            ))
+                            .size(14)
+                            .color(MUTED),
+                        );
+                    }
+                    body = body.push(
+                        row![
+                            text("PX4").width(46).color(MUTED).size(14),
                             text_input(
                                 crate::i18n::tr(
-                                    "QGroundControl 可执行文件",
-                                    "QGroundControl executable"
+                                    "PX4 SITL 构建目录或源码目录",
+                                    "PX4 SITL build or source directory"
                                 ),
-                                &self.qgc_executable
+                                &self.px4_build
                             )
-                            .on_input(Msg::QgcExecutable)
+                            .on_input(Msg::Px4Build)
                             .size(14)
                             .padding(7)
                         ]
                         .align_y(iced::Center),
                     );
-                } else {
-                    body = body.push(
+                    if p.mode == Mode::Managed {
+                        body = body.push(
+                            row![
+                                text("QGC").width(46).color(MUTED).size(14),
+                                text_input(
+                                    crate::i18n::tr(
+                                        "QGroundControl 可执行文件",
+                                        "QGroundControl executable"
+                                    ),
+                                    &self.qgc_executable
+                                )
+                                .on_input(Msg::QgcExecutable)
+                                .size(14)
+                                .padding(7)
+                            ]
+                            .align_y(iced::Center),
+                        );
+                    } else {
+                        body = body.push(
                         text(crate::i18n::tr("保留已有 QGC，等待本机 UDP 14550。固定翼也由 QGC 手动上传和启动。 ", "Use existing QGC on UDP 14550. Upload and start both missions manually."))
                             .color(MUTED)
                             .size(14),
                     );
-                }
-                if project_wing {
-                    body = body.push(
-                        text(crate::i18n::tr(
-                            "使用当前项目的 Home、滑轨和固定翼参数",
-                            "Use project Home, rail and wing parameters",
-                        ))
-                        .size(14)
-                        .color(BLUE),
-                    );
-                } else {
-                    body = body.push(
-                        checkbox(
-                            crate::i18n::tr("采用当前项目的 Home", "Use project Home"),
-                            p.use_project_home,
-                        )
-                        .text_size(14)
-                        .on_toggle(|v| Msg::Sitl(Action::Home(v))),
-                    );
-                }
-                let home = if p.use_project_home || project_wing {
-                    tr_format!(
-                        "项目   /   {}    {}    {} m MSL",
-                        "Project   /   {}    {}    {} m MSL",
-                        self.project.value("/home/lat_deg"),
-                        self.project.value("/home/lon_deg"),
-                        self.project.value("/home/alt_msl")
-                    )
-                } else {
-                    "Saanich   /   48.55614    −123.38194    19.11 m MSL".into()
-                };
-                body = body.push(text(home).size(14).color(MUTED));
-                if !p.wing {
-                    body = body.push(
-                        checkbox(
-                            crate::i18n::tr(
-                                "Box60 自动连续盘旋一圈，随后恢复矩形航线",
-                                "Box60 · Fly one continuous orbit, then resume the box",
-                            ),
-                            p.continuous_orbit,
-                        )
-                        .text_size(14)
-                        .on_toggle(|v| Msg::Sitl(Action::Orbit(v))),
-                    );
+                    }
                 }
             }
-            body = body.push(action(
-                p.start_label(),
-                Action::Launch,
-                enabled,
-                !p.needs_check(),
-            ));
+            if !monitor {
+                let site = if p.use_project_home || project_wing {
+                    tr("项目起点", "Project Home")
+                } else {
+                    "Saanich"
+                };
+                let plan = if p.wing {
+                    tr("固定翼着陆", "Landing")
+                } else if p.continuous_orbit {
+                    tr("连续盘旋", "Continuous orbit")
+                } else {
+                    tr("离散航点", "Waypoints")
+                };
+                body = body.push(section(
+                    p,
+                    Section::Mission,
+                    tr("起点与任务", "Home and mission"),
+                    format!("{site}  /  {plan}"),
+                ));
+                if p.expanded == Some(Section::Mission) {
+                    if project_wing {
+                        body = body.push(
+                            text(crate::i18n::tr(
+                                "使用当前项目的 Home、滑轨和固定翼参数",
+                                "Use project Home, rail and wing parameters",
+                            ))
+                            .size(14)
+                            .color(BLUE),
+                        );
+                    } else {
+                        body = body.push(
+                            checkbox(
+                                crate::i18n::tr("采用当前项目的 Home", "Use project Home"),
+                                p.use_project_home,
+                            )
+                            .text_size(14)
+                            .on_toggle(|v| Msg::Sitl(Action::Home(v))),
+                        );
+                    }
+                    let home = if p.use_project_home || project_wing {
+                        tr_format!(
+                            "项目   /   {}    {}    {} m MSL",
+                            "Project   /   {}    {}    {} m MSL",
+                            self.project.value("/home/lat_deg"),
+                            self.project.value("/home/lon_deg"),
+                            self.project.value("/home/alt_msl")
+                        )
+                    } else {
+                        "Saanich   /   48.55614    −123.38194    19.11 m MSL".into()
+                    };
+                    body = body.push(text(home).size(14).color(MUTED));
+                    if !p.wing {
+                        body = body.push(
+                            checkbox(
+                                crate::i18n::tr(
+                                    "Box60 自动连续盘旋一圈，随后恢复矩形航线",
+                                    "Box60 · Fly one continuous orbit, then resume the box",
+                                ),
+                                p.continuous_orbit,
+                            )
+                            .text_size(14)
+                            .on_toggle(|v| Msg::Sitl(Action::Orbit(v))),
+                        );
+                    }
+                }
+            }
         }
         if p.active
             && !monitor
@@ -1189,7 +1260,7 @@ impl Studio {
                     .color(MUTED),
                 );
             }
-            if !p.details {
+            if p.expanded != Some(Section::Diagnostics) {
                 body = body
                     .push(reading(
                         "PX4",
@@ -1218,17 +1289,23 @@ impl Studio {
                 }
             }
         }
-        body = body.push(horizontal_rule(1)).push(action(
-            if p.details {
-                tr("收起链路和历史日志", "Hide diagnostics and history")
-            } else {
-                tr("查看链路、传感器和历史日志", "Show diagnostics and history")
-            },
-            Action::Details,
-            true,
-            false,
+        body = body.push(section(
+            p,
+            Section::Diagnostics,
+            tr("诊断与日志", "Diagnostics and logs"),
+            tr("链路、传感器和历史记录", "Links, sensors and history").into(),
         ));
-        if p.details {
+        if p.expanded == Some(Section::Diagnostics) {
+            if p.dir.is_none() {
+                body = body.push(
+                    text(tr(
+                        "检查环境或启动会话后可查看日志。",
+                        "Run a check or start a session to see logs.",
+                    ))
+                    .size(14)
+                    .color(MUTED),
+                );
+            }
             if let Some(s) = &p.snapshot {
                 body = body.push(preflight(s));
             }
@@ -1312,7 +1389,7 @@ impl Studio {
                 .push(horizontal_rule(1))
                 .push(text(mission).size(16))
                 .push(text(route).size(14).color(MUTED));
-            if p.details {
+            if p.expanded == Some(Section::Diagnostics) {
                 side = side
                     .push(horizontal_rule(1))
                     .push(text(tr("通信与时序", "Links and timing")).size(16))
@@ -1496,7 +1573,7 @@ impl Studio {
                 true,
                 false,
             ));
-            if p.details {
+            if p.expanded == Some(Section::Diagnostics) {
                 side = side.push(text(dir.display().to_string()).size(12).color(MUTED));
             }
         }

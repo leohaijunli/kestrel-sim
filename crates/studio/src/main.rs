@@ -93,6 +93,7 @@ fn tab_labels() -> [&'static str; 4] {
 }
 #[derive(Debug, Clone)]
 enum Msg {
+    NavGroup(usize),
     Language,
     FieldHome,
     RestoreHome,
@@ -161,6 +162,7 @@ enum Msg {
     Compact(bool),
 }
 struct Studio {
+    nav_group: Option<usize>,
     slot: usize,
     cut_at: String,
     search: String,
@@ -285,6 +287,7 @@ fn main() -> iced::Result {
         .run_with(move || {
             (
                 Studio {
+                    nav_group: None,
                     sitl: sitl::Panel::new(&project),
                     project,
                     slot: 0,
@@ -535,6 +538,7 @@ impl Studio {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::NavGroup(group) => self.nav_group = Some(group),
             Msg::Language => {
                 let group = tuning::group_index(self.group);
                 self.status = i18n::toggle()
@@ -838,6 +842,7 @@ impl Studio {
                 }
             }
             Msg::Page(i) => {
+                self.nav_group = None;
                 self.page = i;
                 self.closing = false;
                 if i == 10 && self.review.is_none() && self.child.is_none() {
@@ -1153,12 +1158,78 @@ impl Studio {
         .align_y(iced::Center)
         .into()
     }
+    fn navigation(&self) -> Element<'static, Msg> {
+        use crate::i18n::tr;
+        let entry = |i: usize| {
+            let selected = self.page == i;
+            button(text(page_labels()[i]).size(15))
+                .width(Fill)
+                .padding([8, 12])
+                .style(move |theme: &Theme, status| {
+                    if selected {
+                        button::Style {
+                            background: Some(iced::Background::Color(iced::color!(0x20394b))),
+                            text_color: iced::color!(0x86d5ff),
+                            border: iced::Border::default().rounded(5),
+                            ..Default::default()
+                        }
+                    } else {
+                        button::text(theme, status)
+                    }
+                })
+                .on_press(Msg::Page(i))
+        };
+        let mut nav = column![
+            text(tr("项目", "Project")).size(13).color(MUTED),
+            entry(0),
+            entry(sitl::PAGE),
+            entry(10),
+            horizontal_rule(1),
+        ]
+        .spacing(6)
+        .padding(if self.compact { 10 } else { 14 });
+        for (title, pages) in [
+            (tr("仿真与环境", "Simulation"), &[1, 2, 9][..]),
+            (tr("飞行器", "Aircraft"), &[3, 14, 4, 13, 5][..]),
+            (tr("控制与任务", "Flight control"), &[6, 7, 8][..]),
+            (tr("画面与导出", "Camera & export"), &[11, 12][..]),
+        ] {
+            // A page opened from a shortcut reveals its own group. Opening a
+            // different group is a navigation-only action and keeps edits intact.
+            let selected = pages.contains(&self.page);
+            let open = self.nav_group.map_or(selected, |key| key == pages[0]);
+            nav = nav.push(
+                button(
+                    row![
+                        text(title).size(15).width(Fill).color(if selected || open {
+                            BLUE
+                        } else {
+                            MUTED
+                        }),
+                        text(if open { "−" } else { "+" }).size(16).color(MUTED)
+                    ]
+                    .align_y(iced::Center),
+                )
+                .padding([8, 4])
+                .width(Fill)
+                .style(button::text)
+                .on_press(Msg::NavGroup(if open { 0 } else { pages[0] })),
+            );
+            if open {
+                for &page in pages {
+                    nav = nav.push(entry(page));
+                }
+            }
+        }
+        nav.into()
+    }
+
     fn view(&self) -> Element<'_, Msg> {
         let p = &self.project;
         let dirty = !p.edits.is_empty();
         let invalid = p.draft().err();
         let file = p.path.file_name().unwrap().to_string_lossy().into_owned();
-        let top = row![
+        let mut top = row![
             text("KestrelSim Studio").size(23),
             text(file)
                 .width(Fill)
@@ -1171,77 +1242,51 @@ impl Studio {
             })
             .style(button::secondary)
             .on_press(Msg::Language),
-            button(crate::i18n::tr("撤销全部", "Undo all"))
-                .style(button::secondary)
-                .on_press_maybe(dirty.then_some(Msg::Undo)),
-            button(crate::i18n::tr("保存", "Save"))
-                .style(button::secondary)
-                .on_press(Msg::Save),
-            button(if self.sitl.active() {
-                self.sitl.stop_label()
-            } else if self.output.is_some() {
-                crate::i18n::tr("停止导出", "Stop export")
-            } else if self.child.is_some() {
-                crate::i18n::tr("停止仿真", "Stop sim")
-            } else if self.page == sitl::PAGE {
-                self.sitl.start_label()
-            } else {
-                crate::i18n::tr("保存并启动", "Save & run")
-            })
-            .style(
-                if self.page == sitl::PAGE && self.sitl.needs_check() && self.child.is_none() {
-                    button::secondary
-                } else {
-                    button::primary
-                }
-            )
-            .on_press(if self.child.is_some() || self.sitl.active() {
-                Msg::Stop
-            } else if self.page == sitl::PAGE {
-                Msg::Sitl(sitl::Action::Launch)
-            } else {
-                Msg::Launch
-            })
-        ]
-        .align_y(iced::Center)
-        .spacing(16)
-        .padding(14);
-        let mut nav = column![].spacing(6).padding(14);
-        for (title, pages) in [
-            (
-                crate::i18n::tr("01   项目", "01   Project"),
-                &[0, 1, sitl::PAGE, 10, 12][..],
-            ),
-            (
-                crate::i18n::tr("02   仿真环境", "02   Environment"),
-                &[2, 9, 11][..],
-            ),
-            (
-                crate::i18n::tr("03   飞行器", "03   Aircraft"),
-                &[3, 14, 4, 13, 5][..],
-            ),
-            (
-                crate::i18n::tr("04   控制与任务", "04   Flight control"),
-                &[6, 7, 8][..],
-            ),
-        ] {
-            nav = nav
-                .push(text(title).size(14).color(BLUE))
-                .push(horizontal_rule(1));
-            for &i in pages {
-                nav = nav.push(
-                    button(text(page_labels()[i]).size(15))
-                        .padding([7, 15])
-                        .width(Fill)
-                        .style(if self.page == i {
-                            button::primary
-                        } else {
-                            button::text
-                        })
-                        .on_press(Msg::Page(i)),
-                );
-            }
+        ];
+        if dirty {
+            top = top.push(
+                button(crate::i18n::tr("撤销全部", "Undo all"))
+                    .style(button::secondary)
+                    .on_press(Msg::Undo),
+            );
         }
+        let top = top
+            .push(
+                button(crate::i18n::tr("保存", "Save"))
+                    .style(button::secondary)
+                    .on_press(Msg::Save),
+            )
+            .push(
+                button(if self.sitl.active() {
+                    self.sitl.stop_label()
+                } else if self.output.is_some() {
+                    crate::i18n::tr("停止导出", "Stop export")
+                } else if self.child.is_some() {
+                    crate::i18n::tr("停止仿真", "Stop sim")
+                } else if self.page == sitl::PAGE {
+                    self.sitl.start_label()
+                } else {
+                    crate::i18n::tr("保存并启动", "Save & run")
+                })
+                .style(
+                    if self.page == sitl::PAGE && self.sitl.needs_check() && self.child.is_none() {
+                        button::secondary
+                    } else {
+                        button::primary
+                    },
+                )
+                .on_press(if self.child.is_some() || self.sitl.active() {
+                    Msg::Stop
+                } else if self.page == sitl::PAGE {
+                    Msg::Sitl(sitl::Action::Launch)
+                } else {
+                    Msg::Launch
+                }),
+            )
+            .align_y(iced::Center)
+            .spacing(16)
+            .padding(14);
+        let nav = self.navigation();
         let prefix = format!("/vehicles/{}/", self.vehicle);
         let val = |k: &str| p.value(&format!("{prefix}{k}"));
         let count = p.data["vehicles"].as_array().unwrap().len();
@@ -1300,9 +1345,9 @@ impl Studio {
                         .width(Fill)
                         .padding(8)
                         .style(if i == self.vehicle {
-                            button::primary
-                        } else {
                             button::secondary
+                        } else {
+                            button::text
                         })
                         .on_press(Msg::Vehicle(i + 1)),
                     );
