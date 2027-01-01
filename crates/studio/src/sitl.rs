@@ -97,6 +97,15 @@ impl Panel {
         self.active
     }
 
+    pub fn needs_check(&self) -> bool {
+        !self.active
+            && self.mode != Mode::Monitor
+            && !(self.doctor
+                && self.session["stage"] == "checked"
+                && self.error.is_none()
+                && !self.session["error"].is_string())
+    }
+
     pub fn start_label(&self) -> &'static str {
         match self.mode {
             Mode::Monitor => crate::i18n::tr("开始只读监听", "Listen only"),

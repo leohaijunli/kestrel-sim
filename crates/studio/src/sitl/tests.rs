@@ -112,6 +112,52 @@ fn running(path: &Path, p: &Project) -> Panel {
 }
 
 #[test]
+fn guidance_separates_setup_errors_from_actions_and_clears_them_after_edits() {
+    let (dir, p) = project(X500);
+    let mut panel = Panel::new(&p);
+    assert!(panel.needs_check() && !panel.details);
+    assert!(panel.guidance().blocker.is_none());
+    panel.error = Some("Missing PX4 directory".into());
+    let missing = panel.guidance();
+    assert_eq!(missing.blocker.as_deref(), Some("Missing PX4 directory"));
+    assert!(!missing.next.is_empty());
+    panel.invalidate();
+    assert!(panel.guidance().blocker.is_none());
+    panel.dir = Some(dir.path().to_owned());
+    panel.doctor = true;
+    panel.session = json!({"stage":"ports","error":"Address already in use"});
+    let conflict = panel.guidance();
+    assert!(conflict.blocker.is_some());
+    assert_eq!(conflict.detail.as_deref(), Some("Address already in use"));
+    assert_ne!(conflict.next, conflict.detail.unwrap());
+    panel.session = json!({"stage":"checked"});
+    assert!(!panel.needs_check());
+    assert!(panel.guidance().blocker.is_none());
+}
+
+#[test]
+fn guidance_waits_for_the_expected_mission_and_ignores_stale_diagnostics() {
+    let (dir, p) = project(X500);
+    let mut panel = running(dir.path(), &p);
+    for (count, result, blocked, start) in [
+        (31, None, false, false),
+        (0, Some(0), true, false),
+        (8, Some(0), true, false),
+        (31, Some(1), true, false),
+        (31, Some(0), false, true),
+    ] {
+        panel.snapshot.as_mut().unwrap().upload = Some(kestrel_sitl::Upload { count, result });
+        let current = panel.guidance();
+        assert_eq!(current.blocker.is_some(), blocked);
+        assert_eq!(current.next.contains("Start Mission"), start);
+    }
+    panel.last_update = Instant::now() - Duration::from_secs(3);
+    let stale = panel.guidance();
+    assert!(stale.blocker.is_some());
+    assert!(!stale.next.contains("Start Mission"));
+}
+
+#[test]
 fn step_waits_for_a_frame_and_resume_clears_pending_step() {
     let (dir, p) = project(WING);
     let dir = dir.path();

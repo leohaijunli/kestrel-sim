@@ -8,6 +8,7 @@ mod review;
 mod runs;
 mod sitl;
 mod snapshot;
+mod status;
 mod tuning;
 mod wing;
 mod workbench;
@@ -194,6 +195,7 @@ struct Studio {
     tab: usize,
     vehicle: usize,
     status: String,
+    launch_error: Option<String>,
     child: Option<Child>,
     sitl: sitl::Panel,
     px4_build: String,
@@ -322,6 +324,7 @@ fn main() -> iced::Result {
                     tab: 0,
                     vehicle: 0,
                     status: String::new(),
+                    launch_error: None,
                     child: None,
                     px4_build: std::env::var("PX4_BUILD").unwrap_or_default(),
                     qgc_executable: std::env::var("QGC_EXECUTABLE").unwrap_or_default(),
@@ -526,6 +529,7 @@ impl Studio {
             cmd.arg("--realtime");
         }
         self.child = Some(cmd.spawn().map_err(|e| e.to_string())?);
+        self.launch_error = None;
         self.output = output;
         Ok(())
     }
@@ -942,9 +946,11 @@ impl Studio {
                     self.selected = None;
                 }
                 self.project.edits.insert(k, v);
+                self.launch_error = None;
                 self.status.clear();
             }
             Msg::Undo => {
+                self.launch_error = None;
                 self.invalidate();
                 self.props.clear();
                 self.selected = None;
@@ -965,7 +971,10 @@ impl Studio {
                     self.status = crate::i18n::tr("正在停止仿真", "Stopping simulation").into();
                 }
             }
-            Msg::Launch => self.status = self.launch(false, false, false).err().unwrap_or_default(),
+            Msg::Launch => {
+                self.launch_error = self.launch(false, false, false).err();
+                self.status = self.launch_error.clone().unwrap_or_default();
+            }
             Msg::Px4Build(path) => {
                 self.sitl.invalidate();
                 self.px4_build = path;
@@ -1147,6 +1156,7 @@ impl Studio {
     fn view(&self) -> Element<'_, Msg> {
         let p = &self.project;
         let dirty = !p.edits.is_empty();
+        let invalid = p.draft().err();
         let file = p.path.file_name().unwrap().to_string_lossy().into_owned();
         let top = row![
             text("KestrelSim Studio").size(23),
@@ -1178,6 +1188,13 @@ impl Studio {
             } else {
                 crate::i18n::tr("保存并启动", "Save & run")
             })
+            .style(
+                if self.page == sitl::PAGE && self.sitl.needs_check() && self.child.is_none() {
+                    button::secondary
+                } else {
+                    button::primary
+                }
+            )
             .on_press(if self.child.is_some() || self.sitl.active() {
                 Msg::Stop
             } else if self.page == sitl::PAGE {
@@ -1253,7 +1270,9 @@ impl Studio {
                 &[]
             }
             0 => {
-                body = body.push(text(p.path.display().to_string()).color(MUTED));
+                body = body
+                    .push(self.overview_status(invalid.as_deref()))
+                    .push(text(crate::i18n::tr("项目飞行器", "Project aircraft")).size(18));
                 body = body.push(
                     row![
                         text(crate::i18n::tr("编号", "ID")).width(65),
@@ -1288,6 +1307,7 @@ impl Studio {
                         .on_press(Msg::Vehicle(i + 1)),
                     );
                 }
+                body = body.push(text(p.path.display().to_string()).size(13).color(MUTED));
                 &[]
             }
             1 => {
@@ -2857,18 +2877,25 @@ impl Studio {
                     .height(160),
             );
         }
-        info = info
-            .push(horizontal_rule(1))
-            .push(text(crate::i18n::tr("配置检查", "Validation")).size(18))
-            .push(match p.draft() {
-                Ok(_) => text(crate::i18n::tr("●  参数校验通过", "●  Valid settings"))
-                    .size(15)
-                    .color(iced::color!(0x45c995)),
-                Err(e) => text(e).color(iced::color!(0xffae68)),
-            })
-            .push(text(&self.status).color(MUTED));
         if self.page == sitl::PAGE {
             info = self.sitl_sidebar();
+        } else {
+            if self.page != 0 || self.child.is_some() || self.sitl.active() {
+                info = info
+                    .push(horizontal_rule(1))
+                    .push(text(crate::i18n::tr("配置检查", "Validation")).size(18))
+                    .push(match invalid {
+                        None => text(crate::i18n::tr("●  参数校验通过", "●  Valid settings"))
+                            .size(15)
+                            .color(iced::color!(0x45c995)),
+                        Some(e) => text(e).color(iced::color!(0xffae68)),
+                    });
+            }
+            if !self.status.is_empty()
+                && !(self.page == 0 && self.launch_error.as_ref() == Some(&self.status))
+            {
+                info = info.push(text(&self.status).color(MUTED));
+            }
         }
         let panel = |_: &Theme| container::Style::default().background(iced::color!(0x181e27));
         let center = row![

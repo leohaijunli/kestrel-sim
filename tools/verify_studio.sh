@@ -36,7 +36,7 @@ for language in zh en; do
     kill "$pid" || true
     wait "$pid" || true
 done
-for page in 12 11 10; do
+for page in 0 12 11 10; do
     KESTREL_STUDIO_PAGE=$page target/debug/kestrel-studio logs/check.json &
     pid=$!
     window=$(timeout 20 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
