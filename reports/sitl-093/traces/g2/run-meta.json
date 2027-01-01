@@ -1,0 +1,11 @@
+{
+  "stack": "gazebo",
+  "continuous_orbit": true,
+  "home": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194,
+    "alt_msl": 19.11
+  },
+  "mission_launcher": "automated_cli",
+  "px4_build": "/home/dev/kestrel-dev/accept091.ULFpeDh9/PX4-Autopilot/build/px4_sitl_releaseks"
+}

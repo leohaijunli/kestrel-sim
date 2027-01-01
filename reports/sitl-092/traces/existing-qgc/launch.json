@@ -1,0 +1,22 @@
+{
+  "model": "x500",
+  "px4": "/home/dev/kestrel-dev/accept091.ULFpeDh9/PX4-Autopilot/build/px4_sitl_releaseks",
+  "home_from": "/home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798764637864/home.json",
+  "wing_project": null,
+  "diagnostics": true,
+  "studio_pipe": true,
+  "profile": "release",
+  "debug_control": true,
+  "out": "/home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798764637864",
+  "duration": null,
+  "route": null,
+  "qgc": null,
+  "external_qgc": true,
+  "headless": false,
+  "sim": "/home/dev/kestrel-dev/studio092.p7rdNpsD/target/release/kestrel_headless",
+  "library": "/home/dev/kestrel-dev/studio092.p7rdNpsD/target/release/libkestrel_wing_hil.so",
+  "version": [
+    "#define PX4_GIT_VERSION_STR \"935addf1d6bec6e955b155494a52e7eb4b750eb3\"",
+    "#define PX4_GIT_TAG_STR \"v1.18.0\""
+  ]
+}

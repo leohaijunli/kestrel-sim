@@ -1,0 +1,19 @@
+
+TOPIC: mission_result
+ mission_result
+    timestamp: 366952000 (2.844000 seconds ago)
+    mission_id: 461430589
+    geofence_id: 0
+    home_position_counter: 3
+    seq_reached: 7
+    seq_current: 7
+    seq_total: 8
+    item_changed_index: 0
+    item_do_jump_remaining: 0
+    valid: True
+    warning: False
+    finished: True
+    failure: False
+    item_do_jump_changed: False
+    execution_mode: 0
+

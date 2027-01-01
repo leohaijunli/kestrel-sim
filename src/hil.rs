@@ -1,4 +1,6 @@
 //! Common HIL clock, source-frame acceptance, pacing and debug control.
+mod diagnostics;
+pub(crate) use diagnostics::Diagnostics;
 use mavlink::dialects::ardupilotmega::MavResult;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -37,11 +39,19 @@ pub(crate) struct Timing {
     pub(crate) rejected: u64,
     pub(crate) misses: u64,
     pub(crate) deadline_holds: u64,
+    pub(crate) waits: u64,
+    waited_for: Option<u64>,
     pub(crate) streak: u32,
     pub(crate) max_wait_us: u128,
     pub(crate) max_interval_us: u128,
 }
 impl Timing {
+    pub(crate) fn wait_for(&mut self, stamp: u64) {
+        if self.waited_for.replace(stamp) != Some(stamp) {
+            self.waits += 1;
+        }
+    }
+
     pub(crate) fn report(&self, vehicle: usize, tick: u64) {
         if tick.is_multiple_of(250) {
             eprintln!("HIL vehicle={vehicle} ticks={tick} truth={} accepted={} rejected={} holds={} misses={} max_wait_us={}",
@@ -49,8 +59,8 @@ impl Timing {
         }
     }
 
-    pub(crate) fn pending(&self, armed: bool, now: u64, preflight: bool) -> bool {
-        (armed || (self.ready && preflight)) && self.reply < now
+    pub(crate) fn pending(&self, required: bool, now: u64, preflight: bool) -> bool {
+        (required || (self.ready && preflight)) && self.reply < now
     }
     pub(crate) fn accept(&mut self, t: u64, now: u64, finite: bool) -> bool {
         // A late valid sample may enable the next wait, never drive motors.
@@ -64,11 +74,13 @@ impl Timing {
         true
     }
     pub(crate) fn check(&mut self, armed: bool, now: u64, wait: Duration) -> Result<(), String> {
+        if self.waited_for == Some(now) {
+            self.max_wait_us = self.max_wait_us.max(wait.as_micros());
+        }
         if !armed {
             self.streak = 0;
             return Ok(());
         }
-        self.max_wait_us = self.max_wait_us.max(wait.as_micros());
         if let Some(t) = self.sent {
             self.max_interval_us = self.max_interval_us.max(t.elapsed().as_micros());
         }
@@ -130,7 +142,7 @@ impl Window {
     pub(crate) fn decide(
         &self,
         pending: bool,
-        armed_pending: bool,
+        required_pending: bool,
         t: u64,
     ) -> Result<Decision, String> {
         if !pending {
@@ -139,7 +151,7 @@ impl Window {
         if Instant::now() < self.deadline {
             return Ok(Decision::Wait(self.deadline));
         }
-        if !armed_pending {
+        if !required_pending {
             return Ok(Decision::Advance);
         }
         if self.extended {
@@ -153,8 +165,13 @@ impl Window {
 /// Pause at a frame boundary before stopping PX4 in GDB.
 pub(crate) struct Gate(Option<PathBuf>);
 impl Gate {
+    pub(crate) const STOPPED: &'static str = "Debug session stopped";
     pub(crate) fn from_env() -> Self {
         Self(std::env::var_os("KESTREL_DEBUG_DIR").map(PathBuf::from))
+    }
+    pub(crate) fn stopping(&self) -> bool {
+        crate::studio_control::stopping()
+            || self.0.as_ref().is_some_and(|dir| dir.join("stop").exists())
     }
     pub(crate) fn boundary(&self, tick: u64) -> Result<bool, String> {
         let Some(dir) = &self.0 else { return Ok(false) };
@@ -163,10 +180,14 @@ impl Gate {
             return Ok(false);
         }
         let status = dir.join("paused");
-        std::fs::write(&status, tick.to_string()).map_err(|e| e.to_string())?;
+        let tmp = dir.join("paused.tmp");
+        std::fs::write(&tmp, tick.to_string())
+            .and_then(|_| std::fs::rename(tmp, &status))
+            .map_err(|e| e.to_string())?;
         while pause.try_exists().map_err(|e| e.to_string())? {
-            if crate::studio_control::stopping() || dir.join("stop").exists() {
-                return Err("Debug session stopped".into());
+            if self.stopping() {
+                let _ = std::fs::remove_file(&status);
+                return Err(Self::STOPPED.into());
             }
             match std::fs::remove_file(dir.join("step")) {
                 Ok(()) => break,
@@ -182,13 +203,13 @@ impl Gate {
 
 #[test]
 fn same_frame_timeout() {
-    let mut w = Window::new(
-        Instant::now() - Duration::from_millis(30),
-        Duration::from_millis(4),
-    );
+    let sent = Instant::now() - Duration::from_millis(30);
+    let mut w = Window::new(sent, Duration::from_millis(4));
+    assert_eq!(w.deadline, sent + Duration::from_millis(24));
     assert!(matches!(w.decide(true, false, 4000), Ok(Decision::Advance)));
     assert!(matches!(w.decide(true, true, 4000), Ok(Decision::Hold)));
     w.extend();
+    assert_eq!(w.deadline, sent + Duration::from_millis(2024));
     assert!(matches!(w.decide(true, true, 4000), Ok(Decision::Wait(_))));
     w.deadline = Instant::now();
     assert!(w.decide(true, true, 4000).is_err());
@@ -196,4 +217,26 @@ fn same_frame_timeout() {
         w.decide(false, false, 4000),
         Ok(Decision::Advance)
     ));
+}
+
+#[test]
+fn only_a_finite_new_reply_for_the_current_tick_releases_lockstep() {
+    let mut t = Timing::default();
+    for (stamp, finite) in [(0, true), (12000, true), (8000, false)] {
+        assert!(!t.accept(stamp, 8000, finite));
+        assert!(!t.ready);
+    }
+    // A stale startup packet can establish phase, but cannot drive this step.
+    assert!(!t.accept(4000, 8000, true));
+    assert!(t.pending(false, 8000, true));
+    assert!(t.accept(8000, 8000, true));
+    assert!(!t.accept(8000, 8000, true));
+    for stamp in [4000, 8000, 16000] {
+        assert!(!t.accept(stamp, 12000, true));
+        assert!(t.pending(true, 12000, false));
+        assert_eq!(t.reply, 8000);
+    }
+    assert!(t.accept(12000, 12000, true));
+    assert!(!t.pending(true, 12000, false));
+    assert_eq!((t.accepted, t.rejected), (2, 8));
 }

@@ -1,6 +1,8 @@
 """Upload KestrelSim's box60 to a local PX4 SITL instance. Does not arm."""
 import argparse
+import json
 import math
+from pathlib import Path
 import time
 
 X500_ORIGIN = (473979711, 85461637)
@@ -22,9 +24,14 @@ def route(lat,lon):
 if __name__=='__main__':
     from pymavlink import mavutil
     parser=argparse.ArgumentParser()
-    parser.add_argument('--site',choices=['ironman','x500'],default='x500')
-    site=parser.parse_args().site
-    ref=X500_ORIGIN if site=='x500' else (485561400,-1233819400)
+    parser.add_argument('--site',choices=['ironman','x500','saanich'],default='x500')
+    parser.add_argument('--home-from', type=Path, help='Read home.lat_deg/lon_deg from a project JSON')
+    args=parser.parse_args()
+    if args.home_from:
+        home_cfg=json.loads(args.home_from.read_text(encoding='utf-8-sig'))['home']
+        ref=(round(home_cfg['lat_deg']*1e7), round(home_cfg['lon_deg']*1e7))
+    else:
+        ref=X500_ORIGIN if args.site=='x500' else (485561400,-1233819400)
     m=mavutil.mavlink_connection("udpin:127.0.0.1:14540",source_system=253,source_component=191)
     hb=m.recv_match(type='HEARTBEAT',condition='HEARTBEAT.autopilot == 12',blocking=True,timeout=12)
     if not hb or hb.get_srcSystem()!=1 or hb.autopilot!=12 or hb.base_mode&128:

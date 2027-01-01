@@ -1,0 +1,9 @@
+{"at_ns": 1798763715778696896, "action": "launch", "steps": [], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763738404412741, "action": "approach-view", "steps": ["f"], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763767997603464, "action": "keys", "steps": ["Right", "Right", "Right", "Right", "Right", "Right", "Right", "Right", "Right", "Right"], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763791684420103, "action": "landing-view", "steps": [], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763818435276331, "action": "approach-view", "steps": ["Home"], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763853511373417, "action": "home-view", "steps": [], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763857124083995, "action": "stop", "steps": [], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798763973696417255, "action": "stop", "steps": [], "studio_pid": 28240, "pid": 32114}
+{"at_ns": 1798764071580324633, "action": "exit", "steps": [], "studio_pid": 28240, "pid": 32114}

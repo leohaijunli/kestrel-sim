@@ -1,0 +1,29 @@
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x     EKF2_REQ_NSATS [428,665] : 6
+
+ 941/2048 parameters used.
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   COM_ARM_AUTH_REQ [251,467] : 1
+
+ 941/2048 parameters used.
+INFO  [commander] Preflight check: OK
+
+TOPIC: estimator_gps_status
+ estimator_gps_status
+    timestamp: 107516000 (0.016000 seconds ago)
+    timestamp_sample: 107358000 (158000 us before timestamp)
+    position_drift_rate_horizontal_m_s: 0.00122
+    position_drift_rate_vertical_m_s: 0.00210
+    filtered_horizontal_speed_m_s: 0.00059
+    checks_passed: True
+    check_fail_gps_fix: False
+    check_fail_min_sat_count: False
+    check_fail_max_pdop: False
+    check_fail_max_horz_err: False
+    check_fail_max_vert_err: False
+    check_fail_max_spd_err: False
+    check_fail_max_horz_drift: False
+    check_fail_max_vert_drift: False
+    check_fail_max_horz_spd_err: False
+    check_fail_max_vert_spd_err: False
+    check_fail_spoofed_gps: False

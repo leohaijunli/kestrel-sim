@@ -1,0 +1,8 @@
+0 first=Hil flags=0x0
+6892 first=Heartbeat flags=0x0
+10176 PX4 MISSION_CURRENT 0
+10221 PX4 STATUSTEXT 4: Preflight Fail: No connection to the GCS
+11055 PX4 HEARTBEAT mode=4/3 armed=false
+11087 first=Ekf flags=0x0
+12031 PX4 STATUSTEXT 6: [logger] ./log/2027-01-01/00_50_56.ulg
+12098 first=OK flags=0x3bf

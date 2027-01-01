@@ -1,0 +1,11 @@
+{
+  "model": "kestrel-e",
+  "python": "/home/dev/kestrel-dev/venv/bin/python",
+  "instance": 0,
+  "system_id": 1,
+  "airframe": 1032,
+  "qgc": "managed",
+  "stage": "libraries",
+  "build": "/home/dev/kestrel-dev/PX4-Autopilot/build/px4_sitl_default",
+  "error": "Missing /home/dev/kestrel-dev/studio092.p7rdNpsD/missing/libkestrel_wing_hil.so. Build kestrel-wing-hil first"
+}

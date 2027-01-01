@@ -1,0 +1,1328 @@
+{
+  "home": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194,
+    "alt_msl": 19.11
+  },
+  "px4_revision": "935addf1d6bec6e955b155494a52e7eb4b750eb3",
+  "x500": {
+    "run": "1798761086102",
+    "inputs_sha256": {
+      "libkestrel_wing_hil.so": "3f4d46f9092a606e3fe04858595c03b483daaca69cb51f53bffd09c50ccab00b",
+      "kestrel_headless": "a668bd63befa0d51e8c17e82f03d059b5b11c6127ababc09bc990cf7975633cc",
+      "kestrel-studio": "83f9723be6dc90dbb16e3deb4009313d08a221688f13009420cc3085ead5964e",
+      "px4": "7fb35e13fd93077fdd187f561d82de4349c518c0bd56ff57f7656d4bc0a451d1",
+      "QGroundControl": "2589565aaedf165f294984e8138382e82f9a05a0841e7cc9e5e118a15d7d84c3",
+      "X500-Box60.plan": "44ccbd408996345cbef2618462eb47ae704932a4d04dada5d8ff858508af1e29",
+      "config.json": "d130e6c0a38720ad4f4b9f48703afcc8436b104e198cd5b857bbf065a83f28d2",
+      "tools/sitl.py": "8d867a40ece90929dfc9b97d02550a71dded42b55a8ced0b6245d016c5affa73",
+      "python/sitl_runtime.py": "7334272a36f13292123791584877f64d5b29f03c7b779730914237d74eedac40",
+      "python/fw_sitl.py": "d77fe6dd9fb411049cfeffaab1e2e5ae0264190b8d8e0e59cff0bdfc826fa112",
+      "tools/px4-118-lockstep.patch": "58a37bb44833bb218af396bac7ea8682e443e675bfa19147893e976f5d6c9ac4",
+      "tools/releaseks.px4board": "9ef10cef283c3d2970bf43582cecd268124f94185e23c35308234d30beb2eff1",
+      "tools/x500_perf/continuous_orbit.py": "6c6ab35aa19ee8c91b6e91cbb2344bf006e100cf4ff207df27c7318b515dbfa9",
+      "Cargo.lock": "1a5f99ae7eabceaa426bb17498d1df42b554650971ce4060880f9377e64b154b"
+    },
+    "ulog_sha256": "47ed5ca85695eaa9d36b6d2c5f72121edd3c8bf23071ad7e2a9873c6d760b685",
+    "trajectory_sha256": "be815a786fde04bd50072183ee057dfa64aa04621cada047a0f13138d08efe9e",
+    "qgc": {
+      "sha256": "3d8d393aecbb2ce0f287d5527932426a6c8a183dc6534ea3fc6be49c9353f0f8",
+      "source": [
+        255,
+        190
+      ],
+      "target": [
+        1,
+        1
+      ],
+      "invalid_packets": 0,
+      "mission_count_ms": 1798761149131,
+      "mission_ack_ms_result_target": [
+        1798761149679,
+        0,
+        255,
+        190
+      ],
+      "items_ms_seq_command": [
+        [
+          1798761149156,
+          0,
+          22
+        ],
+        [
+          1798761149157,
+          1,
+          178
+        ],
+        [
+          1798761149193,
+          2,
+          16
+        ],
+        [
+          1798761149240,
+          3,
+          16
+        ],
+        [
+          1798761149257,
+          4,
+          16
+        ],
+        [
+          1798761149258,
+          5,
+          16
+        ],
+        [
+          1798761149287,
+          6,
+          16
+        ],
+        [
+          1798761149291,
+          7,
+          16
+        ],
+        [
+          1798761149321,
+          8,
+          16
+        ],
+        [
+          1798761149352,
+          9,
+          16
+        ],
+        [
+          1798761149353,
+          10,
+          16
+        ],
+        [
+          1798761149388,
+          11,
+          16
+        ],
+        [
+          1798761149416,
+          12,
+          16
+        ],
+        [
+          1798761149417,
+          13,
+          16
+        ],
+        [
+          1798761149421,
+          14,
+          16
+        ],
+        [
+          1798761149447,
+          15,
+          16
+        ],
+        [
+          1798761149451,
+          16,
+          16
+        ],
+        [
+          1798761149473,
+          17,
+          16
+        ],
+        [
+          1798761149499,
+          18,
+          16
+        ],
+        [
+          1798761149500,
+          19,
+          16
+        ],
+        [
+          1798761149504,
+          20,
+          16
+        ],
+        [
+          1798761149527,
+          21,
+          16
+        ],
+        [
+          1798761149556,
+          22,
+          16
+        ],
+        [
+          1798761149557,
+          23,
+          16
+        ],
+        [
+          1798761149592,
+          24,
+          16
+        ],
+        [
+          1798761149594,
+          25,
+          16
+        ],
+        [
+          1798761149621,
+          26,
+          16
+        ],
+        [
+          1798761149622,
+          27,
+          16
+        ],
+        [
+          1798761149626,
+          28,
+          16
+        ],
+        [
+          1798761149651,
+          29,
+          16
+        ],
+        [
+          1798761149679,
+          30,
+          20
+        ]
+      ],
+      "mode_ms_custom": [
+        [
+          1798761199035,
+          67371008
+        ]
+      ],
+      "attempts": [
+        {
+          "press_ms": 1798761198400,
+          "release_ms": 1798761200716,
+          "arm_ms_confirmation_param2": [
+            1798761199143,
+            255,
+            0.0
+          ],
+          "ack_ms_result_target": [
+            1798761201056,
+            1,
+            255,
+            190
+          ]
+        },
+        {
+          "press_ms": 1798761323937,
+          "release_ms": 1798761326258,
+          "arm_ms_confirmation_param2": [
+            1798761324552,
+            255,
+            0.0
+          ],
+          "ack_ms_result_target": [
+            1798761324552,
+            0,
+            255,
+            190
+          ]
+        }
+      ],
+      "heartbeat_changes_ms_custom_armed": [
+        [
+          1798761097160,
+          50593792,
+          false
+        ],
+        [
+          1798761199036,
+          67371008,
+          false
+        ],
+        [
+          1798761325068,
+          67371008,
+          true
+        ],
+        [
+          1798761352137,
+          16973824,
+          true
+        ],
+        [
+          1798761404021,
+          67371008,
+          true
+        ],
+        [
+          1798761491022,
+          84148224,
+          true
+        ],
+        [
+          1798761545018,
+          50593792,
+          false
+        ]
+      ],
+      "home_before_arm": {
+        "unix_ms": 1798761323026,
+        "lat_deg": 48.5561401,
+        "lon_deg": -123.3819398,
+        "alt_msl_m": 19.34,
+        "xy_offset_m": 0.01846106179789414
+      },
+      "position_before_arm": {
+        "unix_ms": 1798761324552,
+        "lat_deg": 48.55614,
+        "lon_deg": -123.38194,
+        "alt_msl_m": 19.344,
+        "xy_offset_m": 0.0
+      },
+      "esc_info": {
+        "groups": 455,
+        "packets": 455,
+        "count": 4,
+        "indices": [
+          0
+        ],
+        "info_bytes": [
+          [
+            15
+          ]
+        ],
+        "errors": 0,
+        "failure_flags": 0
+      }
+    },
+    "arm_us": 235420000,
+    "px4": {
+      "command_us_id_source_confirmation": [
+        [
+          109896000,
+          176,
+          255,
+          190,
+          1
+        ],
+        [
+          110004000,
+          400,
+          255,
+          190,
+          255
+        ],
+        [
+          235412000,
+          400,
+          255,
+          190,
+          255
+        ],
+        [
+          262880000,
+          34,
+          253,
+          191,
+          0
+        ],
+        [
+          314468000,
+          176,
+          1,
+          1,
+          0
+        ]
+      ],
+      "ack_us_id_result_target": [
+        [
+          109904000,
+          176,
+          0,
+          255,
+          190
+        ],
+        [
+          112012000,
+          400,
+          1,
+          255,
+          190
+        ],
+        [
+          235420000,
+          400,
+          0,
+          255,
+          190
+        ],
+        [
+          262888000,
+          34,
+          0,
+          253,
+          191
+        ],
+        [
+          314472000,
+          176,
+          0,
+          1,
+          1
+        ]
+      ],
+      "commander": [
+        [
+          235420000,
+          "[commander] Armed by external command"
+        ],
+        [
+          235432000,
+          "[navigator] Executing Mission"
+        ],
+        [
+          237160000,
+          "[commander] Takeoff detected"
+        ],
+        [
+          314496000,
+          "[navigator] Executing Mission"
+        ],
+        [
+          453184000,
+          "[commander] Landing detected"
+        ],
+        [
+          455188000,
+          "[commander] Disarmed by landing"
+        ]
+      ],
+      "esc_status": {
+        "samples": 4515,
+        "count": 4,
+        "online_mask": 15,
+        "errors": 0,
+        "failures": 0,
+        "motor_failure_mask": 0,
+        "motor_stop_mask": 0,
+        "fd_arm_escs": 0,
+        "fd_motor": 0
+      },
+      "disarm_us": 455188000,
+      "disarm_reason": 6,
+      "mission_finished_us": 401556000,
+      "auth_changes": [
+        [
+          135640000,
+          "COM_ARM_AUTH_REQ",
+          0
+        ]
+      ]
+    },
+    "mission_sequence": [
+      0,
+      2,
+      26,
+      27,
+      28,
+      29,
+      30
+    ],
+    "nav_states": [
+      3,
+      21,
+      3,
+      4,
+      5
+    ],
+    "mission_id": 3787699665,
+    "site": {
+      "planned_home": [
+        48.55614,
+        -123.38194,
+        19.349999999999998
+      ],
+      "home_before_arm": {
+        "timestamp_us": 235420000,
+        "lat_deg": 48.55614002692476,
+        "lon_deg": -123.38194007650887,
+        "alt_msl_m": 19.34480094909668,
+        "xy_offset_m": 0.006383019635160551
+      },
+      "position_before_arm": {
+        "timestamp_us": 235416000,
+        "lat_deg": 48.55614002692476,
+        "lon_deg": -123.38194007650887,
+        "alt_msl_m": 19.34480094909668,
+        "xy_offset_m": 0.006383019635160551
+      }
+    },
+    "airframe": 4001,
+    "ulog_dropouts": 0,
+    "failsafe_samples": 0,
+    "gcs_lost_samples": 0,
+    "flight": {
+      "phase_us": [
+        235420000,
+        261928000,
+        314500000,
+        401552000,
+        455188000
+      ],
+      "duration_s": 219.768,
+      "landing": {
+        "first_logged_contact_s": 450.06,
+        "sustained_contact_s": 452.712,
+        "px4_landed_us": 453176000,
+        "disarm_us": 455188000,
+        "first_disarmed_csv_s": 455.208,
+        "mean_rpm_below_one_s": 455.416,
+        "contact_losses": 15
+      },
+      "orbit_measurement_ms": [
+        264288,
+        314184
+      ],
+      "orbit_deg": 360.00869584650076,
+      "radius_rmse_m": 0.14997859850288264,
+      "box_rmse_m": 0.35102198853207434,
+      "altitude_rmse_m": 0.2573805941490323,
+      "landing_m": 0.0543415126767741,
+      "peak_m": 60.077000000000005
+    },
+    "hil": {
+      "first_us": 235424000,
+      "last_us": 455188000,
+      "ordered_stages": [
+        "imu_begin",
+        "angular_pub",
+        "rate_start",
+        "alloc_start",
+        "motors_pub",
+        "output_begin",
+        "control_source"
+      ],
+      "matched": 54942,
+      "misses": 0,
+      "premature_steps": 0,
+      "holds": 1,
+      "px4_received": {
+        "imu_begin": {
+          "frames": 54942,
+          "hz": 250.0,
+          "gaps_us": {
+            "4000": 54941
+          }
+        },
+        "truth_rx": {
+          "frames": 43953,
+          "hz": 199.99726984820356,
+          "gaps_us": {
+            "4000": 32964,
+            "8000": 10988
+          }
+        },
+        "gps_rx": {
+          "frames": 6593,
+          "hz": 29.99981798988024,
+          "gaps_us": {
+            "32000": 4395,
+            "36000": 2197
+          }
+        }
+      },
+      "rtt_us": {
+        "count": 54942,
+        "over_4ms": 116,
+        "over_5ms": 81,
+        "over_8ms": 38,
+        "mean": 1442.9897811510318,
+        "p50": 1400.448,
+        "p95": 1990.8289,
+        "p99": 2530.9657499999935,
+        "max": 28916.982,
+        "over_24ms": 1
+      },
+      "send_interval_us": {
+        "count": 54941,
+        "over_4ms": 26955,
+        "over_5ms": 161,
+        "over_8ms": 68,
+        "mean": 3999.9997242860522,
+        "p50": 3999.219,
+        "p95": 4076.802,
+        "p99": 4163.8568,
+        "max": 29748.441,
+        "over_24ms": 2
+      },
+      "jitter_us": {
+        "count": 54941,
+        "over_4ms": 68,
+        "over_5ms": 58,
+        "over_8ms": 27,
+        "mean": 64.67114249831639,
+        "p50": 24.545,
+        "p95": 121.784,
+        "p99": 851.0723999999999,
+        "max": 25748.441,
+        "over_24ms": 1
+      },
+      "slowest_second": {
+        "start_us": 415344000,
+        "wall_s": 1.086996406,
+        "rtf": 0.9199662432002558,
+        "max_rtt_ms": 17.793587
+      },
+      "one_second_rtf_p01_p50_p99": [
+        0.9907516610611857,
+        0.999999905500009,
+        1.0082180641829894
+      ],
+      "sensor_to_px4_us": {
+        "count": 54942,
+        "over_4ms": 2,
+        "over_5ms": 1,
+        "over_8ms": 0,
+        "mean": 180.4893083979469,
+        "p50": 172.406,
+        "p95": 253.21939999999995,
+        "p99": 403.63184999999925,
+        "max": 6888.807,
+        "over_24ms": 0
+      },
+      "px4_until_send_us": {
+        "count": 54942,
+        "over_4ms": 85,
+        "over_5ms": 60,
+        "over_8ms": 27,
+        "mean": 1100.3839809253395,
+        "p50": 1067.0915,
+        "p95": 1563.8385999999998,
+        "p99": 2086.2962999999977,
+        "max": 28489.358,
+        "over_24ms": 1
+      },
+      "send_to_rust_us": {
+        "count": 54942,
+        "over_4ms": 3,
+        "over_5ms": 2,
+        "over_8ms": 0,
+        "mean": 162.11649182774562,
+        "p50": 154.703,
+        "p95": 231.3636,
+        "p99": 347.5438799999999,
+        "max": 5463.2,
+        "over_24ms": 0
+      },
+      "sim_elapsed_s": 219.76399999999998,
+      "monotonic_elapsed_s": 219.76398485200002,
+      "rtf": 1.0000000689284916,
+      "arm_to_first_us": 4000,
+      "last_to_disarm_us": 0
+    }
+  },
+  "kestrel_e": {
+    "run": "1798762631326",
+    "inputs_sha256": {
+      "libkestrel_wing_hil.so": "d197f06f39d68d702a90fd94e1f89515ac3aa5891892b4881794ee86f96912f2",
+      "kestrel_headless": "a668bd63befa0d51e8c17e82f03d059b5b11c6127ababc09bc990cf7975633cc",
+      "kestrel-studio": "83f9723be6dc90dbb16e3deb4009313d08a221688f13009420cc3085ead5964e",
+      "px4": "7fb35e13fd93077fdd187f561d82de4349c518c0bd56ff57f7656d4bc0a451d1",
+      "QGroundControl": "2589565aaedf165f294984e8138382e82f9a05a0841e7cc9e5e118a15d7d84c3",
+      "Kestrel-E.plan": "d94b8b90a914e5511ab1176d395c89685fe594c46d4f5b0a8bbfb2d31bd5b823",
+      "config.json": "6065cb489290c397f3e388a1f54be34422bfa684f97929c3eae94adf26e28d53",
+      "tools/sitl.py": "8d867a40ece90929dfc9b97d02550a71dded42b55a8ced0b6245d016c5affa73",
+      "python/sitl_runtime.py": "7334272a36f13292123791584877f64d5b29f03c7b779730914237d74eedac40",
+      "python/fw_sitl.py": "d77fe6dd9fb411049cfeffaab1e2e5ae0264190b8d8e0e59cff0bdfc826fa112",
+      "tools/px4-118-lockstep.patch": "58a37bb44833bb218af396bac7ea8682e443e675bfa19147893e976f5d6c9ac4",
+      "tools/releaseks.px4board": "9ef10cef283c3d2970bf43582cecd268124f94185e23c35308234d30beb2eff1",
+      "tools/x500_perf/continuous_orbit.py": "6c6ab35aa19ee8c91b6e91cbb2344bf006e100cf4ff207df27c7318b515dbfa9",
+      "Cargo.lock": "1a5f99ae7eabceaa426bb17498d1df42b554650971ce4060880f9377e64b154b"
+    },
+    "ulog_sha256": "2c2cdb161295d615a168d63b66e652602b59159544f57839b234e69e8fc7838a",
+    "trajectory_sha256": "e76aaa3d0ef2ac6bbd8d691c4bf9ef8f8a55526749b197f4fc1f52783f35b223",
+    "qgc": {
+      "sha256": "22812b0f3a6bdaa4d5566bfaf5d706fa119ac7b3d642c46ed0386e9921eb1e4a",
+      "source": [
+        255,
+        190
+      ],
+      "target": [
+        1,
+        1
+      ],
+      "invalid_packets": 0,
+      "mission_count_ms": 1798762712587,
+      "mission_ack_ms_result_target": [
+        1798762712823,
+        0,
+        255,
+        190
+      ],
+      "items_ms_seq_command": [
+        [
+          1798762712609,
+          0,
+          22
+        ],
+        [
+          1798762712646,
+          1,
+          16
+        ],
+        [
+          1798762712674,
+          2,
+          19
+        ],
+        [
+          1798762712709,
+          3,
+          16
+        ],
+        [
+          1798762712733,
+          4,
+          16
+        ],
+        [
+          1798762712766,
+          5,
+          16
+        ],
+        [
+          1798762712767,
+          6,
+          16
+        ],
+        [
+          1798762712795,
+          7,
+          21
+        ]
+      ],
+      "mode_ms_custom": [
+        [
+          1798762770012,
+          67371008
+        ]
+      ],
+      "attempts": [
+        {
+          "press_ms": 1798762769315,
+          "release_ms": 1798762772445,
+          "arm_ms_confirmation_param2": [
+            1798762770521,
+            255,
+            0.0
+          ],
+          "ack_ms_result_target": [
+            1798762770521,
+            0,
+            255,
+            190
+          ]
+        }
+      ],
+      "heartbeat_changes_ms_custom_armed": [
+        [
+          1798762636274,
+          50593792,
+          false
+        ],
+        [
+          1798762770406,
+          67371008,
+          false
+        ],
+        [
+          1798762771516,
+          67371008,
+          true
+        ],
+        [
+          1798762966848,
+          67371008,
+          false
+        ]
+      ],
+      "home_before_arm": {
+        "unix_ms": 1798762769358,
+        "lat_deg": 48.55614,
+        "lon_deg": -123.38194,
+        "alt_msl_m": 20.16,
+        "xy_offset_m": 0.0
+      },
+      "position_before_arm": {
+        "unix_ms": 1798762770521,
+        "lat_deg": 48.55614,
+        "lon_deg": -123.3819399,
+        "alt_msl_m": 20.161,
+        "xy_offset_m": 0.007368113207528314
+      },
+      "esc_info": {
+        "groups": 320,
+        "packets": 960,
+        "count": 9,
+        "indices": [
+          0,
+          4,
+          8
+        ],
+        "info_bytes": [
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "errors": 0,
+        "failure_flags": 0
+      }
+    },
+    "arm_us": 134504000,
+    "px4": {
+      "command_us_id_source_confirmation": [
+        [
+          133996000,
+          176,
+          255,
+          190,
+          1
+        ],
+        [
+          134500000,
+          400,
+          255,
+          190,
+          255
+        ]
+      ],
+      "ack_us_id_result_target": [
+        [
+          134000000,
+          176,
+          0,
+          255,
+          190
+        ],
+        [
+          134504000,
+          400,
+          0,
+          255,
+          190
+        ]
+      ],
+      "commander": [
+        [
+          134504000,
+          "[commander] Armed by external command"
+        ],
+        [
+          134504000,
+          "[navigator] Executing Mission"
+        ],
+        [
+          135944000,
+          "[commander] Takeoff detected"
+        ],
+        [
+          315968000,
+          "[commander] Landing detected"
+        ],
+        [
+          317984000,
+          "[commander] Disarmed by landing"
+        ]
+      ],
+      "esc_status": {
+        "samples": 3174,
+        "count": 9,
+        "online_mask": 511,
+        "errors": 0,
+        "failures": 0,
+        "motor_failure_mask": 0,
+        "motor_stop_mask": 0,
+        "fd_arm_escs": 0,
+        "fd_motor": 0
+      },
+      "disarm_us": 317984000,
+      "disarm_reason": 6,
+      "mission_finished_us": 315964000,
+      "readback": [
+        {
+          "seq": 0,
+          "command": 22,
+          "lat_lon_e7": [
+            485561400,
+            -1233774612
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 1,
+          "command": 16,
+          "lat_lon_e7": [
+            485561400,
+            -1233740682
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 2,
+          "command": 19,
+          "lat_lon_e7": [
+            485553306,
+            -1233737968
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            32.0,
+            1.0,
+            90.0,
+            1.0
+          ]
+        },
+        {
+          "seq": 3,
+          "command": 16,
+          "lat_lon_e7": [
+            485538918,
+            -1233690466
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 4,
+          "command": 16,
+          "lat_lon_e7": [
+            485538918,
+            -1233661965
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 5,
+          "command": 16,
+          "lat_lon_e7": [
+            485554206,
+            -1233661965
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 6,
+          "command": 16,
+          "lat_lon_e7": [
+            485554206,
+            -1233692502
+          ],
+          "height_m": 58.95000076293945,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        },
+        {
+          "seq": 7,
+          "command": 21,
+          "lat_lon_e7": [
+            485554206,
+            -1233794292
+          ],
+          "height_m": -1.0499999523162842,
+          "params": [
+            0.0,
+            0.0,
+            0.0,
+            null
+          ]
+        }
+      ]
+    },
+    "mission_sequence": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "nav_states": [
+      3
+    ],
+    "mission_id": 461430589,
+    "site": {
+      "planned_home": [
+        48.55614,
+        -123.38194,
+        20.16
+      ],
+      "home_before_arm": {
+        "timestamp_us": 134504000,
+        "lat_deg": 48.55614000021363,
+        "lon_deg": -123.38193997785764,
+        "alt_msl_m": 20.161376953125,
+        "xy_offset_m": 0.0016316471240476547
+      },
+      "position_before_arm": {
+        "timestamp_us": 134500000,
+        "lat_deg": 48.55614000021363,
+        "lon_deg": -123.38193997785764,
+        "alt_msl_m": 20.161376953125,
+        "xy_offset_m": 0.0016316471240476547
+      }
+    },
+    "airframe": 1032,
+    "ulog_dropouts": 0,
+    "failsafe_samples": 0,
+    "gcs_lost_samples": 0,
+    "flight": {
+      "release": {
+        "cruise_s": 19.684,
+        "orbit_s": 32.604,
+        "turn_deg": 396.2501686888765,
+        "mass_kg": 5.019999931752406,
+        "exit_s": 1.848204979495548,
+        "exit_speed_mps": 19.997125431091348,
+        "exit_height_m": 2.2974701449065567,
+        "exit_state": [
+          1.5801749476133685e-09,
+          5.868885603809648,
+          -2.297470144473409,
+          1.3137186256241794e-14,
+          19.56014026199494,
+          -4.157636159873007,
+          7.316122871358376e-15,
+          11.999999999999998,
+          89.99999999999997
+        ],
+        "position_error_m": 1.5801749476133685e-09,
+        "velocity_error_mps": 3.197442310920451e-14,
+        "attitude_error_deg": 2.842170943040401e-14,
+        "rate_error_rad_s": 0.0,
+        "peak_m": 63.268304811389605,
+        "end_s": 187.376,
+        "home": {
+          "alt_msl": 19.11,
+          "lat_deg": 48.55614,
+          "lon_deg": -123.38194
+        },
+        "target_m": 60,
+        "planned_laps": 1,
+        "landing": {
+          "orbit_exit_s": 69.3,
+          "approach_s": 123.688,
+          "touchdown_s": 176.096,
+          "stopped_s": 180.42000000000002,
+          "disarm_s": 183.376,
+          "aim_ne_m": [
+            -80,
+            185
+          ]
+        }
+      },
+      "metrics": {
+        "entry_gap_m": 60.31291298269752,
+        "repeat_gap_m": null,
+        "center_en_m": [
+          600.0002303368326,
+          -90.00528000015606
+        ],
+        "radius_m": 90.0,
+        "entry_position": [
+          539.0881852838012,
+          -0.029680945128492193
+        ],
+        "turn1": [
+          599.397624675951,
+          0.6176154808270299
+        ],
+        "turn2": null,
+        "nav_states": [
+          3
+        ],
+        "failsafe_samples": 0,
+        "gcs_lost": 0,
+        "reply_time_mismatch": 0,
+        "samples": 46845,
+        "north_ray_crossing_s": [
+          35.91367501061848,
+          66.31891475259488
+        ],
+        "north_ray_gap_m": 0.025028457764387224,
+        "ulog_dropouts": 0,
+        "px4_orbit_setpoint_s": 32.6,
+        "first_turn_s": 66.28698675202907,
+        "second_turn_s": null,
+        "tecs_status": 346,
+        "cruise_airspeed_sp": {
+          "mean": 19.0,
+          "min": 19.0,
+          "max": 19.0,
+          "rms": 19.0,
+          "peak": 19.0
+        },
+        "fixed_wing_lateral_guidance_status": 693,
+        "npfg_period": {
+          "mean": 10.0,
+          "min": 10.0,
+          "max": 10.0,
+          "rms": 10.0,
+          "peak": 10.0
+        },
+        "launch_detection_status": 81,
+        "launch_states": [
+          0,
+          2
+        ],
+        "cruise": {
+          "height_error": {
+            "mean": -0.47604464441269034,
+            "min": -0.7163865723148248,
+            "max": -0.2683947506720088,
+            "rms": 0.4849375863322706,
+            "peak": 0.7163865723148248
+          },
+          "speed": {
+            "mean": 18.22265277429574,
+            "min": 17.99955402929469,
+            "max": 18.409933920731568,
+            "rms": 18.2229396703298,
+            "peak": 18.409933920731568
+          }
+        },
+        "entry_lap": {
+          "height_error": {
+            "mean": -0.4077098648296619,
+            "min": -0.9004734824257454,
+            "max": -0.061264521174479114,
+            "rms": 0.46246886024637524,
+            "peak": 0.9004734824257454
+          },
+          "speed": {
+            "mean": 18.702606540724187,
+            "min": 18.349005554693157,
+            "max": 18.87438829809941,
+            "rms": 18.703134297612753,
+            "peak": 18.87438829809941
+          },
+          "radial_error": {
+            "mean": 1.2523285891522835,
+            "min": -0.44187703295625624,
+            "max": 18.613824969043208,
+            "rms": 2.8114629365508548,
+            "peak": 18.613824969043208
+          }
+        },
+        "repeat_lap": null,
+        "landing": {
+          "orbit_exit_s": 69.3,
+          "approach_s": 123.688,
+          "touchdown_s": 176.096,
+          "stopped_s": 180.42000000000002,
+          "disarm_s": 183.376,
+          "flare_s": 174.208,
+          "px4_landed_s": 181.352,
+          "mission_finished_s": 181.352,
+          "px4_disarm_s": 183.372,
+          "disarm_reason": 6,
+          "touchdown_ne_m": [
+            -79.98810582047571,
+            136.1678832275391
+          ],
+          "sink_before_contact_mps": 0.5932782605788413,
+          "touchdown_ground_speed_mps": 15.10995562052213,
+          "final_ne_m": [
+            -79.85047364204588,
+            102.26880087953464
+          ],
+          "rollout_m": 33.89829367374498,
+          "max_centerline_error_m": 0.14952970318447,
+          "beyond_aim_m": 48.83211677246089,
+          "bounces": 0
+        }
+      }
+    },
+    "hil": {
+      "first_us": 134504000,
+      "last_us": 317984000,
+      "ordered_stages": [
+        "imu_begin",
+        "angular_pub",
+        "alloc_start",
+        "motors_pub",
+        "output_begin",
+        "control_source"
+      ],
+      "matched": 45871,
+      "misses": 0,
+      "premature_steps": 0,
+      "holds": 8,
+      "px4_received": {
+        "imu_begin": {
+          "frames": 45871,
+          "hz": 250.0,
+          "gaps_us": {
+            "4000": 45870
+          }
+        },
+        "truth_rx": {
+          "frames": 36697,
+          "hz": 200.00109001329815,
+          "gaps_us": {
+            "4000": 27522,
+            "8000": 9174
+          }
+        },
+        "gps_rx": {
+          "frames": 1834,
+          "hz": 9.995421944147719,
+          "gaps_us": {
+            "100000": 1833
+          }
+        }
+      },
+      "rtt_us": {
+        "count": 45871,
+        "over_4ms": 1170,
+        "over_5ms": 714,
+        "over_8ms": 307,
+        "mean": 1943.0585101262234,
+        "p50": 1746.992,
+        "p95": 3033.9785,
+        "p99": 6451.729500000031,
+        "max": 57525.453,
+        "over_24ms": 12
+      },
+      "send_interval_us": {
+        "count": 45870,
+        "over_4ms": 19740,
+        "over_5ms": 3734,
+        "over_8ms": 1023,
+        "mean": 4273.044548136036,
+        "p50": 3949.3774999999996,
+        "p95": 5639.653749999998,
+        "p99": 10782.723909999975,
+        "max": 98157.929,
+        "over_24ms": 26
+      },
+      "jitter_us": {
+        "count": 45870,
+        "over_4ms": 1023,
+        "over_5ms": 747,
+        "over_8ms": 330,
+        "mean": 500.5868951602354,
+        "p50": 205.5885,
+        "p95": 1639.653749999998,
+        "p99": 6782.723909999976,
+        "max": 94157.929,
+        "over_24ms": 15
+      },
+      "slowest_second": {
+        "start_us": 145260000,
+        "wall_s": 1.909455877,
+        "rtf": 0.5237094043624241,
+        "max_rtt_ms": 47.512012
+      },
+      "one_second_rtf_p01_p50_p99": [
+        0.5901140819744493,
+        0.996458665619083,
+        1.0525597868358154
+      ],
+      "sensor_to_px4_us": {
+        "count": 45871,
+        "over_4ms": 106,
+        "over_5ms": 88,
+        "over_8ms": 42,
+        "mean": 265.8703710841272,
+        "p50": 212.883,
+        "p95": 463.6465,
+        "p99": 936.2605000000007,
+        "max": 22454.428,
+        "over_24ms": 0
+      },
+      "px4_until_send_us": {
+        "count": 45871,
+        "over_4ms": 513,
+        "over_5ms": 368,
+        "over_8ms": 155,
+        "mean": 1459.6287717294151,
+        "p50": 1340.047,
+        "p95": 2230.8725000000004,
+        "p99": 4232.2991000000175,
+        "max": 52291.165,
+        "over_24ms": 7
+      },
+      "send_to_rust_us": {
+        "count": 45871,
+        "over_4ms": 62,
+        "over_5ms": 35,
+        "over_8ms": 11,
+        "mean": 217.55936731268122,
+        "p50": 177.198,
+        "p95": 394.0315,
+        "p99": 820.2770000000025,
+        "max": 23508.395,
+        "over_24ms": 0
+      },
+      "sim_elapsed_s": 183.48,
+      "monotonic_elapsed_s": 196.004553423,
+      "rtf": 0.9361007017221146,
+      "after_disarm": {
+        "first_us": 317988000,
+        "last_us": 321988000,
+        "matched": 1001,
+        "holds": 0
+      },
+      "arm_to_first_us": 0,
+      "last_to_disarm_us": 0,
+      "control_start_us": 134612000
+    }
+  }
+}

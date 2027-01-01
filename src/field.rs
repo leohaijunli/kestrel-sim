@@ -34,7 +34,7 @@ pub struct Grass {
     #[uniform(113)]
     pub patch_center: Vec2,
     #[uniform(114)]
-    pub sectors: [Vec4;9],
+    pub sectors: [Vec4; 9],
 }
 impl MaterialExtension for Grass {
     fn fragment_shader() -> ShaderRef {
@@ -243,7 +243,7 @@ pub fn populate(
 // across tile boundaries for hardware derivatives to select a stable LOD.
 impl Grass {
     pub fn new(images: &mut Assets<Image>, cover: Cover) -> Self {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/megascans");
+        let root = kestrel_sim::assets_dir().join("megascans");
         let mut load = |name: &str, srgb| {
             let pixels = image::open(root.join(name)).ok()?.into_rgba8();
             if pixels.dimensions() != (2048, 2048) {
@@ -273,7 +273,7 @@ impl Grass {
             satellite: None,
             streamed: None,
             patch_center: Vec2::ZERO,
-            sectors:[Vec4::ZERO;9],
+            sectors: [Vec4::ZERO; 9],
             satellite_tint: Vec4::ONE,
             recovery: 0.,
             texture: images.add(turf()),
@@ -447,7 +447,7 @@ fn scans(
     if std::env::var_os("KESTREL_NO_MEGASCANS").is_some() {
         return;
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = kestrel_sim::assets_dir();
     let mut random = placement_rng();
     let moss = "megascans/moss/scene.gltf";
     if root.join(moss).is_file() {

@@ -1,6 +1,7 @@
 """One isolated local PX4 SITL benchmark. Uses a pre-staged PX4/Gazebo environment."""
 
 import argparse
+import json
 import os
 import signal
 import subprocess as sp
@@ -26,11 +27,14 @@ cli.add_argument(
 )
 cli.add_argument(
     "--continuous-orbit", action="store_true",
-    help="replace the 24-waypoint circle with one native PX4 Orbit in local Kestrel SITL",
+    help="replace the 24-waypoint circle with one native PX4 Orbit in local SITL (KestrelSim or Gazebo)",
+)
+cli.add_argument(
+    "--home-from",
+    type=Path,
+    help="Align both KestrelSim and Gazebo world origin to home in a project JSON (e.g. config/powered.json)",
 )
 args = cli.parse_args()
-if args.continuous_orbit and args.stack != "kestrel":
-    cli.error("--continuous-orbit is supported only by the Kestrel SITL benchmark")
 if args.lockstep_cpu is not None:
     if args.stack != "kestrel" or not set(args.lockstep_cpu) <= os.sched_getaffinity(0):
         cli.error("expected a permitted CPU for Kestrel HIL")
@@ -40,6 +44,7 @@ d = args.out.resolve()
 d.mkdir(parents=True)
 (d / "logs").mkdir()
 stage = args.stage.resolve()
+home_from = args.home_from.resolve() if args.home_from else None
 os.chdir(d)
 env = dict(
     os.environ,
@@ -60,7 +65,35 @@ env.update(
     )
 )
 env["PATH"] = env["PX4_BUILD"] + "/bin:" + env["PATH"]
-env["KS_CONFIG"] = str(root / "config/x500_px4_gps.json")
+if args.stack == "gazebo":
+    px4_build = Path(env["PX4_BUILD"])
+    gz_env = px4_build / "rootfs/gz_env.sh"
+    if gz_env.is_file():
+        for line in gz_env.read_text().splitlines():
+            if line.startswith("export ") and "=" in line:
+                k, v = line.split(" ", 1)[1].split("=", 1)
+                if k in ("PX4_GZ_MODELS", "PX4_GZ_WORLDS", "PX4_GZ_PLUGINS"):
+                    env.setdefault(k, v)
+    if "PX4_GZ_MODELS" in env and "PX4_GZ_WORLDS" in env:
+        env["GZ_SIM_RESOURCE_PATH"] = f"{env.get('GZ_SIM_RESOURCE_PATH', '')}:{env['PX4_GZ_MODELS']}:{env['PX4_GZ_WORLDS']}"
+    if "PX4_GZ_PLUGINS" in env:
+        env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}:{env['PX4_GZ_PLUGINS']}:{stage / 'plugins'}"
+site_home = None
+if home_from:
+    site_home = json.loads(home_from.read_text(encoding="utf-8-sig"))["home"]
+    cfg_data = json.loads((root / "config/x500_px4_gps.json").read_text(encoding="utf-8-sig"))
+    cfg_data["home"] = site_home
+    local_cfg = d / "x500.json"
+    local_cfg.write_text(json.dumps(cfg_data, indent=2) + chr(10), encoding="utf-8")
+    env["KS_CONFIG"] = str(local_cfg)
+    if args.stack == "gazebo":
+        env["PX4_HOME_LAT"] = str(site_home["lat_deg"])
+        env["PX4_HOME_LON"] = str(site_home["lon_deg"])
+        env["PX4_HOME_ALT"] = str(site_home["alt_msl"])
+else:
+    env["KS_CONFIG"] = str(root / "config/x500_px4_gps.json")
+obs_py = env.get("R", "/usr") + "/lib/python3/dist-packages"
+obs_exe = "/usr/bin/python3" if args.stack == "gazebo" else sys.executable
 cmd = ["/usr/bin/python3", str(root / "tools/x500_perf/schedule.py")]
 jobs = []
 
@@ -116,8 +149,8 @@ try:
     grp = os.getpgid(px.pid)
     obs = start(
         "observer",
-        [sys.executable, str(root / "tools/x500_observe.py")],
-        env=dict(env, PYTHONPATH=env["R"] + "/lib/python3/dist-packages"),
+        [obs_exe, str(root / "tools/x500_observe.py")],
+        env=dict(env, PYTHONPATH=obs_py),
     )
     hb = start(
         "heartbeat",
@@ -147,19 +180,22 @@ while True:
     telemetry = ctl("listener", "telemetry_status")
     Path("telemetry.txt").write_text(telemetry)
     check("heartbeat_type_gcs: True" in telemetry, "GCS heartbeat")
-    sp.run(
-        [sys.executable, str(root / "tools/px4_box60.py"), "--site", "x500"], check=True, timeout=40
-    )
+    upload_cmd = [sys.executable, str(root / "tools/px4_box60.py")]
+    if home_from:
+        upload_cmd += ["--home-from", str(home_from)]
+    else:
+        upload_cmd += ["--site", "x500"]
+    sp.run(upload_cmd, check=True, timeout=40)
     time.sleep(1)
     if ctl("param", "show", "-q", "CAL_BARO0_OFF").strip() != "0.0000":
         ctl("param", "set", "CAL_BARO0_OFF", "0")
         time.sleep(2)
     mission = ctl("listener", "mission_result")
     Path("mission.txt").write_text(mission)
-    check(
-        all(x in mission for x in ("valid: True", "seq_total: 31", "mission_id: 377191504")),
-        mission,
-    )
+    expected_checks = ["valid: True", "seq_total: 31"]
+    if not args.home_from:
+        expected_checks.append("mission_id: 377191504")
+    check(all(x in mission for x in expected_checks), mission)
     Path("params.txt").write_text(ctl("param", "show"))
     ctl("commander", "mode", "auto:mission")
     time.sleep(1)
@@ -174,11 +210,28 @@ while True:
         time.sleep(0.3)
         check(host.poll() is None, "host observer exited")
     Path("arm_time").write_text(str(time.monotonic()))
+    Path("run-meta.json").write_text(
+        json.dumps(
+            dict(
+                stack=args.stack,
+                continuous_orbit=args.continuous_orbit,
+                home=site_home or dict(lat_deg=47.3979711, lon_deg=8.5461637, alt_msl=0.0),
+                mission_launcher="automated_cli",
+                px4_build=env["PX4_BUILD"],
+            ),
+            indent=2,
+        )
+        + chr(10),
+        encoding="utf-8",
+    )
     print(ctl("commander", "arm"), flush=True)
     wait_for("Takeoff detected", 25)
     Path("rates.txt").write_text(ctl("uorb", "top", "-1"))
     if args.continuous_orbit:
-        fly_circle(ctl)
+        if site_home:
+            fly_circle(ctl, site_home["lat_deg"], site_home["lon_deg"])
+        else:
+            fly_circle(ctl)
     wait_for("Disarmed by landing", 420)
     Path("end_time").write_text(str(time.monotonic()))
     time.sleep(4)

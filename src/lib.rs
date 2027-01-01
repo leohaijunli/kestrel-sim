@@ -18,16 +18,35 @@
 pub mod autopilot;
 pub use kestrel_config::config;
 pub mod fdm;
-pub mod link;
 mod hil;
-pub mod wing_hil;
+pub mod link;
 #[cfg(feature = "render")]
 pub mod main_types;
+pub mod wing_hil;
 pub use kestrel_config::math;
 pub mod mavlink_io;
+pub use kestrel_config::paths;
 pub mod scripting;
 pub use kestrel_config::sensor_model;
 pub mod sim;
+
+/// Resolve the runtime install root, falling back to `CARGO_MANIFEST_DIR` only
+/// when running inside a development source checkout.
+pub fn install_root() -> std::path::PathBuf {
+    paths::install_root_with_fallback(option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new))
+}
+
+pub fn assets_dir() -> std::path::PathBuf {
+    paths::assets_dir(option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new))
+}
+
+pub fn logs_dir() -> std::path::PathBuf {
+    paths::logs_dir(option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new))
+}
+
+pub fn cache_dir() -> std::path::PathBuf {
+    paths::cache_dir(option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new))
+}
 
 /// Studio owns a pipe to each launched process. EOF requests a normal exit,
 /// including when Studio closes unexpectedly. Standalone runs never read stdin.

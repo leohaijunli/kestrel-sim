@@ -1,0 +1,7 @@
+INFO  [commander] Disarmed
+INFO  [commander] prearm safety: Off
+INFO  [commander] navigation mode: Hold
+INFO  [commander] user intended navigation mode: Hold
+INFO  [commander] in failsafe: no
+commander: cycle: 1551 events, 12000us elapsed, 7.74us avg, min 0us max 8000us 227.053us rms
+commander: preflight check: 173 events, 4000us elapsed, 23.12us avg, min 0us max 4000us 304.114us rms

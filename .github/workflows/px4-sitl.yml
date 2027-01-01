@@ -1,0 +1,150 @@
+name: PX4 SITL Closed-Loop Regression
+
+on:
+  schedule:
+    - cron: '15 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Regression scope: quick (X500 + Kestrel-E landing) or full (+ local 1-lap / 2-lap)'
+        required: false
+        default: 'quick'
+        type: choice
+        options:
+          - quick
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: px4-sitl-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PX4_COMMIT: "935addf1d6bec6e955b155494a52e7eb4b750eb3"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  px4-sitl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux and PX4 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git ccache pkg-config \
+            libasound2-dev libudev-dev python3-venv python3-pip \
+            astyle genromfs xmlstarlet
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build KestrelSim headless simulator and fixed-wing HIL library
+        run: |
+          cargo build --locked --release --no-default-features --bin kestrel_headless
+          cargo build --locked --release -p kestrel-wing-hil
+
+      - name: Set up Python SITL environment
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install -r python/requirements-fw-sitl.txt
+          python -m pip install empy==3.3.4 pyros-genmsg kconfiglib jsonschema jinja2 pyyaml packaging toml future
+
+      - name: Cache pinned PX4 v1.18.0 SITL build
+        id: px4-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/px4-build
+          key: px4-sitl-${{ env.PX4_COMMIT }}-${{ hashFiles('tools/releaseks.px4board', 'tools/px4-118-lockstep.patch') }}
+
+      - name: Build pinned PX4 v1.18.0 SITL (when cache miss)
+        if: steps.px4-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          . .venv/bin/activate
+          PX4_SRC="${{ runner.temp }}/PX4-Autopilot"
+          git clone --filter=blob:none https://github.com/PX4/PX4-Autopilot.git "$PX4_SRC"
+          git -C "$PX4_SRC" checkout "${{ env.PX4_COMMIT }}"
+          git -C "$PX4_SRC" submodule update --init --recursive --depth 1
+          git -C "$PX4_SRC" apply "$PWD/tools/px4-118-lockstep.patch"
+          cp tools/releaseks.px4board "$PX4_SRC/boards/px4/sitl/releaseks.px4board"
+          make -C "$PX4_SRC" px4_sitl_releaseks -j"$(nproc)"
+          mkdir -p "${{ runner.temp }}/px4-build"
+          cp -a "$PX4_SRC/build/px4_sitl_releaseks/bin" "${{ runner.temp }}/px4-build/"
+          cp -a "$PX4_SRC/build/px4_sitl_releaseks/etc" "${{ runner.temp }}/px4-build/"
+          mkdir -p "${{ runner.temp }}/px4-build/src/lib/version"
+          cp "$PX4_SRC/build/px4_sitl_releaseks/src/lib/version/build_git_version.h" \
+             "${{ runner.temp }}/px4-build/src/lib/version/"
+          cp "$PX4_SRC/build/px4_sitl_releaseks/parameters.json" "${{ runner.temp }}/px4-build/"
+
+      - name: Run doctor checks for both aircraft
+        env:
+          PX4_BUILD: ${{ runner.temp }}/px4-build
+        run: |
+          . .venv/bin/activate
+          python tools/kestrel.py doctor x500 --px4 "$PX4_BUILD"
+          python tools/kestrel.py doctor kestrel-e --px4 "$PX4_BUILD"
+
+      - name: Run X500 60m continuous Orbit + Box + RTL closed-loop SITL and align report
+        env:
+          PX4_BUILD: ${{ runner.temp }}/px4-build
+          KESTREL_SOURCE_STAMP: "1"
+          KESTREL_BODY_MG: "1"
+          KESTREL_HOLD_LOCKSTEP: "1"
+          KESTREL_TIMING: "1"
+        run: |
+          . .venv/bin/activate
+          python tools/x500_ci_flight.py --px4 "$PX4_BUILD" \
+            --sim target/release/kestrel_headless \
+            --home-from config/powered.json --continuous-orbit --out ci-runs/x500-box60
+          python tools/ulog_align.py ci-runs/x500-box60 --out ci-runs/x500-box60/aligned.json
+
+      - name: Run Kestrel-E 8-item landing closed-loop SITL and align report
+        env:
+          PX4_BUILD: ${{ runner.temp }}/px4-build
+          KESTREL_SOURCE_STAMP: "1"
+          KESTREL_BODY_MG: "1"
+          KESTREL_HOLD_LOCKSTEP: "1"
+          KESTREL_TIMING: "1"
+        run: |
+          . .venv/bin/activate
+          python tools/kestrel.py sitl kestrel-e --px4 "$PX4_BUILD" \
+            --home-from config/powered.json --route landing --out ci-runs/fw-landing
+          python python/fw_metrics.py ci-runs/fw-landing/flight
+          python tools/ulog_align.py ci-runs/fw-landing --out ci-runs/fw-landing/aligned.json
+
+      - name: Run Kestrel-E 2-lap script orbit regression (full mode)
+        if: inputs.mode == 'full' || github.event_name == 'schedule'
+        env:
+          PX4_BUILD: ${{ runner.temp }}/px4-build
+          KESTREL_SOURCE_STAMP: "1"
+          KESTREL_BODY_MG: "1"
+          KESTREL_HOLD_LOCKSTEP: "1"
+          KESTREL_TIMING: "1"
+        run: |
+          . .venv/bin/activate
+          python tools/kestrel.py sitl kestrel-e --px4 "$PX4_BUILD" \
+            --home-from config/powered.json --route local --out ci-runs/fw-local-2lap
+          python python/fw_metrics.py ci-runs/fw-local-2lap/flight
+          python tools/ulog_align.py ci-runs/fw-local-2lap --out ci-runs/fw-local-2lap/aligned.json
+
+      - name: Upload SITL reports and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: px4-sitl-regression-${{ github.run_id }}
+          path: |
+            ci-runs/**/metrics.json
+            ci-runs/**/aligned.json
+            ci-runs/**/release.json
+            ci-runs/**/launch.json
+            ci-runs/**/session.json
+            ci-runs/**/*.log
+            ci-runs/**/log/**/*.ulg
+          retention-days: 14

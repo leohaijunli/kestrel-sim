@@ -1,0 +1,11 @@
+0 first=Heartbeat flags=0x0
+10996 MAVLink mirror 127.0.0.1:46507
+10996 PX4 HEARTBEAT mode=4/3 armed=false
+11029 first=Imu flags=0x0
+11269 PX4 MISSION_CURRENT 0
+11429 first=Ekf flags=0x0
+12261 first=Prearm flags=0x3bf
+13102 first=OK flags=0x3bf
+26085 first=HeartbeatLost flags=0x3bf
+28009 first=Imu flags=0x3bf
+28212 first=OK flags=0x3bf

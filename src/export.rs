@@ -1,14 +1,41 @@
-//! Native fixed-tick capture. A completed GPU readback unlocks the next step.
+//! Fixed-tick capture. Live simulations advance only after a completed PNG.
+//! CSV replay can also stream ordered BGRA frames directly to an encoder.
 use super::{SimCommand, SimControl, SimResource, TerrainHandles};
 use bevy::{
     prelude::*,
-    render::view::screenshot::{Screenshot, ScreenshotCaptured},
+    render::{
+        render_resource::TextureFormat,
+        view::screenshot::{Screenshot, ScreenshotCaptured},
+    },
 };
-use std::path::PathBuf;
+use std::{collections::BTreeMap, io::Write, path::PathBuf};
+
+#[derive(Component)]
+struct FrameIndex(u32);
+
+// Screenshot callbacks can arrive out of order. Bound both the pending GPU
+// copies and the reorder buffer, even if one readback is unusually slow.
+#[derive(Default)]
+struct ReplayPipe {
+    next: u32,
+    ready: BTreeMap<u32, Vec<u8>>,
+}
+
+impl ReplayPipe {
+    fn publish(&mut self, index: u32, bytes: Vec<u8>, mut out: impl Write) -> std::io::Result<()> {
+        assert!(index >= self.next && self.ready.insert(index, bytes).is_none());
+        while let Some(frame) = self.ready.remove(&self.next) {
+            out.write_all(&frame)?;
+            self.next += 1;
+        }
+        Ok(())
+    }
+}
 
 #[derive(Resource)]
 pub struct Capture {
     directory: PathBuf,
+    pipe: Option<ReplayPipe>,
     dt: f64,
     start: u32,
     stride: f64,
@@ -23,7 +50,12 @@ fn tick(start: u32, stride: f64, index: u32) -> u32 {
 }
 impl Capture {
     pub fn timestamp(&self) -> f64 {
-        f64::from(tick(self.start, self.stride, self.index)) * self.dt
+        // Hold the last pose while draining pending readbacks.
+        f64::from(tick(
+            self.start,
+            self.stride,
+            self.index.min(self.count - 1),
+        )) * self.dt
     }
     pub fn setup(dt: f64, commands: &mut Commands) -> Option<u32> {
         let directory = PathBuf::from(std::env::var_os("KESTREL_FRAMES")?);
@@ -39,14 +71,27 @@ impl Capture {
                 && stride >= 1.
                 && start as f64 + stride * (count as f64) < u32::MAX as f64
         );
-        std::fs::create_dir_all(&directory).expect("create frames folder");
         let index = std::env::var("KESTREL_FIRST_FRAME")
             .ok()
             .map(|s| s.parse::<u32>().expect("first frame"))
             .unwrap_or(0);
         assert!(index < count);
+        let pipe = if directory.as_os_str() == "-" {
+            assert!(
+                std::env::var_os("KESTREL_REPLAY_CSV").is_some(),
+                "streaming requires a recorded flight"
+            );
+            Some(ReplayPipe {
+                next: index,
+                ..default()
+            })
+        } else {
+            std::fs::create_dir_all(&directory).expect("create frames folder");
+            None
+        };
         commands.insert_resource(Self {
             directory,
+            pipe,
             start,
             stride,
             dt,
@@ -84,8 +129,60 @@ pub fn request(
     if (t / job.dt).round() as u32 != tick(job.start, job.stride, job.index) {
         return;
     }
-    job.busy = true;
-    commands.spawn(Screenshot::primary_window()).observe(saved);
+    if let Some(pipe) = &job.pipe {
+        if job.index - pipe.next < 6 {
+            commands
+                .spawn((Screenshot::primary_window(), FrameIndex(job.index)))
+                .observe(streamed);
+            job.index += 1;
+        }
+    } else {
+        job.busy = true;
+        commands.spawn(Screenshot::primary_window()).observe(saved);
+    }
+}
+
+fn streamed(
+    mut shot: On<ScreenshotCaptured>,
+    indices: Query<&FrameIndex>,
+    mut job: ResMut<Capture>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let index = indices.get(shot.entity).expect("capture index").0;
+    let format = shot.image.texture_descriptor.format;
+    let mut pixels = shot.image.data.take().expect("screenshot data");
+    match format {
+        TextureFormat::Bgra8UnormSrgb | TextureFormat::Bgra8Unorm => (),
+        TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm => {
+            for p in pixels.chunks_exact_mut(4) {
+                p.swap(0, 2);
+            }
+        }
+        _ => panic!("unsupported screenshot format {format:?}"),
+    }
+    assert!(
+        pixels
+            .chunks_exact(4)
+            .step_by(97)
+            .any(|p| p[..3] != pixels[..3]),
+        "blank replay frame {index}"
+    );
+    let pipe = job.pipe.as_mut().unwrap();
+    let first = pipe.next;
+    pipe.publish(index, pixels, std::io::stdout().lock())
+        .expect("write BGRA frames");
+    let next = pipe.next;
+    for i in first..next {
+        eprintln!(
+            "native frame {}/{} at tick {}",
+            i + 1,
+            job.count,
+            tick(job.start, job.stride, i)
+        );
+    }
+    if next == job.count {
+        exit.write(AppExit::Success);
+    }
 }
 fn saved(
     shot: On<ScreenshotCaptured>,
@@ -143,4 +240,16 @@ fn saved(
 #[test]
 fn fractional_frame_intervals_do_not_drift() {
     assert_eq!(tick(15, 250. / 24., 240), 2515);
+}
+
+#[test]
+fn replay_pipe_preserves_order_across_a_gap() {
+    let mut pipe = ReplayPipe::default();
+    let mut out = vec![];
+    pipe.publish(2, vec![3, 4], &mut out).unwrap();
+    pipe.publish(0, vec![1], &mut out).unwrap();
+    assert_eq!(out, [1]);
+    pipe.publish(1, vec![2], &mut out).unwrap();
+    assert_eq!(out, [1, 2, 3, 4]);
+    assert_eq!(pipe.next, 3);
 }

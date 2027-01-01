@@ -65,7 +65,8 @@ def prepare(px4, out, board, timing_patch=False, stages=False, lockstep=False):
         patch = ROOT / "tools/px4-118-lockstep.patch"
         binary = (build / "bin/px4").read_bytes()
         require(all(k in binary for k in (b"KESTREL_SOURCE_STAMP", b"KESTREL_BODY_MG",
-                                           b"stage_control_source.bin")), "Rebuild P0.4 SITL")
+                                           b"stage_control_source.bin", b"stage_gps_rx.bin",
+                                           b"stage_truth_rx.bin")), "Rebuild the lockstep SITL target")
     if timing_patch:
         diff = subprocess.check_output(["git", "-C", px4, "diff", "--no-color", "HEAD", "--"])
         if stages:

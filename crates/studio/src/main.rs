@@ -4,12 +4,14 @@ mod project;
 mod properties;
 mod review;
 mod runs;
+mod sitl;
 mod snapshot;
 mod tuning;
 mod wing;
 mod workbench;
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kestrel_config::paths::install_root_with_fallback(Some(&dev))
 }
 fn python() -> std::ffi::OsString {
     std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(|| {
@@ -56,7 +58,7 @@ use std::{
 };
 const BLUE: Color = iced::color!(0x52b5e8);
 const MUTED: Color = iced::color!(0xabbccd);
-const PAGES: [&str; 15] = [
+const PAGES: [&str; 16] = [
     "项目概览",
     "仿真设置",
     "初始位置与环境",
@@ -72,6 +74,7 @@ const PAGES: [&str; 15] = [
     "多机位导演",
     "MAVLink 初值",
     "物理参数工作台",
+    "PX4 联调",
 ];
 const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
 #[derive(Debug, Clone)]
@@ -129,6 +132,7 @@ enum Msg {
     Undo,
     Launch,
     LaunchWingSitl,
+    Sitl(sitl::Action),
     Px4Build(String),
     QgcExecutable(String),
     Stop,
@@ -177,7 +181,7 @@ struct Studio {
     vehicle: usize,
     status: String,
     child: Option<Child>,
-    wing_sitl: Option<PathBuf>,
+    sitl: sitl::Panel,
     px4_build: String,
     qgc_executable: String,
     output: Option<PathBuf>,
@@ -194,7 +198,14 @@ fn main() -> iced::Result {
         .or_else(|| std::env::var_os("KESTREL_SIM_CONFIG"))
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/kestrel_sim.json")
+            let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let user_default =
+                kestrel_config::paths::user_data_dir(Some(&dev)).join("config/kestrel_sim.json");
+            if user_default.is_file() {
+                user_default
+            } else {
+                root().join("config/kestrel_sim.json")
+            }
         });
     let project = Project::open(path).unwrap_or_else(|e| {
         eprintln!("{e}");
@@ -244,10 +255,11 @@ fn main() -> iced::Result {
                 iced::window::resize_events()
                     .map(|(_, size)| Msg::Compact(size.width < 1120. || size.height < 680.)),
             ]);
-            if s.child.is_some() {
+            if s.child.is_some() || s.sitl.active() {
+                let period = if s.sitl.active() { 250 } else { 1000 };
                 iced::Subscription::batch([
                     close,
-                    iced::time::every(std::time::Duration::from_secs(1)).map(|_| Msg::Tick),
+                    iced::time::every(std::time::Duration::from_millis(period)).map(|_| Msg::Tick),
                 ])
             } else {
                 close
@@ -256,6 +268,7 @@ fn main() -> iced::Result {
         .run_with(move || {
             (
                 Studio {
+                    sitl: sitl::Panel::new(&project),
                     project,
                     slot: 0,
                     cut_at: "0".into(),
@@ -295,7 +308,6 @@ fn main() -> iced::Result {
                     vehicle: 0,
                     status: String::new(),
                     child: None,
-                    wing_sitl: None,
                     px4_build: std::env::var("PX4_BUILD").unwrap_or_default(),
                     qgc_executable: std::env::var("QGC_EXECUTABLE").unwrap_or_default(),
                     output: None,
@@ -347,25 +359,12 @@ impl Studio {
         )
     }
     fn launch(&mut self, replay: bool, video: bool, grid: bool) -> Result<(), String> {
-        if self.child.is_some() {
+        if self.child.is_some() || self.sitl.active() {
             return Err("已有任务运行中".into());
         }
         let (_, cfg) = self.project.draft()?;
-        let wing = self.project.data.get("powered").is_some();
-        if wing && (grid || video) {
-            return Err("动力试飞请使用原生轨迹导出脚本".into());
-        }
-        let headless = self.headless && !replay && !wing;
-        let name = if headless {
-            "kestrel_headless"
-        } else {
-            "kestrel-sim"
-        };
-        let bin = std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         let mut clip = None;
-        let config = if replay {
+        let (config, wing) = if replay {
             let id = self
                 .run
                 .clone()
@@ -380,7 +379,8 @@ impl Studio {
                 None => std::sync::Arc::new(review::Review::load(&path)?),
             };
             clip = Some(review.interval(&self.start, &self.end)?);
-            path.join("config.json")
+            // SITL archives can have a different airframe from the editor.
+            (path.join("config.json"), review.powered)
         } else {
             for v in &cfg.vehicles {
                 if !v.cad_stl.is_empty()
@@ -396,7 +396,7 @@ impl Studio {
                 }
             }
             self.project.save()?;
-            if self.archive {
+            let config = if self.archive {
                 self.run = None;
                 self.review = None;
                 self.review_generation += 1;
@@ -405,8 +405,21 @@ impl Studio {
                 runs::prepare(&self.project)?
             } else {
                 self.project.path.clone()
-            }
+            };
+            (config, self.project.data.get("powered").is_some())
         };
+        if wing && (grid || video) {
+            return Err("动力试飞请使用原生轨迹导出脚本".into());
+        }
+        let headless = self.headless && !replay && !wing;
+        let name = if headless {
+            "kestrel_headless"
+        } else {
+            "kestrel-sim"
+        };
+        let bin = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         let mut csv = config.with_file_name("flight.csv");
         if wing && !replay {
             let folder = if self.archive {
@@ -483,7 +496,6 @@ impl Studio {
         if wing {
             cmd.env("KESTREL_RAIL", "1")
                 .env("KESTREL_REPLAY_CSV", &csv)
-                .env("KESTREL_CLEAN", "1")
                 .env_remove("KESTREL_START_SEC");
         }
         if let Some((_, b)) = clip {
@@ -890,43 +902,47 @@ impl Studio {
                 self.closing = false
             }
             Msg::Stop => {
+                if self.sitl.active() {
+                    return self.sitl_action(sitl::Action::Stop);
+                }
                 if let Some(child) = self.child.as_mut() {
                     drop(child.stdin.take());
                     self.status = "正在停止仿真".into();
                 }
             }
             Msg::Launch => self.status = self.launch(false, false, false).err().unwrap_or_default(),
-            Msg::Px4Build(path) => self.px4_build = path,
-            Msg::QgcExecutable(path) => self.qgc_executable = path,
+            Msg::Px4Build(path) => {
+                self.sitl.invalidate();
+                self.px4_build = path;
+            }
+            Msg::QgcExecutable(path) => {
+                self.sitl.invalidate();
+                self.qgc_executable = path;
+            }
+            Msg::Sitl(action) => return self.sitl_action(action),
             Msg::LaunchWingSitl => {
-                if let Err(error) = self.launch_wing_sitl() {
-                    self.status = error;
-                }
+                return self.sitl_action(sitl::Action::Wing);
             }
             Msg::Tick => {
+                if self.sitl.active() {
+                    self.sitl_tick();
+                    if self.page == 10 && !self.sitl.active() && self.review.is_none() {
+                        return self.refresh();
+                    }
+                    return Task::none();
+                }
                 if let Some(child) = &mut self.child {
                     match child.try_wait() {
                         Ok(Some(code)) => {
-                            self.status = if let Some(path) = self.wing_sitl.take() {
-                                match code.code() {
-                                    Some(0) => format!("固定翼联调完成 · {}", path.display()),
-                                    Some(130) => "已停止固定翼联调".into(),
-                                    _ => format!(
-                                        "固定翼联调失败 · {}",
-                                        path.join("sitl.log").display()
-                                    ),
+                            self.status = match self.output.take() {
+                                Some(path) if code.success() && path.is_file() => {
+                                    format!("已导出 {}", path.display())
                                 }
-                            } else {
-                                match self.output.take() {
-                                    Some(path) if code.success() && path.is_file() => {
-                                        format!("已导出 {}", path.display())
-                                    }
-                                    Some(path) => format!(
-                                        "导出未完成，详见 {}",
-                                        path.with_extension("log").display()
-                                    ),
-                                    None => format!("仿真结束  {code}"),
-                                }
+                                Some(path) => format!(
+                                    "导出未完成，详见 {}",
+                                    path.with_extension("log").display()
+                                ),
+                                None => format!("仿真结束  {code}"),
                             };
                             self.child = None;
                             if self.page == 10 && self.review.is_none() && code.success() {
@@ -1070,15 +1086,21 @@ impl Studio {
                 .style(button::secondary)
                 .on_press_maybe(dirty.then_some(Msg::Undo)),
             button("保存").style(button::secondary).on_press(Msg::Save),
-            button(if self.output.is_some() {
+            button(if self.sitl.active() {
+                self.sitl.stop_label()
+            } else if self.output.is_some() {
                 "停止导出"
             } else if self.child.is_some() {
                 "停止仿真"
+            } else if self.page == sitl::PAGE {
+                self.sitl.start_label()
             } else {
                 "保存并启动"
             })
-            .on_press(if self.child.is_some() {
+            .on_press(if self.child.is_some() || self.sitl.active() {
                 Msg::Stop
+            } else if self.page == sitl::PAGE {
+                Msg::Sitl(sitl::Action::Launch)
             } else {
                 Msg::Launch
             })
@@ -1088,7 +1110,7 @@ impl Studio {
         .padding(14);
         let mut nav = column![].spacing(6).padding(14);
         for (title, pages) in [
-            ("01   项目", &[0, 1, 10, 12][..]),
+            ("01   项目", &[0, 1, sitl::PAGE, 10, 12][..]),
             ("02   仿真环境", &[2, 9, 11][..]),
             ("03   飞行器", &[3, 14, 4, 13, 5][..]),
             ("04   控制与任务", &[6, 7, 8][..]),
@@ -1125,6 +1147,10 @@ impl Studio {
         .spacing(14)
         .padding(22);
         let fields: &[(&str, &str)] = match self.page {
+            sitl::PAGE => {
+                body = body.push(self.sitl_page());
+                &[]
+            }
             14 => {
                 body = body.push(if p.data.get("powered").is_some() {
                     self.wing_editor()
@@ -1371,7 +1397,7 @@ impl Studio {
             }
             10 => {
                 let entries = runs::list(p);
-                let ready = self.child.is_none();
+                let ready = self.child.is_none() && !self.sitl.active();
                 body = body.push(
                     row![
                         pick_list(entries, self.run.clone(), Msg::Run)
@@ -1506,8 +1532,11 @@ impl Studio {
                             .spacing(18)
                             .align_y(iced::Center),
                         )
-                        .push(horizontal_rule(1))
-                        .push(
+                        .push(horizontal_rule(1));
+                    if r.powered {
+                        body=body.push(text("固定翼预览：空格播放，R 轨侧，F 尾追，U 侧前。视频导出见 docs/fw-sitl.md。").size(14).color(MUTED));
+                    } else {
+                        body = body.push(
                             row![
                                 text("MP4").color(BLUE),
                                 text("帧率"),
@@ -1518,23 +1547,24 @@ impl Studio {
                             .spacing(12)
                             .align_y(iced::Center),
                         );
-                    let fps = self.fps.parse::<f64>().unwrap();
-                    let speed = self.speed.parse::<f64>().unwrap();
-                    let frames = (((b - a) * 1e9).round() / 1e9 / (speed / fps)).ceil();
-                    body = body.push(
-                        row![
-                            button("导出片段").on_press_maybe(valid.then_some(Msg::Play(true))),
-                            text(if range.is_ok() {
-                                format!("预计 {:.2} s · {:.0} 帧", frames / fps, frames)
-                            } else {
-                                "请检查时间范围".into()
-                            })
-                            .size(15)
-                            .color(MUTED)
-                        ]
-                        .spacing(15)
-                        .align_y(iced::Center),
-                    );
+                        let fps = self.fps.parse::<f64>().unwrap();
+                        let speed = self.speed.parse::<f64>().unwrap();
+                        let frames = (((b - a) * 1e9).round() / 1e9 / (speed / fps)).ceil();
+                        body = body.push(
+                            row![
+                                button("导出片段").on_press_maybe(valid.then_some(Msg::Play(true))),
+                                text(if range.is_ok() {
+                                    format!("预计 {:.2} s · {:.0} 帧", frames / fps, frames)
+                                } else {
+                                    "请检查时间范围".into()
+                                })
+                                .size(15)
+                                .color(MUTED)
+                            ]
+                            .spacing(15)
+                            .align_y(iced::Center),
+                        );
+                    }
                 } else {
                     body = body.push(
                         text("开启自动归档，运行一次仿真后即可查看航迹、选取片段并导出视频。")
@@ -1816,7 +1846,8 @@ impl Studio {
                             "接收快照 · 6 秒"
                         })
                         .on_press_maybe(
-                            (!self.listening && self.child.is_none()).then_some(Msg::Listen),
+                            (!self.listening && self.child.is_none() && !self.sitl.active())
+                                .then_some(Msg::Listen),
                         ),
                     )
                     .push(horizontal_rule(1));
@@ -2364,6 +2395,9 @@ impl Studio {
                 Err(e) => text(e).color(iced::color!(0xffae68)),
             })
             .push(text(&self.status).color(MUTED));
+        if self.page == sitl::PAGE {
+            info = self.sitl_sidebar();
+        }
         let panel = |_: &Theme| container::Style::default().background(iced::color!(0x181e27));
         let center = row![
             container(scrollable(nav))
@@ -2380,7 +2414,7 @@ impl Studio {
         let mut bottom = row![
             text(if dirty { "未保存" } else { "已保存" }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.8.3").color(MUTED)
+            text("KestrelSim   /   Studio v0.9.2").color(MUTED)
         ]
         .padding(10)
         .spacing(12);

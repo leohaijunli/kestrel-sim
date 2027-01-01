@@ -1,0 +1,13 @@
+[package]
+name = "kestrel-sitl"
+version = "0.9.2"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+mavlink = { version = "0.21", features = ["dialect-ardupilotmega"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

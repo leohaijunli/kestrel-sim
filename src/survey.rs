@@ -484,8 +484,8 @@ impl Survey {
         spawn(fence(&[circle], Vec3::new(1., 0.40, 0.035), 80.));
         if crate::rail::enabled()
             && std::env::var_os("KESTREL_NO_ORBIT_INSET").is_none()
-            && std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("assets/terrain/saanich_orbit.jpg")
+            && kestrel_sim::assets_dir()
+                .join("terrain/saanich_orbit.jpg")
                 .is_file()
         {
             spawn(fence(

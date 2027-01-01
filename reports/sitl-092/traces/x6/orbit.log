@@ -1,0 +1,23 @@
+x6 /home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798761086102 x500 source_requested 25423
+Continuous Orbit accepted
+Orbit complete, resumed box
+
+TOPIC: mission_result
+ mission_result
+    timestamp: 261928000 (52.563999 seconds ago)
+    mission_id: 3787699665
+    geofence_id: 0
+    home_position_counter: 3
+    seq_reached: 1
+    seq_current: 2
+    seq_total: 31
+    item_changed_index: 0
+    item_do_jump_remaining: 0
+    valid: True
+    warning: False
+    finished: False
+    failure: False
+    item_do_jump_changed: False
+    execution_mode: 0
+
+

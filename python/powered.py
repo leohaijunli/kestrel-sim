@@ -33,7 +33,23 @@ def validate(p):
         raise ValueError("Insufficient lift margin")
 
 
-def aircraft(folder, p):
+def belly_contacts(span):
+    """Virtual skids and strike points in JSBSim structural axes (aft, right, up)."""
+    # The field is level at the rail datum. Compliance and dry grass friction
+    # are simulation assumptions, not calibrated airframe or soil data.
+    points = [(x, y, -0.085) for x in (-0.22, 0.19) for y in (-0.05, 0.05)]
+    points += [(0.79, 0, 0.033), (0.06, -span / 2, 0.11), (0.06, span / 2, 0.11)]
+    return "".join(
+        f'''<contact type="STRUCTURE" name="skid{i}">
+          <location unit="M"><x>{x}</x><y>{y}</y><z>{z}</z></location>
+          <static_friction>0.55</static_friction><dynamic_friction>0.38</dynamic_friction>
+          <spring_coeff unit="N/M">3000</spring_coeff>
+          <damping_coeff unit="N/M/SEC">75</damping_coeff>
+        </contact>''' for i, (x, y, z) in enumerate(points)
+    )
+
+
+def aircraft(folder, p, *, belly=False):
     validate(p)
     directory = Path(folder) / "KestrelE"
     directory.mkdir()
@@ -52,7 +68,8 @@ def aircraft(folder, p):
     <metrics><wingarea unit="M2">{p['area_m2']}</wingarea><wingspan unit="M">{p['span_m']}</wingspan>
     <chord unit="M">{p['area_m2']/p['span_m']}</chord></metrics>
     <mass_balance><emptywt unit="KG">{p['mass_kg']}</emptywt>{cg}{inertia}</mass_balance>
-    <ground_reactions/><external_reactions>{loads}</external_reactions><aerodynamics/></fdm_config>"""
+    <ground_reactions>{belly_contacts(p['span_m']) if belly else ''}</ground_reactions>
+    <external_reactions>{loads}</external_reactions><aerodynamics/></fdm_config>"""
     )
     f = jsbsim.FGFDMExec(str(Path(jsbsim.__file__).parent))
     f.set_debug_level(0)

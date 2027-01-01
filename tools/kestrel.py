@@ -12,6 +12,7 @@ applies.
 Usage:
     python tools/kestrel.py doctor x500 --px4 BUILD
     python tools/kestrel.py sitl kestrel-e --px4 BUILD
+    python tools/kestrel.py align <run_dir> [--out report.json]
     python tools/kestrel.py setup                 # setup_env.py --setup venv terrain build
     python tools/kestrel.py terrain                # fetch_scene.py
     python tools/kestrel.py build [extra cargo args]
@@ -70,6 +71,14 @@ def cmd_config_gui(argv: list[str]) -> int:
     return run([sys.executable, "tools/config_gui.py", *argv])
 
 
+def cmd_align(argv: list[str]) -> int:
+    return run([sys.executable, "tools/ulog_align.py", *argv])
+
+
+def cmd_package(argv: list[str]) -> int:
+    return run([sys.executable, "tools/package_release.py", *argv])
+
+
 SUBCOMMANDS = {
     "setup": cmd_setup,
     "terrain": cmd_terrain,
@@ -79,6 +88,8 @@ SUBCOMMANDS = {
     "smoke": cmd_smoke,
     "monitor": cmd_monitor,
     "config-gui": cmd_config_gui,
+    "align": cmd_align,
+    "package": cmd_package,
 }
 
 

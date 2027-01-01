@@ -1,0 +1,248 @@
+{
+  "run": "g_saanich_1",
+  "vehicle": "x500",
+  "backend": "Gazebo",
+  "px4_version": "935addf1d6bec6e955b155494a52e7eb4b750eb3",
+  "airframe": 4001,
+  "ulog_dropouts": 0,
+  "ulog_sha256": "c320bf789da35efdb31f10833be714ca2dd466a8755a4cfcbfc7d86cef56313d",
+  "truth_csv_sha256": "37a1a8d7a354a7f74c568b10f47e67a25727419a709c28db919f200fdd335088",
+  "origin": {
+    "local_frame": "NED",
+    "altitude_reference": "relative_to_px4_home_and_site_ground",
+    "timebase": "gz_sim_time_s",
+    "px4_home": {
+      "lat_deg": 48.556140188840295,
+      "lon_deg": -123.38194002760426,
+      "alt_msl_m": 19.380859375
+    }
+  },
+  "arming": {
+    "intervals": [
+      {
+        "arm_us": 19256000,
+        "disarm_us": 235500000,
+        "duration_s": 216.244,
+        "disarm_reason": 6,
+        "failsafe_samples": 0,
+        "gcs_lost_samples": 0,
+        "nav_states": [
+          3,
+          21,
+          3,
+          5,
+          3
+        ]
+      }
+    ],
+    "arm_commands": [
+      {
+        "timestamp_us": 19248000,
+        "param1": 1.0,
+        "param2": 0.0,
+        "source_system": 1,
+        "source_component": 1,
+        "confirmation": 0
+      }
+    ],
+    "arm_acks": [
+      {
+        "timestamp_us": 19256000,
+        "result": 0,
+        "target_system": 1,
+        "target_component": 1
+      }
+    ],
+    "denied_attempts": 0,
+    "accepted_attempts": 1
+  },
+  "primary_window": {
+    "arm_us": 19256000,
+    "disarm_us": 235500000,
+    "duration_s": 216.244,
+    "disarm_reason": 6,
+    "failsafe_samples": 0,
+    "gcs_lost_samples": 0,
+    "nav_states": [
+      3,
+      21,
+      3,
+      5,
+      3
+    ]
+  },
+  "post_disarm_tail_s": 4.06,
+  "phases": [
+    {
+      "name": "takeoff_climb",
+      "start_us": 19256000,
+      "end_us": 45848000,
+      "duration_s": 26.592
+    },
+    {
+      "name": "orbit_continuous",
+      "start_us": 45848000,
+      "end_us": 97156000,
+      "duration_s": 51.308
+    },
+    {
+      "name": "box_pattern",
+      "start_us": 97156000,
+      "end_us": 184416000,
+      "duration_s": 87.26
+    },
+    {
+      "name": "rtl_landing",
+      "start_us": 184416000,
+      "end_us": 235500000,
+      "duration_s": 51.084
+    }
+  ],
+  "alignment": {
+    "estimator_vs_truth": {
+      "position_velocity": {
+        "samples": 27030,
+        "xy_valid_all": true,
+        "z_valid_all": true,
+        "relative_xy_m": {
+          "n": 27030,
+          "mean": 0.09678184743926133,
+          "rms": 0.13110365994025402,
+          "p95": 0.2656663126753167,
+          "max_abs": 0.3756331128039316
+        },
+        "relative_z_m": {
+          "n": 27030,
+          "mean": 0.04570714175122723,
+          "rms": 0.05134785071632236,
+          "p95": 0.07973970735024878,
+          "max_abs": 0.0881692865465098
+        },
+        "velocity_3d_mps": {
+          "n": 27030,
+          "mean": 0.04116786484990739,
+          "rms": 0.06336152472865018,
+          "p95": 0.14596077526222448,
+          "max_abs": 0.461843513967101
+        },
+        "vn_mps": {
+          "n": 27030,
+          "mean": -0.0017449000421534157,
+          "rms": 0.038542901579658555,
+          "p95": 0.08839570159223345,
+          "max_abs": 0.2369316481604209
+        },
+        "ve_mps": {
+          "n": 27030,
+          "mean": -0.005525514297333638,
+          "rms": 0.04949225514188984,
+          "p95": 0.11055812488966245,
+          "max_abs": 0.46028072964787276
+        },
+        "vd_mps": {
+          "n": 27030,
+          "mean": 0.0007207378044558934,
+          "rms": 0.008924361866832913,
+          "p95": 0.014424321669102373,
+          "max_abs": 0.36159255446691024
+        }
+      },
+      "attitude": {
+        "samples": 54060,
+        "roll_deg": {
+          "n": 54060,
+          "mean": -0.15318657388569507,
+          "rms": 0.20930114432473126,
+          "p95": 0.46528672086209855,
+          "max_abs": 0.649370463963379
+        },
+        "pitch_deg": {
+          "n": 54060,
+          "mean": 0.20915570504797767,
+          "rms": 0.26460110050937224,
+          "p95": 0.5092347187857783,
+          "max_abs": 0.565739319093808
+        },
+        "yaw_deg": {
+          "n": 54060,
+          "mean": 8.256240813925873,
+          "rms": 11.677448121051686,
+          "p95": 30.281836505117877,
+          "max_abs": 31.15974993905587
+        }
+      }
+    },
+    "setpoint_vs_truth": {
+      "attitude": {
+        "samples": 4324,
+        "roll_deg": {
+          "n": 4324,
+          "mean": -0.16436146651860445,
+          "rms": 1.0189894269583901,
+          "p95": 1.3185831419561136,
+          "max_abs": 8.342362777937012
+        },
+        "pitch_deg": {
+          "n": 4324,
+          "mean": 0.2090428878080615,
+          "rms": 1.3238856431339785,
+          "p95": 2.9894515516588744,
+          "max_abs": 9.625848124204879
+        },
+        "yaw_deg": {
+          "n": 4324,
+          "mean": 8.201713549149389,
+          "rms": 11.683021946443223,
+          "p95": 30.283486292873867,
+          "max_abs": 31.159671003484334
+        }
+      }
+    },
+    "actuator_saturation": {
+      "motors": {
+        "samples": 2162,
+        "any_high_saturation_s": 0.0,
+        "channels": [
+          {
+            "channel": 0,
+            "mean": 0.7059661746025085,
+            "max": 0.8371574282646179,
+            "saturated_high_s": 0.0,
+            "saturated_low_s": 2.948000000000001
+          },
+          {
+            "channel": 1,
+            "mean": 0.7187577486038208,
+            "max": 0.8371343016624451,
+            "saturated_high_s": 0.0,
+            "saturated_low_s": 2.948000000000001
+          },
+          {
+            "channel": 2,
+            "mean": 0.7082658410072327,
+            "max": 0.8371908068656921,
+            "saturated_high_s": 0.0,
+            "saturated_low_s": 2.948000000000001
+          },
+          {
+            "channel": 3,
+            "mean": 0.7149847745895386,
+            "max": 0.8371860384941101,
+            "saturated_high_s": 0.0,
+            "saturated_low_s": 2.948000000000001
+          }
+        ]
+      }
+    }
+  },
+  "performance": {
+    "hil_rtt": "not_applicable",
+    "hil_holds": "not_applicable",
+    "hil_misses": "not_applicable",
+    "rtf": 0.9995910483377964,
+    "cpu_s_per_sim_s": 0.9735999178491177,
+    "peak_rss_mib": 214.203125,
+    "sim_period_gt4": 26371,
+    "sim_period_gt24": 1
+  }
+}

@@ -1,0 +1,4 @@
+# PX4 applies this patch and checks it byte-for-byte on Linux, including WSL.
+# Unified diff context includes a literal space before tabs and on empty lines.
+tools/px4-118-lockstep.patch text eol=lf whitespace=-space-before-tab,-blank-at-eol
+tools/releaseks.px4board text eol=lf

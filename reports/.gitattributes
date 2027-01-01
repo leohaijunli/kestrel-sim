@@ -1,2 +1,20 @@
 # Preserve the byte-level evidence recorded by the X500 manifests.
 x500-vv-0.2/** -text
+
+# SITL evidence comes from different CSV writers. Preserve the original bytes.
+sitl-091/traces/** -text
+sitl-091/traces/**/*.csv whitespace=cr-at-eol
+sitl-091/traces/**/*.txt whitespace=-blank-at-eol,-blank-at-eof
+sitl-091/*.json text eol=lf
+
+# Studio diagnostics, action timestamps and the files used for offline verification.
+sitl-092/traces/** -text
+sitl-092/traces/**/*.csv whitespace=cr-at-eol
+sitl-092/traces/**/*.txt whitespace=-blank-at-eol,-blank-at-eof
+sitl-092/*.json text eol=lf
+
+# v0.9.3 ULog alignment, dual-backend paired regression, and CI verification evidence.
+sitl-093/traces/** -text
+sitl-093/traces/**/*.csv whitespace=cr-at-eol
+sitl-093/traces/**/*.txt whitespace=-blank-at-eol,-blank-at-eof
+sitl-093/*.json text eol=lf

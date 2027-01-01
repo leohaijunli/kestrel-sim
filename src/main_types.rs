@@ -29,7 +29,7 @@ pub struct VehicleSnapshot {
     pub motors: [f32; 4],
     /// True when the vehicle is using the built-in autopilot (Direct mode).
     pub has_autopilot: bool,
-    /// Arming state reported by the built-in autopilot.
+    /// Arming state from the controller, HIL actuator messages or the replay log.
     pub armed: bool,
     /// Built-in autopilot mode name (`AUTO`, `GUIDED`, ...) or `HIL`.
     pub mode: &'static str,

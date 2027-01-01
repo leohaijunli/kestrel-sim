@@ -1,0 +1,94 @@
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version label (e.g. 0.9.4)'
+        required: false
+        default: '0.9.4'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Linux release binaries and fixed-wing HIL library
+        run: |
+          cargo build --locked --release --no-default-features -p kestrel-sim --bin kestrel_headless
+          cargo build --locked --release -p kestrel-wing-hil
+          cargo build --locked --release -p kestrel-studio
+          cargo build --locked --release -p kestrel-sim --bin kestrel-sim
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package and verify Linux headless and desktop bundles
+        run: |
+          VER="${{ inputs.version || github.ref_name }}"
+          VER="${VER#v}"
+          python tools/package_release.py --kind linux-headless --version "$VER" --target-dir target/release --out dist
+          python tools/package_release.py --kind linux-desktop --version "$VER" --target-dir target/release --out dist
+          python tools/package_release.py --verify "dist/kestrel-sim-${VER}-linux-headless"
+          python tools/package_release.py --verify "dist/kestrel-sim-${VER}-linux-desktop"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-sim-linux-packages
+          path: |
+            dist/*linux-*.tar.gz
+            dist/*linux-*/manifest.json
+            dist/*linux-*/SHA256SUMS.txt
+          retention-days: 30
+
+  windows-package:
+    needs: linux-packages
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Windows release binaries
+        run: |
+          cargo build --locked --release --no-default-features -p kestrel-sim --bin kestrel_headless
+          cargo build --locked --release -p kestrel-studio
+          cargo build --locked --release -p kestrel-sim --bin kestrel-sim
+      - uses: actions/download-artifact@v4
+        with:
+          name: kestrel-sim-linux-packages
+          path: downloads
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package and verify Windows portable + WSL2 bundle
+        shell: pwsh
+        run: |
+          $ver = if ("${{ inputs.version }}") { "${{ inputs.version }}" } else { "${{ github.ref_name }}".TrimStart('v') }
+          $wslTarball = Get-ChildItem -Recurse -Filter "kestrel-sim-$ver-linux-headless.tar.gz" downloads | Select-Object -First 1
+          if (-not $wslTarball) { throw "Missing Linux headless tarball for $ver" }
+          python tools/package_release.py --kind windows-portable --version $ver --target-dir target/release --out dist --wsl-tarball $wslTarball.FullName
+          python tools/package_release.py --verify "dist/kestrel-sim-$ver-windows-portable"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-sim-windows-package
+          path: |
+            dist/*windows-portable.zip
+            dist/*windows-portable/manifest.json
+            dist/*windows-portable/SHA256SUMS.txt
+          retention-days: 30

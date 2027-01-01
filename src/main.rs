@@ -52,9 +52,22 @@ fn main() {
     // here: the tracing subscriber is only installed once the Bevy app
     // starts running its startup systems, so an `info!` at this point in
     // `main()` would be silently dropped.
-    // Bevy resolves `AssetPlugin.file_path` relative to the executable directory
-    // on Windows; embed the crate manifest dir at compile time for an absolute root.
-    let asset_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    // Resolve assets at runtime (KESTREL_ASSETS_DIR -> <install_root>/assets),
+    // falling back to CARGO_MANIFEST_DIR only in a dev checkout.
+    let asset_root = kestrel_sim::assets_dir();
+    let capture = std::env::var_os("KESTREL_FRAMES").is_some();
+    let (width, height) = match std::env::var("KESTREL_RESOLUTION").as_deref() {
+        Ok("1600x900") => (1600, 900),
+        Ok("1920x1080") => (1920, 1080),
+        Ok("3840x2160") => (3840, 2160),
+        Ok("2560x1440") => (2560, 1440),
+        _ => (1280, 720),
+    };
+    let mut resolution = bevy::window::WindowResolution::new(width, height);
+    if capture {
+        // Keep every video frame at the requested pixel dimensions on HiDPI displays.
+        resolution = resolution.with_scale_factor_override(1.);
+    }
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.55, 0.72, 0.88)))
         .add_plugins(
@@ -63,7 +76,7 @@ fn main() {
                 // pipelines are still compiling. Wait for each required pipeline
                 // before presenting that tick, without slowing interactive flight.
                 .set(bevy::render::RenderPlugin {
-                    synchronous_pipeline_compilation: std::env::var_os("KESTREL_FRAMES").is_some(),
+                    synchronous_pipeline_compilation: capture,
                     ..default()
                 })
                 .set(AssetPlugin {
@@ -73,18 +86,11 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "KestrelSim".into(),
-                        resolution: match std::env::var("KESTREL_RESOLUTION").as_deref() {
-                            Ok("1600x900") => (1600, 900),
-                            Ok("1920x1080") => (1920, 1080),
-                            Ok("3840x2160") => (3840, 2160),
-                            Ok("2560x1440") => (2560, 1440),
-                            _ => (1280, 720),
-                        }
-                        .into(),
+                        resolution,
                         // Adaptive: the user can freely resize / maximize the
                         // window (F11 toggles borderless fullscreen) and the
                         // HUD reflows to the current client size.
-                        resizable: true,
+                        resizable: !capture,
                         resize_constraints: bevy::window::WindowResizeConstraints {
                             min_width: 800.0,
                             min_height: 450.0,
@@ -193,6 +199,11 @@ fn main() {
 /// runs quiet.
 fn log_env_overrides() {
     const VARS: &[&str] = &[
+        "KESTREL_HOME",
+        "KESTREL_USER_DIR",
+        "KESTREL_LOG_DIR",
+        "KESTREL_CACHE_DIR",
+        "KESTREL_ASSETS_DIR",
         "KESTREL_SIM_CONFIG",
         "KESTREL_ALBEDO",
         "KESTREL_NORMAL",
@@ -221,7 +232,12 @@ fn setup_simulation(
     log_env_overrides();
     let config_path = std::env::var_os("KESTREL_SIM_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIG_PATH));
+        .unwrap_or_else(|| {
+            kestrel_sim::paths::resolve_config_path(
+                std::path::Path::new(CONFIG_PATH),
+                option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new),
+            )
+        });
     // Log the absolute path we are about to load, not just the (possibly
     // relative, possibly env-overridden) candidate: this is the single most
     // common "why didn't my config/texture load" question, and the windowed
@@ -295,15 +311,16 @@ fn setup_simulation(
             return;
         }
     };
-    // Resolve the CSV log path relative to the crate manifest dir, since the
-    // working directory varies between invocations.
+    // Resolve relative CSV log paths against the writable logs/install root.
     let log_path: Option<PathBuf> = match &cfg.log_csv {
         Some(p) => {
             let pb = PathBuf::from(p);
             if pb.is_absolute() {
                 Some(pb)
+            } else if let Ok(stripped) = pb.strip_prefix("logs") {
+                Some(kestrel_sim::logs_dir().join(stripped))
             } else {
-                Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(pb))
+                Some(kestrel_sim::install_root().join(pb))
             }
         }
         None => None,
@@ -481,7 +498,7 @@ fn sync_aircraft_from_sim(
 fn auto_screenshot(time: Res<Time>, mut commands: Commands, mut fired: Local<[bool; 2]>) {
     let t = time.elapsed_secs();
     // Screenshots go to <project>/logs (absolute, since the working dir varies).
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("logs");
+    let dir = kestrel_sim::logs_dir();
     let shots: [(f32, &str); 2] = [(12.0, "terrain_shot1.png"), (16.0, "terrain_shot2.png")];
     for (i, (at, name)) in shots.iter().enumerate() {
         if !fired[i] && t >= *at {
@@ -546,8 +563,8 @@ fn setup(
     let height = terrain::load_heightmap(&assets);
     let albedo = if rail::enabled()
         && std::env::var_os("KESTREL_ALBEDO").is_none()
-        && !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets/terrain/terrain_albedo.png")
+        && !kestrel_sim::assets_dir()
+            .join("terrain/terrain_albedo.png")
             .is_file()
     {
         images.add(rail::fallback())
@@ -860,9 +877,8 @@ fn orbit_camera(
     let dt = time.delta_secs();
 
     if mouse.just_pressed(MouseButton::Left) {
-        *map_press = !presentation.clean
-            && !desk.grid
-            && window.single().is_ok_and(hud::flight_map_hit);
+        *map_press =
+            !presentation.clean && !desk.grid && window.single().is_ok_and(hud::flight_map_hit);
     }
     if !mouse.pressed(MouseButton::Left) {
         *map_press = false;

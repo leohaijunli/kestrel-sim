@@ -1,0 +1,27 @@
+{
+  "model": "kestrel-e",
+  "python": "/home/dev/kestrel-dev/venv/bin/python",
+  "instance": 0,
+  "system_id": 1,
+  "airframe": 1032,
+  "qgc": "managed",
+  "stage": "running",
+  "build": "/home/dev/kestrel-dev/accept091.ULFpeDh9/PX4-Autopilot/build/px4_sitl_releaseks",
+  "version": "v1.18.0",
+  "commit": "935addf1d6bec6e955b155494a52e7eb4b750eb3",
+  "stamp": "source_requested",
+  "ports": [
+    4560,
+    14580,
+    18570,
+    14280,
+    13030,
+    14540,
+    14550,
+    14559
+  ],
+  "sim_pid": 28456,
+  "px_pid": 28467,
+  "qgc_pid": 28457,
+  "error": "Simulator exit 1. See /home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798762090672/sim.log and /home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798762090672/px.log"
+}

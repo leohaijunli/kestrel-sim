@@ -18,6 +18,47 @@ cargo run --locked -p kestrel-studio -- config/kestrel_sim.json
 5. “撤销全部”清空所有飞行器的待保存编辑。“保存并启动”会写入所选文件。检查通过仅表示配置格式与取值符合当前 Rust 规则，模型文件、运行环境与端口仍需在启动时验证。
 6. “停止仿真”关闭启动器持有的控制管道。关闭工作台也会请求子进程退出。无头模式使用实时节拍。运行中保存的参数在下次启动时生效。
 
+## PX4 联调
+
+v0.9.2 的「项目 → PX4 联调」用于本机 PX4 1.18 SITL。**请先断开真实飞控。** 由 QGroundControl（QGC）规划、上传、启动任务。托管启动需要 Linux；本次验证在同一个 Ubuntu 24.04 WSL 环境中运行 Studio、模拟器、PX4 和 QGC。先按[启动器说明](sitl-090.md#准备)准备 Python、PX4 及两个机型的 Rust 产物，再启动工作台：
+
+```bash
+export FLIGHT_SIM_PYTHON="$(command -v python)"  # 已激活仿真虚拟环境
+export PX4_BUILD="$HOME/PX4-Autopilot/build/px4_sitl_default"
+export QGC_EXECUTABLE="$HOME/QGroundControl.AppImage"
+cargo run --release --locked -p kestrel-studio -- config/powered.json
+```
+
+| 模式 | Studio 的操作 | 停止时的行为 |
+|---|---|---|
+| 启动 PX4 + QGC | 启动模拟器、PX4、QGC，显示进程、双向 MAVLink 和 HIL 统计 | 请求本次启动的进程退出，保留日志 |
+| 已有 QGC | 启动模拟器和 PX4。已有 QGC 需启用本机 UDP 14550 自动连接 | 外部 QGC 继续运行 |
+| 外部 PX4 · 只读 | 监听发往 `127.0.0.1:14551` 的遥测副本，可改用独立空闲端口 | 关闭监听，外部 PX4、模拟器和 QGC 继续运行 |
+
+1. 选 **X500 · 4001** 或 **Kestrel-E · 1032**，核对起点。X500 使用内置 PX4 预设；可勾选「采用当前项目的 Home」，取消勾选时使用 Saanich。打开带 `powered` 的项目后，固定翼使用项目的 Home、滑轨与机体参数；其他项目使用固定翼预设。切换联调机型不会改写编辑器里的飞行器。
+2. 使用前两种模式时，填写 PX4 构建目录或源码根目录，托管 QGC 时填可执行文件。点「检查环境」。通过后点「保存并启动」，启动器会再次检查环境。等待 **飞前检查通过 / 已上锁**，同时核对 QGC 的 Ready、地图和起点。环境检查只验证启动条件。
+3. 点「复制计划路径」。在 QGC 的 Plan 打开这一次的文件，核对并上传。X500 为 **31 项** `X500-Box60.plan`，Kestrel-E 为 **8 项** `Kestrel-E.plan`。检查 Studio 的项数和 `MISSION_ACK`，回到 QGC 的 Fly 长按 **Start Mission**。依次查看解锁请求 400、`COMMAND_ACK`、已解锁心跳和执行器反馈。上传项数相符只能确认数量，仍须核对航线。
+4. X500 单独执行计划时飞离散圆形航点；连续盘旋需要在起飞后使用[Orbit 助手](agent-handoff.md#x500-连续-orbit-的临时衔接)。完成 RTL、确认落地上锁后点「停止联调」。[固定翼](fw-sitl.md)有 240 仿真秒等待上传和启动；确认任务回读后弹射，自动上锁后继续记录 4 秒并生成 `metrics.json`。
+5. 用「复制日志目录」打开项目旁的 `logs/<项目名>/<运行编号>/`。每次检查、监听或启动使用新目录。联调始终单独归档，实际飞行的 `config.json` 和 `flight.csv` 可在「飞行记录与回放」中选择。即使当前项目选用另一机型，回放仍按归档配置识别。原生预览需同目录的 `kestrel-sim`，用 `cargo build --locked --release --bin kestrel-sim` 构建。固定翼按空格开始播放，`F` 尾追，`H` 显隐仪表，视频使用[固定翼导出命令](fw-sitl.md#原生回放)。
+
+### 诊断与调试
+
+横幅给出当前第一个阻塞条件。「相关日志」自动选取来源，其他标签可切到启动器、PX4、模拟器、QGC 或事件记录。下方「上次 STATUSTEXT」保留历史提示；当前原因看横幅、时间和本次命令的回执。停止后显示最后采样。超过 2 秒没有新快照会提示诊断中断。
+
+| 提示 | 核对与处理 |
+|---|---|
+| 端口已被占用、动态库检查失败 | 看 `session.json` 和 `sitl.log` 中的端口或文件名。已有 QGC 用第二种模式；缺少固定翼库时用同一构建配置编译 `kestrel-wing-hil`。 |
+| PX4 或 QGC 心跳中断 | 心跳失联门限 3 秒。先查进程、调试器和本机 UDP，再看 `events.log`。只读模式还要核对转发端口和来源。 |
+| EKF 未就绪 | 核对 `GPS_RAW_INT` 定位与星数、`SYS_STATUS`、5 秒内的 `ESTIMATOR_STATUS` 和 PX4 的 GNSS 融合检查。有定位仍可能达不到估计器的质量门限。 |
+| PX4 拒绝解锁、缺少回执或心跳未确认 | 对照解锁请求、ACK 结果、`STATUSTEXT`、QGC 健康报告和 `px.log`。排除原因后从 QGC 重试，保留飞前检查。 |
+| 等待 HIL 数据、执行器反馈中断、锁步超时 | 检查 TCP 4560、`sim.log` 与 `px.log`。已解锁的同帧等待耗尽后仿真停止。普通构建的发布时间无法证明执行器源帧。 |
+
+「暂停」在步边界冻结仿真，等横幅显示帧号后再挂起 PX4 或附加调试器。先让 PX4 继续运行，再点「单步」推进一帧（4 ms）或「恢复」。暂停时仍可停止联调。只有托管 QGC、心跳与 HIL 均新鲜且都报告上锁、近期有匹配回包、无待确认的解锁请求时，才允许单独重启 QGC。重启后重新核对连接和任务。
+
+只读接入时，在外部地面站启用 MAVLink 转发，将目标设为 `127.0.0.1:14551`。选择正确机型并点「开始只读监听」。首个有效的 PX4 `1/1` 心跳锁定发送地址和端口。更换转发源需停止后重开。建议在原点建立前开始监听，迟接入可能收不到 `GPS_GLOBAL_ORIGIN`。单向副本无法确认完整的地面站交互或 HIL 时序；监听器只记录 `events.log`、`diagnostics.json`，不提供进程控制。
+
+[诊断字段与端口](sitl-090.md#诊断模式) · [真实窗口与故障回归](../reports/sitl-092/README.md)
+
 ## 模型和界面范围
 
 示例使用 `visual_model = "tarot650"` 和 F450 动力学。外观来自 CrazyS 的 Tarot 650，电机对角距已调整为 650 mm，无法确认具体为 Iron Man 版本。旧项目省略该字段时继续显示 Iris。两种外观均为四旋翼，固定翼场景暂未配套专用外观。详情见[模型来源和处理记录](../THIRD_PARTY_LICENSES.md)。
@@ -27,7 +68,7 @@ cargo run --locked -p kestrel-studio -- config/kestrel_sim.json
 ## 验证
 
 ```sh
-cargo test --locked -p kestrel-config -p kestrel-studio
+cargo test --locked -p kestrel-config -p kestrel-sitl -p kestrel-studio
 cargo check --locked -p kestrel-sim --all-targets
 python tools/config_gui.py --check config/kestrel_sim.json
 ```

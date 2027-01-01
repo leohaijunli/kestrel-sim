@@ -1,0 +1,172 @@
+1798735750562016400 
+TOPIC: home_position
+ home_position
+    timestamp: 3504000 (24.672001 seconds ago)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16000
+    x: 0.00024
+    y: -0.00008
+    z: 0.00241
+    roll: -0.00019
+    pitch: 0.20948
+    yaw: 1.56575
+    update_count: 2
+    valid_alt: True
+    valid_hpos: True
+    valid_lpos: True
+    manual_home: False
+
+
+1798735750590390024 
+TOPIC: vehicle_global_position
+ vehicle_global_position
+    timestamp: 28204000 (0.000000 seconds ago)
+    timestamp_sample: 28204000 (0 us before timestamp)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.15955
+    alt_ellipsoid: 20.15955
+    delta_alt: 20.15999
+    delta_terrain: 20.15999
+    eph: 0.16745
+    epv: 0.15213
+    terrain_alt: 20.14951
+    lat_lon_valid: True
+    alt_valid: True
+    lat_lon_reset_counter: 4
+    alt_reset_counter: 2
+    terrain_reset_counter: 2
+    terrain_alt_valid: False
+    dead_reckoning: False
+
+
+1798735860091848451 
+TOPIC: home_position
+ home_position
+    timestamp: 3504000 (128.528000 seconds ago)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16000
+    x: 0.00024
+    y: -0.00008
+    z: 0.00241
+    roll: -0.00019
+    pitch: 0.20948
+    yaw: 1.56575
+    update_count: 2
+    valid_alt: True
+    valid_hpos: True
+    valid_lpos: True
+    manual_home: False
+
+
+1798735860110949853 
+TOPIC: vehicle_global_position
+ vehicle_global_position
+    timestamp: 132048000 (0.004000 seconds ago)
+    timestamp_sample: 132048000 (0 us before timestamp)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16030
+    alt_ellipsoid: 20.16030
+    delta_alt: 20.15999
+    delta_terrain: 20.15999
+    eph: 0.16331
+    epv: 0.14710
+    terrain_alt: 20.15019
+    lat_lon_valid: True
+    alt_valid: True
+    lat_lon_reset_counter: 4
+    alt_reset_counter: 2
+    terrain_reset_counter: 2
+    terrain_alt_valid: False
+    dead_reckoning: False
+
+
+1798735862454385081 
+TOPIC: home_position
+ home_position
+    timestamp: 3504000 (130.891998 seconds ago)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16000
+    x: 0.00024
+    y: -0.00008
+    z: 0.00241
+    roll: -0.00019
+    pitch: 0.20948
+    yaw: 1.56575
+    update_count: 2
+    valid_alt: True
+    valid_hpos: True
+    valid_lpos: True
+    manual_home: False
+
+
+1798735862478460953 
+TOPIC: vehicle_global_position
+ vehicle_global_position
+    timestamp: 134416000 (0.004000 seconds ago)
+    timestamp_sample: 134416000 (0 us before timestamp)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16167
+    alt_ellipsoid: 20.16167
+    delta_alt: 20.15999
+    delta_terrain: 20.15999
+    eph: 0.16776
+    epv: 0.14958
+    terrain_alt: 20.15135
+    lat_lon_valid: True
+    alt_valid: True
+    lat_lon_reset_counter: 4
+    alt_reset_counter: 2
+    terrain_reset_counter: 2
+    terrain_alt_valid: False
+    dead_reckoning: False
+
+
+1798735913831251857 
+TOPIC: home_position
+ home_position
+    timestamp: 3504000 (180.399994 seconds ago)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16000
+    x: 0.00024
+    y: -0.00008
+    z: 0.00241
+    roll: -0.00019
+    pitch: 0.20948
+    yaw: 1.56575
+    update_count: 2
+    valid_alt: True
+    valid_hpos: True
+    valid_lpos: True
+    manual_home: False
+
+
+1798735913852045556 
+TOPIC: vehicle_global_position
+ vehicle_global_position
+    timestamp: 183920000 (0.004000 seconds ago)
+    timestamp_sample: 183920000 (0 us before timestamp)
+    lat: 48.556140
+    lon: -123.381940
+    alt: 20.16002
+    alt_ellipsoid: 20.16002
+    delta_alt: 20.15999
+    delta_terrain: 20.15999
+    eph: 0.16802
+    epv: 0.14937
+    terrain_alt: 20.15000
+    lat_lon_valid: True
+    alt_valid: True
+    lat_lon_reset_counter: 4
+    alt_reset_counter: 2
+    terrain_reset_counter: 2
+    terrain_alt_valid: False
+    dead_reckoning: False
+
+

@@ -1,0 +1,15 @@
+{
+  "variables": {
+    "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+    "KESTREL_CLEAN": "0",
+    "KESTREL_END_SEC": "287",
+    "KESTREL_REPLAY_CSV": "/home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798761086102/flight.csv",
+    "KESTREL_RESOLUTION": "1280x720",
+    "KESTREL_SIM_CONFIG": "/home/dev/kestrel-dev/studio092.p7rdNpsD/logs/Saanich/1798761086102/config.json",
+    "KESTREL_START_SEC": "272",
+    "KESTREL_STUDIO_PIPE": "1"
+  },
+  "renderer": "/home/dev/kestrel-dev/studio092.p7rdNpsD/target/debug/kestrel-sim",
+  "sha256": "c5a90ad5851e233fa76ae3afc194419a9233d7a764fff12fa5eb29592637b609",
+  "pid": 27776
+}

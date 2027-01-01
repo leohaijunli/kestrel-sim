@@ -69,9 +69,7 @@ fn parse_args() -> Args {
             }
             "--realtime" => realtime = true,
             "-h" | "--help" => {
-                println!(
-                    "kestrel_headless [--config PATH] [--duration SECS] [--realtime]"
-                );
+                println!("kestrel_headless [--config PATH] [--duration SECS] [--realtime]");
                 std::process::exit(0);
             }
             other => {
@@ -102,25 +100,25 @@ fn resolve_config_path(candidate: PathBuf) -> PathBuf {
         eprintln!("kestrel_headless: using config {}", candidate.display());
         return candidate;
     }
-    let manifest_relative = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&candidate);
-    if manifest_relative.exists() {
+    let resolved = kestrel_sim::paths::resolve_config_path(
+        &candidate,
+        option_env!("CARGO_MANIFEST_DIR").map(std::path::Path::new),
+    );
+    if resolved.exists() {
         eprintln!(
-            "kestrel_headless: config '{}' not found relative to the current directory; \
-             falling back to '{}' (relative to the crate manifest dir, matching the \
-             windowed binary's resolution rule)",
+            "kestrel_headless: config '{}' not found relative to cwd; using '{}'",
             candidate.display(),
-            manifest_relative.display()
+            resolved.display()
         );
-        return manifest_relative;
+        return resolved;
     }
     eprintln!(
-        "kestrel_headless: config '{}' not found relative to the current directory ({}) \
-         or the crate manifest dir ({}); loading will likely fail",
+        "kestrel_headless: config '{}' not found relative to cwd ({}) or install root ({}); loading will likely fail",
         candidate.display(),
         std::env::current_dir()
             .map(|d| d.display().to_string())
             .unwrap_or_else(|_| "?".into()),
-        manifest_relative.display()
+        resolved.display()
     );
     candidate
 }
@@ -129,7 +127,11 @@ fn resolve_config_path(candidate: PathBuf) -> PathBuf {
 /// relevant to this binary and currently set, mirroring the equivalent log
 /// line in the windowed binary (`src/main.rs::log_env_overrides`).
 fn log_env_overrides() {
-    const VARS: &[&str] = &["KESTREL_SIM_CONFIG", "FLIGHT_SIM_PYTHON", "FLIGHT_SIM_BRIDGE"];
+    const VARS: &[&str] = &[
+        "KESTREL_SIM_CONFIG",
+        "FLIGHT_SIM_PYTHON",
+        "FLIGHT_SIM_BRIDGE",
+    ];
     for &name in VARS {
         if let Ok(value) = std::env::var(name) {
             eprintln!("kestrel_headless: env override: {name}={value}");

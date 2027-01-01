@@ -1,0 +1,115 @@
+{
+  "serial": 2748,
+  "monitor_only": false,
+  "now_ms": 557613,
+  "paused_tick": null,
+  "px_ms": 557293,
+  "gcs_ms": 557037,
+  "vehicle_type": 2,
+  "mode": [
+    4,
+    4
+  ],
+  "armed": false,
+  "health_ms": 557297,
+  "imu": true,
+  "prearm": false,
+  "gps_healthy": true,
+  "gps_ms": 557497,
+  "fix": 3,
+  "satellites": 10,
+  "ekf_ms": 557297,
+  "flags": 959,
+  "origin": [
+    48.5561404,
+    -123.38194,
+    19.324
+  ],
+  "home": [
+    48.5561401,
+    -123.38194,
+    19.336
+  ],
+  "local_ms": 557597,
+  "local": [
+    -0.01922509,
+    -0.005619841,
+    0.012395859
+  ],
+  "global_ms": 557593,
+  "global": [
+    48.5561402,
+    -123.38194,
+    19.311
+  ],
+  "mission": 0,
+  "upload": {
+    "count": 31,
+    "result": 0
+  },
+  "arm": {
+    "sent_ms": 554369,
+    "confirmation": 255,
+    "force": false,
+    "result": 1,
+    "ack_ms": 556373,
+    "armed_ms": null,
+    "disarmed_ms": null
+  },
+  "status_text": "t",
+  "rejection": "Arming denied: Resolve system health failures firs",
+  "rejection_ms": 556425,
+  "hil_ms": 557613,
+  "hil": {
+    "sensor_us": 557612000,
+    "reply_us": 557608000,
+    "armed": false,
+    "truth_us": 5000,
+    "accepted": 139134,
+    "rejected": 1,
+    "waits": 139119,
+    "holds": 0,
+    "misses": 0,
+    "max_wait_us": 26656,
+    "stalled": false,
+    "rates": {
+      "sensor": {
+        "hz": 250.0,
+        "gap_us": [
+          4000,
+          4000
+        ],
+        "gap_counts": [
+          250,
+          0
+        ]
+      },
+      "gps": {
+        "hz": 30.0,
+        "gap_us": [
+          32000,
+          36000
+        ],
+        "gap_counts": [
+          20,
+          10
+        ]
+      },
+      "truth": {
+        "hz": 200.0,
+        "gap_us": [
+          4000,
+          8000
+        ],
+        "gap_counts": [
+          150,
+          50
+        ]
+      },
+      "rtf": 0.999902952419147,
+      "peak_jitter_us": 339
+    }
+  },
+  "qgc_restart_allowed": true,
+  "issue": "Denied"
+}

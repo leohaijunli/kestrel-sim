@@ -1,0 +1,47 @@
+INFO  [commander] Disarmed
+INFO  [commander] prearm safety: Off
+INFO  [commander] navigation mode: Mission
+INFO  [commander] user intended navigation mode: Mission
+INFO  [commander] in failsafe: no
+commander: cycle: 26396 events, 8000us elapsed, 0.30us avg, min 0us max 4000us 34.815us rms
+commander: preflight check: 2935 events, 4000us elapsed, 1.36us avg, min 0us max 4000us 73.834us rms
+
+
+TOPIC: mission_result
+ mission_result
+    timestamp: 315964000 (2.656000 seconds ago)
+    mission_id: 461430589
+    geofence_id: 0
+    home_position_counter: 3
+    seq_reached: 7
+    seq_current: 7
+    seq_total: 8
+    item_changed_index: 0
+    item_do_jump_remaining: 0
+    valid: True
+    warning: False
+    finished: True
+    failure: False
+    item_do_jump_changed: False
+    execution_mode: 0
+
+
+
+TOPIC: home_position
+ home_position
+    timestamp: 317984000 (0.668000 seconds ago)
+    lat: 48.555422
+    lon: -123.380552
+    alt: 19.25221
+    x: -79.84731
+    y: 102.19226
+    z: 0.90779
+    roll: -0.00125
+    pitch: -0.00226
+    yaw: -1.56575
+    update_count: 4
+    valid_alt: True
+    valid_hpos: True
+    valid_lpos: True
+    manual_home: False
+

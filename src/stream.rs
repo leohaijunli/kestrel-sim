@@ -29,8 +29,8 @@ fn target(p: Vec2, static_inset: bool, loaded: Option<IVec2>) -> Option<IVec2> {
 }
 
 fn fetch(p: IVec2) -> Option<Image> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join(format!("assets/_cache/saanich19_{}_{}.jpg", p.x, p.y));
+    let root = kestrel_sim::install_root();
+    let file = kestrel_sim::cache_dir().join(format!("saanich19_{}_{}.jpg", p.x, p.y));
     if !file.is_file() {
         let python = std::env::var_os("FLIGHT_SIM_PYTHON").unwrap_or_else(|| {
             if cfg!(windows) {

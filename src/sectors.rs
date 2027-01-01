@@ -98,8 +98,8 @@ fn surface(key: IVec2, y: &[f32]) -> Mesh {
 }
 
 fn load(key: IVec2) -> Option<Payload> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = root.join(format!("assets/_cache/sector1/{}_{}", key.x, key.y));
+    let root = kestrel_sim::install_root();
+    let dir = kestrel_sim::cache_dir().join(format!("sector1/{}_{}", key.x, key.y));
     let high = dir.join("rgb19.jpg");
     let upgrade = std::env::var("KESTREL_SECTOR_Z19").as_deref() == Ok("1");
     if !dir.is_dir() || (upgrade && !high.is_file()) {

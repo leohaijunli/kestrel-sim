@@ -11,8 +11,16 @@ recommended.
 
 | Binary | Priority (first match wins) | Startup log |
 | --- | --- | --- |
-| Windowed `kestrel-sim` | `KESTREL_SIM_CONFIG` environment variable -> the relative path under the manifest directory (compile-time `CARGO_MANIFEST_DIR`) | `resolved config path: <absolute>`, plus one `env override: ...` line per environment variable that is set |
-| Headless `kestrel_headless` | `--config` -> `KESTREL_SIM_CONFIG` -> path relative to the current directory -> path relative to the manifest directory (fallback) | `using config ...` or the fallback reason; if neither location exists, the error lists both candidate absolute paths |
+| Windowed `kestrel-sim` | `KESTREL_SIM_CONFIG` -> existing path relative to the current directory -> user config directory (`KESTREL_USER_DIR/config/`) -> install root (`KESTREL_HOME` or ancestor search from the executable; compile-time `CARGO_MANIFEST_DIR` only as a last-resort dev-tree fallback) | `resolved config path: <absolute>`, plus one `env override: ...` line per environment variable that is set |
+| Headless `kestrel_headless` | `--config` -> `KESTREL_SIM_CONFIG` -> current-directory relative path -> user config directory -> install root (same dev-tree `CARGO_MANIFEST_DIR` fallback) | `using config ...` or the fallback reason; if no candidate exists, the error lists the candidates |
+| Studio `kestrel-studio` | first argument -> `KESTREL_SIM_CONFIG` -> `kestrel_sim.json` in the user config directory (if present) -> `config/kestrel_sim.json` under the install root | the editor shows the opened project file; SITL run directories go under the user log directory |
+
+Prebuilt release bundles (see the [deployment guide](../../deployment.md)) no
+longer require a source checkout or `CARGO_MANIFEST_DIR`: read-only install
+resources live under `KESTREL_HOME`, while user-writable configs, logs and
+caches default to `~/.local/share/kestrel-sim` on Linux or
+`%LOCALAPPDATA%\KestrelSim` on Windows. Override them individually with
+`KESTREL_USER_DIR`, `KESTREL_LOG_DIR`, and `KESTREL_CACHE_DIR`.
 
 When the simulation is launched from the web console, the currently edited
 config is written to `logs/run_config.json` in the run directory and passed to
@@ -75,13 +83,19 @@ written to disk.
 
 | Variable | Applies to | Meaning |
 | --- | --- | --- |
+| `KESTREL_HOME` | whole workspace / release scripts | read-only install root (`config/`, `python/`, `tools/`, `assets/`, ...); when unset, discovered from the executable directory upward |
+| `KESTREL_USER_DIR` | whole workspace / release scripts | user-writable root; defaults to `$XDG_DATA_HOME/kestrel-sim` or `$HOME/.local/share/kestrel-sim` on Linux and `%LOCALAPPDATA%\KestrelSim` on Windows |
+| `KESTREL_LOG_DIR` | simulator / Studio / SITL scripts / `monitor_gui.py` | logs and flight archives; defaults to `$KESTREL_USER_DIR/logs` (`logs/` in a source checkout) |
+| `KESTREL_CACHE_DIR` | simulator / sector and terrain caches | writable tile and sector cache; defaults to `$KESTREL_USER_DIR/cache` (`assets/_cache/` in a source checkout) |
+| `KESTREL_ASSETS_DIR` | windowed simulator / Studio | alternative `assets/` directory; defaults to `$KESTREL_HOME/assets` |
+| `KESTREL_BIN_DIR` | release launcher / Studio SITL | prebuilt binary directory (normally `bin/` under the install root) |
+| `KESTREL_WING_HIL` | fixed-wing SITL | path to `libkestrel_wing_hil.so` (Linux bundles: `lib/libkestrel_wing_hil.so`) |
 | `KESTREL_SIM_CONFIG` | windowed / headless / GUI-launched child process | config file to load |
 | `KESTREL_SIM_BIN` | web console | simulator executable to launch (when omitted, `target/release` then `target/debug` are searched) |
 | `KESTREL_RUN_DIR` | web console | run directory (logs live in its `logs/` subdirectory), defaults to the repo root |
 | `KESTREL_ALBEDO` | windowed | override the terrain albedo image file name (default `terrain_albedo.png`) |
-| `KESTREL_LOG_DIR` | `monitor_gui.py` | default log directory |
-| `FLIGHT_SIM_BRIDGE` | simulator | override the JSBSim bridge script path (default `python/jsbsim_bridge.py` in the repo) |
-| `FLIGHT_SIM_PYTHON` | simulator | Python interpreter used to launch the JSBSim bridge (must have the `jsbsim` package) |
+| `FLIGHT_SIM_BRIDGE` | simulator | override the JSBSim bridge script path (default `python/jsbsim_bridge.py` under the install root) |
+| `FLIGHT_SIM_PYTHON` | simulator / SITL | Python interpreter used to launch the JSBSim bridge and SITL scripts (must have the `jsbsim` package) |
 
 At startup the windowed build prints every variable above that is set, one per
 line (`env override: NAME=value`), which makes "why didn't my config change

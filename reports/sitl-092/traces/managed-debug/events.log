@@ -1,0 +1,19 @@
+0 first=Hil flags=0x0
+1907 first=Heartbeat flags=0x0
+2849 PX4 MISSION_CURRENT 0
+3014 PX4 STATUSTEXT 4: Preflight Fail: No connection to the GCS
+3525 PX4 STATUSTEXT 6: [logger] ./log/2027-01-01/00_52_05.ulg
+3837 PX4 HEARTBEAT mode=4/3 armed=false
+3977 first=Ekf flags=0x0
+4991 first=Prearm flags=0x3bf
+8026 first=OK flags=0x3bf
+20930 first=HeartbeatLost flags=0x3bf
+22707 PX4 STATUSTEXT 0: Accel #0 fail:  TIMEOUT!
+22819 PX4 STATUSTEXT 2: Preflight Fail: vertical velocity unstable
+22863 first=OK flags=0x3bf
+23070 first=Prearm flags=0x3bf
+24098 first=Ekf flags=0x7bf
+25954 first=Prearm flags=0x3bf
+26974 first=OK flags=0x3bf
+31277 first=GroundStation flags=0x3bf
+32714 first=OK flags=0x3bf

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = [".", "crates/config", "crates/studio", "crates/wing-hil"]
+members = [".", "crates/config", "crates/sitl", "crates/studio", "crates/wing-hil"]
 
 [package]
 name = "kestrel-sim"
@@ -20,6 +20,7 @@ required-features = ["render"]
 
 [dependencies]
 kestrel-config = { path = "crates/config" }
+kestrel-sitl = { path = "crates/sitl" }
 bevy = { optional = true, version = "0.20", features = ["png", "jpeg"] }
 # Explicitly enable the `image` crate's jpeg decoder (bevy's image feature maps here).
 image = { optional = true, version = "0.25", features = ["jpeg", "png"] }

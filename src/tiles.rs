@@ -66,7 +66,7 @@ pub fn load(
     if std::env::var_os("KESTREL_NO_TILES").is_some() {
         return;
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = kestrel_sim::assets_dir();
     let Ok(data) = std::fs::read(root.join("tiles/tileset.json")) else {
         return;
     };
@@ -141,7 +141,7 @@ pub fn plant(
     meshes: &mut Assets<Mesh>,
     mut bases: Option<&mut TreeBases>,
 ) -> Vec<Entity> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = kestrel_sim::assets_dir();
     let mut ids = Vec::new();
     let detailed = std::env::var_os("KESTREL_NO_DETAIL").is_none();
     let near = detailed

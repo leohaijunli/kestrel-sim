@@ -358,8 +358,8 @@ pub fn track(
         KeyCode::KeyJ,
         KeyCode::KeyK,
         KeyCode::KeyB,
-        KeyCode::KeyG,
-        KeyCode::KeyH,
+        KeyCode::KeyR,
+        KeyCode::KeyF,
         KeyCode::KeyU,
         KeyCode::KeyO,
         KeyCode::KeyI,
@@ -372,41 +372,42 @@ pub fn track(
         }
     }
     let s = t - r.release_s;
-    let view = if std::env::var("KESTREL_RAIL_CAMERA").as_deref() == Ok("exit") {
-        7
-    } else if *choice == 0 {
-        if s < -0.55 {
-            1
-        } else if s < 0. {
-            2
-        } else if sample.mode == "RAIL" {
-            3
-        } else if sample.mode == "CRUISE" || (sample.mode == "ORBIT" && t % 20. > 10.) {
-            5
-        } else if s < 1.25 {
-            4
-        } else if s < 2.0 {
-            5
-        } else if s < 2.65 {
-            6
-        } else {
-            4
-        }
-    } else {
-        *choice
+    let view = match std::env::var("KESTREL_RAIL_CAMERA").as_deref() {
+        Ok("exit") => 7,
+        Ok("chase") => 4,
+        Ok("front") => 5,
+        _ if *choice != 0 => *choice,
+        _ if matches!(sample.mode, "ROLLOUT" | "STOPPED") => 5,
+        _ if sample.mode == "APPROACH" && p.y < 12. => 5,
+        _ if s < -0.55 => 1,
+        _ if s < 0. => 2,
+        _ if sample.mode == "RAIL" => 3,
+        _ if sample.mode == "CRUISE" || (sample.mode == "ORBIT" && t % 20. > 10.) => 5,
+        _ if s < 1.25 => 4,
+        _ if s < 2.0 => 5,
+        _ if s < 2.65 => 6,
+        _ => 4,
     };
     let v = Vec3::new;
-    let bearing = sample.vel_ned[0].atan2(sample.vel_ned[1]) as f32;
+    // A velocity bearing is undefined at rest. Use the nose direction all the
+    // way down final so the camera stays on the same side after touchdown.
+    let recovering = matches!(sample.mode, "APPROACH" | "ROLLOUT" | "STOPPED");
+    let bearing = if recovering {
+        let nose = body.rotation * Vec3::X;
+        (-nose.z).atan2(nose.x)
+    } else {
+        sample.vel_ned[0].atan2(sample.vel_ned[1]) as f32
+    };
     let relative = Quat::from_rotation_y(bearing);
+    let following = recovering || matches!(sample.mode, "RETURN" | "ORBIT" | "CRUISE" | "CLIMB");
     let (eye, target, fov) = match view {
-        4 if matches!(sample.mode, "ORBIT" | "CRUISE" | "CLIMB") => (
+        4 if following => (
             p + relative * v(-5.6, 1.6, 2.7),
             p + relative * v(0.5, 0., 0.),
             0.52,
         ),
-        5 if matches!(sample.mode, "ORBIT" | "CRUISE" | "CLIMB") => {
-            (p + relative * v(4.1, 1.22, -4.8), p, 0.43)
-        }
+        5 if recovering => (p + relative * v(4.25, 1.05, -3.85), p, 0.47),
+        5 if following => (p + relative * v(4.1, 1.22, -4.8), p, 0.43),
         1 => (
             v(-5.1, 3.35, 5.1),
             r.point(r.length_m * 0.39, -0.27, 0.),
@@ -500,7 +501,19 @@ pub fn actuate(
     for (hinge, mut tf) in &mut surfaces {
         let angle = sample.motors[hinge.channel] * hinge.scale;
         tf.rotation = match hinge.channel {
-            0 => Quat::from_rotation_x(play.angle(0, 0)),
+            0 => {
+                let mut angle = play.angle(0, 0);
+                if sample.motors[0] <= 0.005
+                    && matches!(sample.mode, "APPROACH" | "ROLLOUT" | "STOPPED")
+                {
+                    // Visual parking assumption: brake the stopped two-blade
+                    // prop horizontally before it could intersect the grass.
+                    let park = ((0.55 + sample.pos_ned[2]) / 0.35).clamp(0., 1.) as f32;
+                    angle += (std::f32::consts::FRAC_PI_2 - angle.rem_euclid(std::f32::consts::PI))
+                        * park;
+                }
+                Quat::from_rotation_x(angle)
+            }
             3 => Quat::from_rotation_z(angle),
             _ => Quat::from_rotation_y(angle),
         };

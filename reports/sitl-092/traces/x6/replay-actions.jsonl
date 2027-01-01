@@ -1,0 +1,11 @@
+{"at_ns": 1798761726759264930, "action": "launch", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761753025646994, "action": "orbit-view", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761792192490945, "action": "preview-final", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761819020202830, "action": "replay-orbit", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761841364645319, "action": "keys", "steps": ["Home"], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761853056783012, "action": "home-view", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761865405587098, "action": "keys", "steps": ["Right"], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761877358457589, "action": "right-view", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761907956208884, "action": "seek-five", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761943598804880, "action": "stop", "steps": [], "studio_pid": 25293, "pid": 27776}
+{"at_ns": 1798761962085451478, "action": "exit", "steps": [], "studio_pid": 25293, "pid": 27776}

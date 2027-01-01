@@ -14,29 +14,45 @@ KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行
 | :---: | :---: | :---: |
 | ![Studio 多机位导演工作台](docs/captures/Studio-12.jpg) | ![Box60 前侧迎拍](docs/captures/000001.jpg) | ![Box60 雨天飞行](docs/captures/Rain.jpg) |
 
+## v0.9.4 预编译发布包
+
+提供 Linux 无界面包（`linux-headless`）、Linux 桌面包（`linux-desktop`）与 Windows + WSL2 便携包（`windows-portable`）。无需源码和 Rust 工具链即可解压、校验、安装、换目录运行与升级；只读安装资源与用户配置/日志/缓存目录分离，升级保留已有用户配置。Windows 包含 Windows Studio/CLI 与嵌入式 Linux 无界面运行时，通过 `Start-WSL-SITL.cmd` 在 WSL2 内自动安装并运行 PX4 SITL。高分辨率地景影像不随包分发，按需下载。
+
+[部署与打包说明](docs/deployment.md) · [发布打包脚本](tools/package_release.py) · [发布工作流](.github/workflows/release.yml)
+
+## v0.9.2 Studio PX4 联调
+
+在「项目 → PX4 联调」选择 X500（4001）或 Kestrel-E（1032），检查 PX4 1.18 构建、动态库和端口。可同时启动 PX4 与 QGroundControl、沿用已有 QGC，或只读监听外部仿真的遥测副本。结束联调时，外部进程继续运行。测试前请断开真实飞控。
+
+在 Linux 上按[准备步骤](docs/sitl-090.md#准备)构建，激活 Python 虚拟环境并设置 `PX4_BUILD`、`QGC_EXECUTABLE`。用 `FLIGHT_SIM_PYTHON="$(command -v python)" cargo run --locked --release -p kestrel-studio -- config/powered.json` 打开原试验场项目。飞前检查通过后，在 QGC 核对并上传本次计划，返回 Fly 长按 **Start Mission**。Studio 会显示首个阻塞原因、任务回执、解锁请求与 ACK、心跳、执行器反馈和 HIL 频率。调试时可在步边界暂停、单步 4 ms 和恢复。
+
+[工作台操作与排错](docs/studio.md#px4-联调) · [真实窗口与故障回归](reports/sitl-092/README.md) · [飞行复算结果](reports/sitl-092/results.json)
+
+## v0.9.1 双机型全程飞行 · Saanich 原试验场
+
+[本地播放页](reports/sitl-091/index.html) · [验收报告、QGC 截图与完整轨迹](reports/sitl-091/README.md) · [复算结果](reports/sitl-091/results.json) · [附件校验脚本](reports/sitl-091/verify.py)
+
+本次使用 Linux 启动器、同批 Release 二进制、PX4 SITL 1.18.0 和 JSBSim 1.3.3，以 250 Hz 运行。两次任务均由 QGroundControl 5.1.5 上传和启动。原生 Bevy 按原速回放起飞前至自动上锁后的完整轨迹，保留 HUD 和英文标注。本地打开 `reports/sitl-091/index.html`，可在全程和着陆特写间切换、跳转章节、逐帧查看。
+
+| [Kestrel-E 全程 · 3 分 07 秒](reports/sitl-091/kestrel-e-full.mp4) | [X500 全程 · 3 分 48 秒](reports/sitl-091/x500-full.mp4) |
+|---|---|
+| 滑轨弹射、爬升、巡航、右盘旋、向西进近和草带腹降。 | 垂直起飞、连续盘旋、矩形航线、返航和降落。 |
+| [![Kestrel-E 机腹接地](reports/sitl-091/kestrel-e-touchdown.jpg)](reports/sitl-091/kestrel-e-landing.jpg) | [![X500 首次接地](reports/sitl-091/x500-low.jpg)](reports/sitl-091/x500-landing.jpg) |
+| [着陆特写 · 18 秒](reports/sitl-091/kestrel-e-landing.mp4) · 第 8.00 秒机腹接地，沿模拟草带滑行 33.86 m 后停稳。 | [着陆特写 · 12 秒](reports/sitl-091/x500-landing.mp4) · 第 5.80 秒首次接地，短暂弹跳后停稳，上锁时距解锁位置约 6.6 cm。 |
+
+两机的动力学和 `HIL_SENSOR` 步长均为 4 ms。PX4 请求每 5,000 µs 发送一次 `HIL_STATE_QUATERNION`，两端在达到发送时刻的首个仿真步提供最新真值，间隔为 4 或 8 ms，平均 200 Hz；未请求时默认 10 Hz。本次 X500 的 `HIL_GPS` 为 30 Hz，Kestrel-E 为 10 Hz。[PX4 实收频率与锁步记录](reports/sitl-091/README.md#同批-release-与锁步)
+
+X500 默认配置仍在苏黎世。复现本次任务需向[启动器](docs/sitl-090.md)传入 `--home-from config/powered.json`，上传新生成的计划。连续 Orbit 需要[助手](docs/agent-handoff.md#x500-连续-orbit-的临时衔接)切入盘旋，再恢复 Box 和 RTL。
+
 ## Studio 固定翼 PX4 SITL 与 QGroundControl 联调
 
-在 Linux 上用 Studio 打开 `config/powered.json`，进入「物理参数工作台 → 试飞任务」，填写 PX4 1.18 SITL 构建目录和 QGroundControl 可执行文件，点击「保存并启动 PX4 + QGC」。在 QGC 打开并上传生成的 `Kestrel-E.plan`，返回 Fly 后长按 **Start Mission**。完成一圈右盘旋后，Studio 归档轨迹并退出本次启动的 PX4 和 QGC。[启动说明与依赖](docs/fw-sitl.md#从-studio-启动)
+在「PX4 联调」选择 Kestrel-E，也可以从「物理参数工作台 → 试飞任务」启动托管会话。复制本次 **8 项** `Kestrel-E.plan` 的路径，在 QGC 核对、上传和启动。默认 `landing` 任务包括滑轨弹射、爬升、60 m 巡航、限时右盘旋、向西进近和草带腹降。滑停并自动上锁后继续记录 4 秒。[启动说明与依赖](docs/fw-sitl.md#从-studio-启动)
 
-使用 QGroundControl 5.1.5 上传并启动两次试飞，配合 PX4 SITL 1.18.0 和 JSBSim 1.3.3，以 250 Hz 完成滑轨弹射、爬升、60 m 定高巡航和一圈右盘旋。第二轮还验证了 Studio 正确显示联调完成。下表和飞行截图取自首轮，高度采用 JSBSim 相对试验场的真值。
-
-| 阶段 | 实测结果 |
-| --- | --- |
-| 滑轨离轨 | 仿真开始后 1.85 s，离轨速度 20.00 m/s |
-| 爬升 | 峰值高度 63.20 m |
-| 定高巡航 | 19.67 s 进入巡航，平均高度 59.58 m |
-| 右盘旋 | 33.08 s 进入盘旋，高度 59.17–59.96 m，累计转向 360.03° |
-| 试验结束 | 66.19 s |
-
-![Studio 固定翼工作台的 PX4 与 QGC 启动入口](docs/images/kestrel-e-qgc/studio-entry.png)
-
-![QGroundControl 实测画面，依次为离轨、爬升、巡航和右盘旋](docs/images/kestrel-e-qgc/qgc-mission.jpg)
-
-![同次试飞的原生 Bevy 回放，保留 HUD](docs/images/kestrel-e-qgc/bevy-replay.jpg)
+早期两次 Studio 联调在单圈盘旋后结束。命令行使用 `--route local` 可复现该 QGC 回归。[早期 Studio 入口](docs/images/kestrel-e-qgc/studio-entry.png) · [当时的 QGC 画面](docs/images/kestrel-e-qgc/qgc-mission.jpg) · [当时的 Bevy 回放](docs/images/kestrel-e-qgc/bevy-replay.jpg)
 
 ## X500 闭环 QGroundControl 对照
 
-[60 m 连续 Orbit、Box 与返航降落报告，含 QGC 截图和曲线](reports/x500-qgc-orbit/README.md)
+[苏黎世历史对照：60 m 连续 Orbit、Box 与返航降落报告，含 QGC 截图和曲线](reports/x500-qgc-orbit/README.md)
 
 QGroundControl 5.1.5 向两端的 PX4 SITL 1.18 下发并启动同一份 60 m 任务。两端均完成连续盘旋、Box、返航降落和自动上锁。测试关闭了 3D 渲染。
 
@@ -60,7 +76,7 @@ D01–D08 使用同一组四路电机指令，旁路 PX4 和 EKF，逐拍比较 
 ## 功能概览
 
 - **飞行动力学**：常驻 Python 进程中的 JSBSim 桥接（`python/jsbsim_bridge.py`，每个飞行器一个 `FGFDMExec` 实例），支持四旋翼（`quad_x`，如 F450）与固定翼（`fixed_wing`）。
-- **三维场景与 HUD**：Bevy 渲染地形、飞机网格与螺旋桨动画；HUD 顶栏直接由 `VehicleSnapshot` 推导（显示 `KESTREL <mode> | ARMED/DISARMED`、`KESTREL HIL | EXTERNAL` 或 `KESTREL NO SIM`）。
+- **三维场景与 HUD**：Bevy 渲染地形、飞机网格与螺旋桨动画。HUD 顶栏显示当前模式和 `ARMED` 或 `DISARMED`，动力学模型检测到接地时显示 `GROUND`。没有飞行器状态时显示 `NO SIM`。
 - **通用 MAVLink / HIL 接口**：每架飞行器独立的 UDP MAVLink 端点，可选 HIL MAVLink TCP 服务端；支持 `HIL_SENSOR` / `HIL_GPS` / `HIL_STATE_QUATERNION` 下行与 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 上行。
 - **数据监测**：CSV 日志记录、实时仪表盘（本地 HTTP 轮询）、自包含 HTML 报告生成。
 - **Web 控制台**：本地启动/停止仿真进程、配置可视化编辑器、环境检查与一键修复、实时数据监测、独立 3D 画面弹窗。
@@ -155,7 +171,7 @@ $env:KESTREL_SIM_CONFIG = "C:\path\to\my_config.json"
 - 原生 HUD 底栏左侧的 **MAP** 按钮可展开或收纳小地图，显示主飞行器的北向朝上轨迹与相对高度历史。轨迹按仿真时间最高以 5 Hz 采样，回放跳转后重新记录。 [HUD 小地图运行截图](docs/images/hud-minimap.jpg)
 - 左下角叠加机头摄像头（离屏渲染）画面；当前仅用于画面预览，尚未做 GPU→CPU 回读供外部视觉算法或 MAVLink 视频流消费。机头摄像头位置/朝向为近似值，可按需要调整。
 - IBL 环境光照：当前仓库未附带 `assets/environment/diffuse.ktx2` 与 `assets/environment/specular.ktx2`，缺失时自动回退为方向光 + 环境光（日志会提示资源缺失，不影响运行）；放入这两个 ktx2 文件即可启用金属漆面反射。
-- 地面站/外部链路交互见下文；未连接外部飞控时，HUD 顶栏显示 `KESTREL NO SIM` 或由内置自驾仪模式决定的状态。
+- 按 `H` 显隐 HUD。`HIL | EXTERNAL` 表示配置的控制来源，飞控连接前也可见。核对连接时检查 PX4 是否收到传感器数据，并确认仿真器收到 `HIL_ACTUATOR_CONTROLS`。该回包提供解锁状态。
 - 默认配置 `input_mode = "direct"` 且 `demo_mission = "sweep"`：启动约 1 秒内自动解锁并起飞，依次完成绕圈、扫掠、RTL/降落，无需任何外部程序；HUD 会绘制 3D 飞行路径拖尾（`T` 键开关）。如需手动/外部地面站控制，将 `demo_mission` 置空并连接 MAVLink 即可。
 - 若配置了 `log_csv`，CSV 日志按相对 crate 目录解析（默认 `logs/kestrel_sim.csv`），父目录会自动创建。
 - 自动截图：运行到 12 s 与 16 s 时分别写出 `logs/terrain_shot1.png`、`logs/terrain_shot2.png`，供控制台 3D 画面卡片与 `/view/` 弹窗轮询展示。该功能仅在 debug 构建中启用（`cargo build`）；`--release` 构建不写截图。

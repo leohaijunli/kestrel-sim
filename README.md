@@ -33,29 +33,43 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 | :---: | :---: | :---: |
 | ![Studio camera director](docs/captures/Studio-12.jpg) | ![Box60 front-quarter view](docs/captures/000001.jpg) | ![Box60 in rain](docs/captures/Rain.jpg) |
 
+## Prebuilt release packages · v0.9.4
+
+Linux headless (`linux-headless`), Linux desktop (`linux-desktop`) and Windows + WSL2 portable (`windows-portable`) bundles can be unpacked, verified, installed, relocated and upgraded without source code or a Rust toolchain. Read-only install resources are separated from user-writable configs/logs/caches, and upgrades preserve existing user configuration. The Windows bundle includes native Studio/CLI binaries plus an embedded Linux headless runtime that `Start-WSL-SITL.cmd` installs and launches inside WSL2. High-resolution terrain imagery is not redistributed and is downloaded on demand.
+
+[Deployment and packaging guide](docs/deployment.md) · [Release packager](tools/package_release.py) · [Release workflow](.github/workflows/release.yml)
+
+## Studio PX4 diagnostics · v0.9.2
+
+Open **Project → PX4 联调** in Studio to check the local PX4 1.18 build, libraries and ports. Choose X500 (4001) or Kestrel-E (1032). Studio can start PX4 and QGroundControl, use a running QGC, or listen to a forwarded telemetry stream from an external simulator. Stopping the session leaves external processes running. Disconnect physical flight hardware before testing.
+
+On Linux, follow the [build steps](docs/sitl-090.md#准备), activate the simulation Python environment and set `PX4_BUILD` and `QGC_EXECUTABLE`. Run `FLIGHT_SIM_PYTHON="$(command -v python)" cargo run --locked --release -p kestrel-studio -- config/powered.json`. After preflight, open the new plan in QGC, verify Home, upload, then hold **Start Mission** in Fly. Studio shows the first blocking condition, mission acceptance, arming command, ACK, heartbeat, actuator feedback and HIL timing. To debug at a frame boundary, pause before suspending PX4, then resume PX4 before stepping 4 ms or continuing.
+
+[Studio guide](docs/studio.md#px4-联调) · [Saanich test report and screenshots](reports/sitl-092/README.md) · [Flight results](reports/sitl-092/results.json)
+
+## Full flights at Saanich · PX4 SITL v0.9.1
+
+[Play both flights locally](reports/sitl-091/index.html) · [Acceptance report, QGC captures and flight data](reports/sitl-091/README.md) · [Results](reports/sitl-091/results.json) · [Verify the logs](reports/sitl-091/verify.py)
+
+QGroundControl 5.1.5 uploaded and started both missions at Saanich, BC. The Linux launcher used the same set of Release binaries, PX4 v1.18.0 and JSBSim 1.3.3 at 250 Hz. Each native Bevy replay runs at 1× from before takeoff through automatic disarm, with the HUD and English captions. Open `reports/sitl-091/index.html` locally to jump to a chapter or step through either landing one frame at a time.
+
+| [Kestrel-E · full flight 3:07](reports/sitl-091/kestrel-e-full.mp4) | [X500 · full flight 3:48](reports/sitl-091/x500-full.mp4) |
+|---|---|
+| Rail launch, climb, cruise, right orbit and westbound approach. | Vertical takeoff, continuous orbit, box and return to launch. |
+| [![Kestrel-E belly touchdown](reports/sitl-091/kestrel-e-touchdown.jpg)](reports/sitl-091/kestrel-e-landing.jpg) | [![X500 first ground contact](reports/sitl-091/x500-low.jpg)](reports/sitl-091/x500-landing.jpg) |
+| [Landing close-up · 18 s](reports/sitl-091/kestrel-e-landing.mp4) · Belly contact at 8.00 s, then a 33.86 m slide on simulated grass. | [Landing close-up · 12 s](reports/sitl-091/x500-landing.mp4) · First contact at 5.80 s, then brief bounces. Final offset from the arming position: 6.6 cm. |
+
+For X500, pass `--home-from config/powered.json` to the [Linux launcher](docs/sitl-090.md) and upload the new plan. The default X500 profile uses Zurich. Reproducing the continuous Orbit before the box and RTL requires the [Orbit helper](docs/agent-handoff.md#x500-连续-orbit-的临时衔接).
+
 ## Kestrel-E fixed-wing SITL from Studio
 
-On Linux, open `config/powered.json` in Studio. Go to **Physical Parameters → Test Mission**, enter the PX4 1.18 SITL build directory and QGroundControl executable, and select **Save and Start PX4 + QGC**. In QGC, open and upload the generated `Kestrel-E.plan`, then return to Fly and hold **Start Mission**. Studio archives the flight and shuts down its PX4 and QGC processes after one right-hand orbit. [Setup and dependencies](docs/fw-sitl.md#从-studio-启动)
+Select **Kestrel-E** on the PX4 page. **Physical Parameters → Test Mission** also opens the managed session. Copy the path to this run's eight-item `Kestrel-E.plan` and use QGC to upload and start it. The default `landing` route covers rail launch, climb, 60 m cruise, a timed right orbit, a westbound approach and a belly landing. Recording continues for four seconds after disarm. [Setup and dependencies](docs/fw-sitl.md#从-studio-启动)
 
-Two flights were uploaded and started from QGroundControl 5.1.5 with PX4 SITL 1.18.0 and JSBSim 1.3.3 at 250 Hz. Both completed rail launch, climb, cruise at the 60 m target and one right-hand orbit. The second run also verified that Studio reported completion. The figures below are from the first run, with altitude measured in JSBSim relative to the test field.
-
-| Phase | Measured result |
-| --- | --- |
-| Rail exit | 1.85 s after simulation start at 20.00 m/s |
-| Climb | Peak altitude 63.20 m |
-| Cruise | Entered at 19.67 s. Mean altitude 59.58 m |
-| Right orbit | Entered at 33.08 s. Altitude 59.17–59.96 m. Turned 360.03° |
-| End of run | 66.19 s |
-
-![Studio's fixed-wing PX4 and QGC launch controls](docs/images/kestrel-e-qgc/studio-entry.png)
-
-![Live QGroundControl views of rail exit, climb, cruise and right orbit](docs/images/kestrel-e-qgc/qgc-mission.jpg)
-
-![Native Bevy replay with HUD from the same flight](docs/images/kestrel-e-qgc/bevy-replay.jpg)
+Earlier Studio trials ended after one orbit. The CLI still supports that QGC regression with `--route local`. [Earlier Studio controls](docs/images/kestrel-e-qgc/studio-entry.png) · [QGC captures](docs/images/kestrel-e-qgc/qgc-mission.jpg) · [Bevy replay](docs/images/kestrel-e-qgc/bevy-replay.jpg)
 
 ## X500 closed-loop QGroundControl comparison
 
-[Continuous Orbit Box60 report, QGC screenshots and curves](reports/x500-qgc-orbit/README.md)
+[Historical Zurich comparison: Continuous Orbit Box60, QGC screenshots and curves](reports/x500-qgc-orbit/README.md)
 
 QGroundControl 5.1.5 uploaded and started the same 60 m task on PX4 SITL 1.18 for both backends. Both completed a continuous orbit, the box, RTL and automatic disarm. Rendering was disabled.
 
@@ -114,11 +128,11 @@ point, not a replacement for them).
    2026-12-21 flight is in
    [`docs/manual/en/06-hil-px4.md`](docs/manual/en/06-hil-px4.md).
 
-4. **Verify**: once connected, KestrelSim streams `HIL_SENSOR` (every
-   simulation tick - see the telemetry-rate table below), `HIL_GPS` and
-   `HIL_STATE_QUATERNION` to PX4, and drives the JSBSim model from PX4's
-   actuator output. The HUD's top bar should switch from `KESTREL NO SIM` to
-   `KESTREL HIL | EXTERNAL` once PX4's heartbeat arrives.
+4. **Verify**: check that PX4 receives `HIL_SENSOR`, `HIL_GPS` and
+   `HIL_STATE_QUATERNION` and that KestrelSim receives `HIL_ACTUATOR_CONTROLS`
+   from PX4. The native HUD labels the configured input mode `HIL | EXTERNAL`
+   even before a connection is established. The actuator messages supply the
+   `ARMED` or `DISARMED` state. `GROUND` indicates contact in the dynamics model.
 
 5. Connect your ground station (QGroundControl, etc.) to PX4's own GCS link,
    **not** to the `hil_tcp` port above - that port is reserved for the
@@ -126,15 +140,21 @@ point, not a replacement for them).
 
 ### Current HIL telemetry rates
 
-Rates are expressed relative to the simulation step `dt` (default `0.004s` =
-250 Hz); if you change `dt` in the config, these scale with it.
+At a 4 ms physics step, the [Saanich flights](reports/sitl-091/README.md#同批-release-与锁步)
+used the following nominal rates in simulation time:
 
-| Message | Period | Rate at the default `dt` |
-| --- | --- | --- |
-| `HIL_SENSOR` | every simulation step (not throttled) | 250 Hz |
-| `HIL_GPS` | 0.2 s | 5 Hz |
-| `HIL_STATE_QUATERNION` | 0.1 s | 10 Hz |
-| `HEARTBEAT` / `SYS_STATUS` / `HOME_POSITION` | 1.0 s | 1 Hz |
+| Message | X500 | Kestrel-E |
+| --- | ---: | ---: |
+| `HIL_SENSOR` | 250 Hz | 250 Hz |
+| `HIL_GPS` | 30 Hz | 10 Hz |
+| `HIL_STATE_QUATERNION` | 200 Hz average | 200 Hz average |
+
+PX4 requested message 115 every 5,000 µs. Both bridges send the latest sample
+on the first tick that reaches each deadline, so the gaps are 4 or 8 ms.
+The default truth rate is 10 Hz until requested. X500 uses `hil_tcp.gz_navsat`;
+the generic HIL configuration uses a 5 Hz GPS fallback when both that option
+and the sensor model are off. In Direct mode, `HEARTBEAT`, `SYS_STATUS` and
+`HOME_POSITION` go over UDP at 1 Hz. The HIL TCP link carries no vehicle heartbeat.
 
 ## Standalone quick start (no PX4 required)
 
@@ -150,8 +170,8 @@ cargo build --release
 ```
 
 Runtime controls: `Space` pauses/resumes the simulation, `.` single-steps one
-tick while paused, `F11` toggles borderless fullscreen, `Esc` quits, `T`
-toggles the 3D flight-path trail.
+tick while paused, `F11` toggles borderless fullscreen, `Esc` quits, `H`
+shows or hides the HUD, and `T` toggles the 3D flight-path trail.
 
 The native HUD's bottom-left **MAP** tab opens a north-up track and relative-altitude history for the primary vehicle. Click it again to collapse the panel. History is sampled up to 5 Hz in simulation time and starts over after a replay seek. [HUD minimap screenshot](docs/images/hud-minimap.jpg)
 

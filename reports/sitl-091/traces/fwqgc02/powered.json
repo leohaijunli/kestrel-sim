@@ -1,0 +1,62 @@
+{
+  "dt": 0.004,
+  "home": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194,
+    "alt_msl": 19.11
+  },
+  "wind_ned_mps": [
+    0,
+    0,
+    0
+  ],
+  "vehicles": [
+    {
+      "name": "Kestrel-E",
+      "sysid": 1,
+      "udp_bind": "127.0.0.1:14562",
+      "fdm": {
+        "type": "jsbsim",
+        "model": "KestrelE",
+        "control": "fixed_wing",
+        "start_engines": false
+      }
+    }
+  ],
+  "rail": {
+    "length_m": 6.0,
+    "elevation_deg": 12.0,
+    "cg_height_m": 1.05,
+    "release_s": 1.25,
+    "drive_n": 206.0,
+    "cart_kg": 0.7,
+    "friction": 0.035,
+    "drag_kg_m": 0.009
+  },
+  "powered": {
+    "mass_kg": 5.02,
+    "area_m2": 0.423,
+    "span_m": 2.4384,
+    "ixx": 0.64,
+    "iyy": 0.43,
+    "izz": 1.06,
+    "cl0": 0.32,
+    "cla": 4.85,
+    "cl_max": 1.32,
+    "cd0": 0.036,
+    "induced": 0.058,
+    "cm_alpha": -0.68,
+    "cm_e": 1.12,
+    "cl_a": 0.17,
+    "cn_r": 0.09,
+    "max_thrust_n": 30,
+    "power_w": 650,
+    "efficiency": 0.76,
+    "motor_tau_s": 0.18,
+    "servo_tau_s": 0.055,
+    "throw_deg": 22,
+    "altitude_m": 60,
+    "speed_mps": 19,
+    "bank_deg": 25
+  }
+}

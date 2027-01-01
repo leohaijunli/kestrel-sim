@@ -376,14 +376,19 @@ fn draw_hud_inner(
 
     // ----- Top bar: autopilot mode + arming state, trail switch, close button -----
     let (top_text, top_color) = match snap {
-        Some(s) if s.has_autopilot => {
+        Some(s) => {
+            let source = if s.has_autopilot {
+                s.mode
+            } else {
+                "HIL  |  EXTERNAL"
+            };
             let armed = if s.armed { "ARMED" } else { "DISARMED" };
+            let contact = if s.on_ground { "  |  GROUND" } else { "" };
             (
-                format!("{}  |  {}", s.mode, armed),
+                format!("{source}  |  {armed}{contact}"),
                 if s.armed { C_TEXT } else { C_GOLD },
             )
         }
-        Some(_) => ("HIL  |  EXTERNAL".to_string(), C_DIM),
         None => ("NO SIM".to_string(), C_DIM),
     };
     painter.text(

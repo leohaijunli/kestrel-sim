@@ -2,12 +2,12 @@ use crate::project::Project;
 use std::{fs, path::PathBuf};
 
 pub fn root(project: &Project) -> PathBuf {
-    project
-        .path
-        .parent()
-        .unwrap()
-        .join("logs")
-        .join(project.path.file_stem().unwrap())
+    let stem = project.path.file_stem().unwrap();
+    if let Some(dir) = std::env::var_os("KESTREL_LOG_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir).join(stem);
+    }
+    let dev = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kestrel_config::paths::logs_dir(Some(&dev)).join(stem)
 }
 pub fn list(p: &Project) -> Vec<String> {
     let mut entries: Vec<_> = fs::read_dir(root(p))
@@ -27,11 +27,15 @@ pub fn stamp() -> String {
         .as_millis()
         .to_string()
 }
-pub fn prepare(project: &Project) -> Result<PathBuf, String> {
-    let (mut doc, cfg) = project.draft()?;
+pub fn reserve(project: &Project) -> Result<PathBuf, String> {
     let dir = root(project).join(stamp());
     fs::create_dir_all(dir.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+pub fn prepare(project: &Project) -> Result<PathBuf, String> {
+    let (mut doc, cfg) = project.draft()?;
+    let dir = reserve(project)?;
     for (i, v) in cfg.vehicles.iter().enumerate() {
         if !v.cad_stl.is_empty() {
             let file = format!("vehicle-{i}.stl");

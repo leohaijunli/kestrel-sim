@@ -34,8 +34,7 @@ impl TerrainSpec {
     /// Load from `assets/terrain/terrain_meta.json`; missing/invalid meta falls
     /// back to [`TerrainSpec::default`] and logs a warning.
     pub fn from_meta() -> Self {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets/terrain/terrain_meta.json");
+        let path = kestrel_sim::assets_dir().join("terrain/terrain_meta.json");
         match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
                 Ok(v) => {
@@ -71,8 +70,7 @@ impl TerrainSpec {
 
 /// Load the terrain heightmap via the asset server (asynchronously loaded).
 pub fn load_heightmap(assets: &AssetServer) -> Handle<Image> {
-    let meta =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/terrain/terrain_meta.json");
+    let meta = kestrel_sim::assets_dir().join("terrain/terrain_meta.json");
     let lidar = std::fs::read(meta)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -390,8 +388,7 @@ pub fn spawn_terrain_if_ready(
     let mut distant = None;
     let mut cover = crate::field::Cover::default();
     if himg.width() == 3001 && himg.height() == 3001 && spec.patch_m == 3000. {
-        let meta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets/terrain/terrain_meta.json");
+        let meta = kestrel_sim::assets_dir().join("terrain/terrain_meta.json");
         let site = std::fs::read(meta)
             .ok()
             .and_then(|m| serde_json::from_slice::<serde_json::Value>(&m).ok());

@@ -18,6 +18,7 @@ struct Point {
 #[derive(Debug)]
 pub struct Review {
     pub name: String,
+    pub powered: bool,
     pub end: f64,
     pub distance: f64,
     pub peak: f64,
@@ -33,7 +34,12 @@ impl Review {
         let cfg = SimConfig::from_json(&config)?;
         let names: Vec<_> = cfg.vehicles.iter().map(|v| v.name.as_str()).collect();
         let reader = csv::Reader::from_path(dir.join("flight.csv")).map_err(|e| e.to_string())?;
-        Self::read(reader, &names)
+        let mut review = Self::read(reader, &names)?;
+        review.powered = serde_json::from_str::<serde_json::Value>(&config)
+            .map_err(|e| e.to_string())?
+            .get("powered")
+            .is_some();
+        Ok(review)
     }
     fn read(mut reader: csv::Reader<impl std::io::Read>, names: &[&str]) -> Result<Self, String> {
         let header = reader.headers().map_err(|e| e.to_string())?;
@@ -78,7 +84,7 @@ impl Review {
             if id != 0 {
                 continue;
             }
-            if landing.is_none() && &row[mode] == "LAND" {
+            if landing.is_none() && matches!(&row[mode], "LAND" | "APPROACH") {
                 landing = Some(t)
             }
             points.push(Point {
@@ -87,7 +93,8 @@ impl Review {
                 y: num(north)?,
                 h: num(alt)?,
                 speed: num(vn)?.hypot(num(ve)?),
-                ground: &row[ground] == "1",
+                // Kestrel-E's contact flag describes the belly, not the rail.
+                ground: &row[ground] == "1" || matches!(&row[mode], "LOCKED" | "RAIL"),
             });
         }
         let end = ends.into_iter().fold(f64::INFINITY, f64::min);
@@ -114,6 +121,7 @@ impl Review {
         }
         Ok(Self {
             name: names[0].to_string(),
+            powered: false,
             end,
             distance,
             peak,

@@ -19,13 +19,13 @@ cargo build --locked --bin kestrel-sim
 
 ## 验证
 
-参考 [PX4 联调说明](fw-sitl.md) 准备 PX4 1.18、QGC、JSBSim 和本地 SITL 环境。仅限仿真。保持默认 local 路线可复现原任务。east 盘旋圆心在东 1800 m、南 90 m，north 在东 600 m、北 1800 m。两条测试任务结束后退出仿真，不含着陆。下列指令在仓库根目录执行。
+参考 [PX4 联调说明](fw-sitl.md) 准备 PX4 1.18、QGC、JSBSim 和本地 SITL 环境。仅限仿真。v0.9.1 默认路线为 `landing`；用 `--route local` 复现原盘旋任务。east 盘旋圆心在东 1800 m、南 90 m，north 在东 600 m、北 1800 m。两条越界任务结束后退出仿真，不含着陆。下列指令在仓库根目录执行。
 
 ```sh
 python python/fw_sitl.py "$PX4_BUILD" logs/north --route north
 python tools/check_sector_flight.py logs/north/flight.csv
 KESTREL_STREAM=1 KESTREL_RAIL=1 KESTREL_SIM_CONFIG=config/powered.json \
- KESTREL_REPLAY_CSV=logs/north/flight.csv KESTREL_CLEAN=1 \
+ KESTREL_REPLAY_CSV=logs/north/flight.csv KESTREL_CLEAN=0 \
  KESTREL_START_SEC=104 KESTREL_FRAME_STEP=10 KESTREL_FRAME_COUNT=4 \
  KESTREL_RESOLUTION=1280x720 KESTREL_FRAMES=logs/north/frames target/debug/kestrel-sim
 python -m unittest discover -s tools -p 'test_stream*.py'

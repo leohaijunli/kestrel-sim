@@ -81,7 +81,9 @@ fn due(tick: u64, interval: u64) -> bool {
     tick == 1 || tick.is_multiple_of(interval.max(1))
 }
 
-use crate::hil::{next_deadline, truth_due, truth_request, Decision, Gate, Timing, Window};
+use crate::hil::{
+    next_deadline, truth_due, truth_request, Decision, Diagnostics, Gate, Timing, Window,
+};
 #[test]
 fn px4_truth_request_250hz() {
     let dt = 0.004;
@@ -191,6 +193,7 @@ pub struct Simulation {
     tick: u64,
     shut_down: bool,
     gate: Gate,
+    diagnostics: Option<Diagnostics>,
     deadline: Option<Instant>,
     phase: Option<Instant>,
     trace: Option<BufWriter<File>>,
@@ -294,6 +297,7 @@ impl Simulation {
             tick: 0,
             shut_down: false,
             gate: Gate::from_env(),
+            diagnostics: Diagnostics::from_env(2)?,
             deadline: None,
             phase: None,
             hil_batch: Vec::with_capacity(3),
@@ -376,6 +380,9 @@ impl Simulation {
         if self.gate.boundary(self.tick)? {
             self.phase = None;
             self.deadline = None;
+            if let Some(d) = &mut self.diagnostics {
+                d.reset_window();
+            }
             for h in &mut self.hil {
                 h.timing.sent = None;
             }
@@ -418,6 +425,11 @@ impl Simulation {
                     if h.armed {
                         return Err(format!("HIL {i} disconnected while armed at {sent_us} us"));
                     }
+                    if i == 0 && h.timing.sent.is_some() {
+                        if let Some(d) = &mut self.diagnostics {
+                            d.reset_window();
+                        }
+                    }
                     h.timing = Timing::default();
                     h.truth_us = None;
                     h.last_rx_time = None;
@@ -436,9 +448,21 @@ impl Simulation {
             };
             let waiting = (0..self.hil.len()).any(pending);
             let armed_pending = (0..self.hil.len()).any(|i| self.hil[i].armed && pending(i));
-            match window.decide(waiting, armed_pending, sent_us)? {
+            match window
+                .decide(waiting, armed_pending, sent_us)
+                .inspect_err(|_| {
+                    if let Some(d) = &mut self.diagnostics {
+                        d.sample(&self.hil[0].timing, true);
+                    }
+                })? {
                 Decision::Advance => break,
-                Decision::Wait(deadline) => self.link.wait_hil(pending, deadline)?,
+                Decision::Wait(deadline) => {
+                    let first = pending(0);
+                    self.link.wait_hil(pending, deadline)?;
+                    if first {
+                        self.hil[0].timing.wait_for(sent_us);
+                    }
+                }
                 Decision::Hold => {
                     for i in 0..self.hil.len() {
                         if self.hil[i].armed
@@ -450,6 +474,9 @@ impl Simulation {
                         {
                             self.hil[i].timing.deadline_holds += 1;
                         }
+                    }
+                    if let Some(d) = &mut self.diagnostics {
+                        d.sample(&self.hil[0].timing, false);
                     }
                     window.extend();
                 }
@@ -563,7 +590,14 @@ impl Simulation {
                     break;
                 }
             }
-            self.step_paced(realtime)?;
+            if let Err(e) = self.step_paced(realtime) {
+                // An explicit stop at a paused boundary is a normal exit.
+                // Let the CSV writers flush instead of exiting on a step error.
+                if e == Gate::STOPPED {
+                    break;
+                }
+                return Err(e);
+            }
         }
         Ok(())
     }
@@ -572,6 +606,7 @@ impl Simulation {
     pub fn shutdown(&mut self) {
         if !self.shut_down {
             self.shut_down = true;
+            self.diagnostics.take();
             for (i, h) in self.hil.iter().enumerate() {
                 if h.timing.accepted > 0 {
                     eprintln!("HIL {i}: {:?}", h.timing);
@@ -919,6 +954,10 @@ impl Simulation {
                     if matches!(delivered, Ok(1)) {
                         self.hil[i].timing.truth_count += u64::from(state_due);
                         self.hil[i].timing.report(i, tick);
+                        if let Some(d) = self.diagnostics.as_mut().filter(|_| i == 0) {
+                            let h = &self.hil[i];
+                            d.sent(now_us, msgs, &h.timing, h.armed, h.truth_us);
+                        }
                     }
                     if state_due && matches!(delivered, Ok(1)) {
                         if let Some(log) = &mut self.truth_trace {

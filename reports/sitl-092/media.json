@@ -1,0 +1,425 @@
+{
+  "files": {
+    "check-missing-lib.jpg": {
+      "kind": "image",
+      "bytes": 163681,
+      "sha256": "ff6634ed97e543038b38df4b315d0e49ee77fc612197107fd522b33a695f90f0"
+    },
+    "check-port-conflict.jpg": {
+      "kind": "image",
+      "bytes": 157045,
+      "sha256": "54e479e7237a7484b3e98804e94eb71cd4ffd5f8127ac27cab2c48de0c2d180a"
+    },
+    "existing-qgc-stopped.jpg": {
+      "kind": "image",
+      "bytes": 170956,
+      "sha256": "46c408f43e8fc7b0ff790e0c0c72cc4da7b8f7bb6ce0455f2702aca8a4bc54b0"
+    },
+    "fw5-failed-tail.jpg": {
+      "kind": "image",
+      "bytes": 185844,
+      "sha256": "72600acd3e301eecebbc303afe2c8359ec3ae4a191b41ff71d4e7982b192edbf"
+    },
+    "fw6-archive-cue.jpg": {
+      "kind": "image",
+      "bytes": 130450,
+      "sha256": "db3dd7c7ba0959e27a382d1d9af53168579e6bcb158da79465431950a7f0a3d6"
+    },
+    "fw6-bevy-preview.jpg": {
+      "kind": "image",
+      "bytes": 46095,
+      "sha256": "9e842585a83d5a01cb055d0d5869bf3ac1dab4f164970d5d56272b1e7042d9ef"
+    },
+    "fw6-qgc-upload.jpg": {
+      "kind": "image",
+      "bytes": 77049,
+      "sha256": "e6081bb4b386dd281afa228a361b4b5d887ba51619adab3f389fcee5928628fc"
+    },
+    "fw6-studio-ended.jpg": {
+      "kind": "image",
+      "bytes": 183712,
+      "sha256": "49edf800e810b2412b471e97089a10bf971b09098b6d970dc9e8bdcf957a13fb"
+    },
+    "fw6-studio-landing.jpg": {
+      "kind": "image",
+      "bytes": 174267,
+      "sha256": "7c36614163cafdcb72eb4fdabe3ad38db5dd4a690c0967dfaee8196512340705"
+    },
+    "fw6-studio-ready.jpg": {
+      "kind": "image",
+      "bytes": 170261,
+      "sha256": "99a94bc4a4a9a2aace26803ff59cd6fc22ce8783ed43a8b5d8237458485db213"
+    },
+    "managed-heartbeat-lost.jpg": {
+      "kind": "image",
+      "bytes": 173380,
+      "sha256": "6d1644ea1c3682663c1ef7b2fdcc09235fe5cc610d398bf6ee7769b23974bd86"
+    },
+    "managed-paused.jpg": {
+      "kind": "image",
+      "bytes": 173978,
+      "sha256": "2fa4031c11fb817e7ac746298c82a44070766c14a509309f3d67dcd6951acfcf"
+    },
+    "managed-qgc-restarted.jpg": {
+      "kind": "image",
+      "bytes": 342466,
+      "sha256": "f666831acbfa5f7541d022438d44c046a4b3ad2418a59fc38d4940e7cb41654d"
+    },
+    "mirror-connected.jpg": {
+      "kind": "image",
+      "bytes": 130276,
+      "sha256": "4ad0388af61ddc916c9ef09ce8862296eabc5c0d762734f1ed6eceaf42c0e8ba"
+    },
+    "mirror-locked-loss.jpg": {
+      "kind": "image",
+      "bytes": 343313,
+      "sha256": "91a65e1e51171fecd5a2c5e6ce06b0812dbbd5b41b86d8361154992a0bd1cce1"
+    },
+    "mirror-stopped.jpg": {
+      "kind": "image",
+      "bytes": 133944,
+      "sha256": "5b06d32eb6c615fb47ba889fb7f4078895497f0b117d9166b329077555719a6b"
+    },
+    "results.json": {
+      "kind": "results",
+      "bytes": 30367,
+      "sha256": "a7824af85e791e69f68b0f8045ec52746675cabe955c44fa40e2cc29491a11af"
+    },
+    "traces/existing-qgc/actions.jsonl": {
+      "kind": "trace",
+      "bytes": 3808,
+      "sha256": "9c722db11c979b394a5680752a79dc4dd9a18e7fed816f76b28b8cd1517a1013"
+    },
+    "traces/existing-qgc/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 1125,
+      "sha256": "725deadac0dc95bdb4210a70932193fb7d8fb67f55d99e99f022302af171405d"
+    },
+    "traces/existing-qgc/events.log": {
+      "kind": "trace",
+      "bytes": 303,
+      "sha256": "cead2b6f5519a95884592f84c3b7be55663be3f741b9aae97ec4e2462a0c79df"
+    },
+    "traces/existing-qgc/launch.json": {
+      "kind": "trace",
+      "bytes": 827,
+      "sha256": "427b560fec8a571def0166078667c307a450a06cd57713072c9e74f179bf797d"
+    },
+    "traces/existing-qgc/session.json": {
+      "kind": "trace",
+      "bytes": 528,
+      "sha256": "460d6fd0fe1743831cc4a0a8551fe796dc5f34b23369b74a5feb37cabe1efe20"
+    },
+    "traces/fw5-failed/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 1195,
+      "sha256": "3c7b53e05aa7074b476b6195e694c5b544bab5f9fbda1a19620ff1d64c52a471"
+    },
+    "traces/fw5-failed/events.log": {
+      "kind": "trace",
+      "bytes": 1024,
+      "sha256": "7eb0341ea32e74c388a7445f1d7b8f88b024813ce8870a5f228d6c0420cdb2aa"
+    },
+    "traces/fw5-failed/launch.json": {
+      "kind": "trace",
+      "bytes": 890,
+      "sha256": "7d3bac865b592986a4af390698283b335e9d4566d4e141e6b191263d42451f4d"
+    },
+    "traces/fw5-failed/session.json": {
+      "kind": "trace",
+      "bytes": 735,
+      "sha256": "7defe4a193d51a5d782d3f1956d14be673dac41e469d2cb76ef21a7b3edceec6"
+    },
+    "traces/fw5-failed/sim.log": {
+      "kind": "trace",
+      "bytes": 53866,
+      "sha256": "c5a24715a2e9727d5f68716cf39945fce9393f9177829fc51e9d17598f9149ef"
+    },
+    "traces/fw6/Kestrel-E.plan": {
+      "kind": "trace",
+      "bytes": 3520,
+      "sha256": "d94b8b90a914e5511ab1176d395c89685fe594c46d4f5b0a8bbfb2d31bd5b823"
+    },
+    "traces/fw6/config.json": {
+      "kind": "trace",
+      "bytes": 856,
+      "sha256": "6065cb489290c397f3e388a1f54be34422bfa684f97929c3eae94adf26e28d53"
+    },
+    "traces/fw6/controls.csv": {
+      "kind": "trace",
+      "bytes": 5137138,
+      "sha256": "ea11993cb48075f4cd594c70c9fe8ed70b4a6e3bd845beed1ce60c534dca536a"
+    },
+    "traces/fw6/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 1201,
+      "sha256": "1105bab70db0524e57a69edb78b2a0827f021e69e3e1221c092e311d3022353f"
+    },
+    "traces/fw6/events.log": {
+      "kind": "trace",
+      "bytes": 1065,
+      "sha256": "7f3c7d310f1ece7f85806c5ea6efb7f28a617da5f65cc2dcb77b675fea1b7f90"
+    },
+    "traces/fw6/exit.json": {
+      "kind": "trace",
+      "bytes": 699,
+      "sha256": "cea1d7b193f8a18df2eb0c692a87882a9dc4f2ce2b3baa366f2f4453bbaebbab"
+    },
+    "traces/fw6/final-checks.txt": {
+      "kind": "trace",
+      "bytes": 1148,
+      "sha256": "5dad31b57faa9f59aab41829078fdd2c5f2bb793321853fa8c52c026f35dfc3a"
+    },
+    "traces/fw6/flight.csv": {
+      "kind": "trace",
+      "bytes": 20630175,
+      "sha256": "e76aaa3d0ef2ac6bbd8d691c4bf9ef8f8a55526749b197f4fc1f52783f35b223"
+    },
+    "traces/fw6/launch.json": {
+      "kind": "trace",
+      "bytes": 890,
+      "sha256": "cb18ed039ed8a1a6bb3caec489a26ee792ccf757c6a5feb3d5726e45595fc539"
+    },
+    "traces/fw6/metrics.json": {
+      "kind": "trace",
+      "bytes": 2766,
+      "sha256": "35e0a6e9059370f6b691b0db25cc2551429192aa6743af8b57a0ee754bbdbb67"
+    },
+    "traces/fw6/preview.json": {
+      "kind": "trace",
+      "bytes": 663,
+      "sha256": "070004bd9188fcfbe247549b769651e2d8fd323777ccd620050375e74b99d1bd"
+    },
+    "traces/fw6/release.json": {
+      "kind": "trace",
+      "bytes": 1022,
+      "sha256": "0c073a8abd0a3cb4926f5221ac66b10a997aca476c30883ae39f78c7b55c441f"
+    },
+    "traces/fw6/replay-actions.jsonl": {
+      "kind": "trace",
+      "bytes": 1003,
+      "sha256": "7e18a86ee0acc4b658d75e94103ab8936ca8fad1442986d12952260a314cdff9"
+    },
+    "traces/fw6/session.json": {
+      "kind": "trace",
+      "bytes": 545,
+      "sha256": "4efc8d99777c41dd5058ccf4efb4a286c9a2bffb5a05f7d7d45b6dfeba7601d0"
+    },
+    "traces/managed-debug/actions.jsonl": {
+      "kind": "trace",
+      "bytes": 18698,
+      "sha256": "06e4bbbe23003f3c639f45db495d50ef17f56b8ab7d78ead0581589096372c88"
+    },
+    "traces/managed-debug/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 1133,
+      "sha256": "0e5da662fd834127effd5cda091f600828477f4a3225521d3a967a844cb1ecd9"
+    },
+    "traces/managed-debug/events.log": {
+      "kind": "trace",
+      "bytes": 690,
+      "sha256": "258770cfb90e2eadf21b5364f38239c36026b2c7830da042ea7171962853bb37"
+    },
+    "traces/managed-debug/launch.json": {
+      "kind": "trace",
+      "bytes": 878,
+      "sha256": "0da56dda1a57782e8c55943bd29dc0341c814b8c89c149a44b3634b79f796d86"
+    },
+    "traces/managed-debug/session.json": {
+      "kind": "trace",
+      "bytes": 560,
+      "sha256": "5354ba6bedea82ed4cc28fc1a7c6bef60fcab322bd2fbc656426011258382c4f"
+    },
+    "traces/mirror/actions.jsonl": {
+      "kind": "trace",
+      "bytes": 5348,
+      "sha256": "ba41f68b720c34f3d8ff3bfea8062cdcc3d2f85bdf989aed336fc8a67588ee23"
+    },
+    "traces/mirror/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 635,
+      "sha256": "8bcd444532070c866670058927012a5e3b9d4fb41c65c80b839ef9070b8d7a1c"
+    },
+    "traces/mirror/events.log": {
+      "kind": "trace",
+      "bytes": 337,
+      "sha256": "e7800fd45d4fc2b7b99e668bf1b422b4b599fa75842ca83e115d4575b9e44949"
+    },
+    "traces/mirror/post-stop.txt": {
+      "kind": "trace",
+      "bytes": 387,
+      "sha256": "a264f8136ea54e9a04624b1b1384e76429c1c9ad754b0660039fbc0a9fd85e0b"
+    },
+    "traces/missing-lib/session.json": {
+      "kind": "trace",
+      "bytes": 375,
+      "sha256": "86cd6ece8a234460ee8e6079d02b8e97142664efe905dea1b4294ee6d25992ae"
+    },
+    "traces/port-conflict/session.json": {
+      "kind": "trace",
+      "bytes": 518,
+      "sha256": "b5b323e001a5120ebcf04e9e2e569c591a07ecd80e026f75939cabcf3f7617cb"
+    },
+    "traces/x5-ekf/denied.json": {
+      "kind": "trace",
+      "bytes": 1938,
+      "sha256": "877eb0df1eb1377c455401807378198ed477c6fb96cb0dea76394bb7c7fae402"
+    },
+    "traces/x5-ekf/ekf-blocked.json": {
+      "kind": "trace",
+      "bytes": 1638,
+      "sha256": "98a4f0444cd2299423ce3bc7d0ee2535e2b1ace61e0bda4dcc181f3367160c84"
+    },
+    "traces/x5-ekf/ekf-blocked.txt": {
+      "kind": "trace",
+      "bytes": 985,
+      "sha256": "02ae6bc1cb6f0a48c50a4809f435aec84e45f321689dcb9bf61335694b6271a4"
+    },
+    "traces/x5-ekf/ekf-recovered.json": {
+      "kind": "trace",
+      "bytes": 1730,
+      "sha256": "cfbb5241c3b25e9d85551b22d8c24cb49211e90a18531ad3c29ee188f32566e9"
+    },
+    "traces/x5-ekf/ekf-recovered.txt": {
+      "kind": "trace",
+      "bytes": 982,
+      "sha256": "d3b6c249eb4173a0d84db208c0c595529646e3e854a275e80cfef00d08df826f"
+    },
+    "traces/x5-ekf/events.log": {
+      "kind": "trace",
+      "bytes": 2561,
+      "sha256": "763e4594414fa3c85d85050a47c782065275da448ece3e681bf7dc4267d61818"
+    },
+    "traces/x5-ekf/launch.json": {
+      "kind": "trace",
+      "bytes": 857,
+      "sha256": "dfa2c71e07cb02a32b6a226f8688a21c8e70a3e0cc994bac485a6b2bee80d0bc"
+    },
+    "traces/x5-ekf/session.json": {
+      "kind": "trace",
+      "bytes": 513,
+      "sha256": "7bb77b174900be925867178682f530644fb25886f7d7f64d279958657dff2951"
+    },
+    "traces/x6/X500-Box60.plan": {
+      "kind": "trace",
+      "bytes": 12042,
+      "sha256": "44ccbd408996345cbef2618462eb47ae704932a4d04dada5d8ff858508af1e29"
+    },
+    "traces/x6/config.json": {
+      "kind": "trace",
+      "bytes": 4481,
+      "sha256": "d130e6c0a38720ad4f4b9f48703afcc8436b104e198cd5b857bbf065a83f28d2"
+    },
+    "traces/x6/denied.json": {
+      "kind": "trace",
+      "bytes": 1961,
+      "sha256": "f5d7743347e63af9122b8386d67587029864c5d01d58d5d58587c2e62793ae2d"
+    },
+    "traces/x6/diagnostics.json": {
+      "kind": "trace",
+      "bytes": 1212,
+      "sha256": "1270de32ad429a43549bcae9aa9cf66c1848e17747aae1d640dbbbdda2122604"
+    },
+    "traces/x6/events.log": {
+      "kind": "trace",
+      "bytes": 1989,
+      "sha256": "c2efe1d81e456ebd3f3ad6f4609cf666af6703d31f77b4ad3d560a77306b79dc"
+    },
+    "traces/x6/exit.json": {
+      "kind": "trace",
+      "bytes": 780,
+      "sha256": "24ccaa88c4ae4ccb91d3cfe87658b3d74350112a2bb7bbaa60a2dca497eb7bf6"
+    },
+    "traces/x6/final-checks.txt": {
+      "kind": "trace",
+      "bytes": 1148,
+      "sha256": "a37ad05706b6a8ca58352d7a1fdaed78fc70e533aede8b5aef4a4ecf63a597f6"
+    },
+    "traces/x6/flight.csv": {
+      "kind": "trace",
+      "bytes": 1879679,
+      "sha256": "be815a786fde04bd50072183ee057dfa64aa04621cada047a0f13138d08efe9e"
+    },
+    "traces/x6/launch.json": {
+      "kind": "trace",
+      "bytes": 878,
+      "sha256": "85066ff587ed961bbbeaf65942dc795d3713eed860020eacfc48d6f924345e8f"
+    },
+    "traces/x6/orbit.csv": {
+      "kind": "trace",
+      "bytes": 50402,
+      "sha256": "3026ca1daf7cfa09001e864a9c725432da573f57e6ed641bea7684dde41af2f0"
+    },
+    "traces/x6/orbit.log": {
+      "kind": "trace",
+      "bytes": 558,
+      "sha256": "5feb6562ca3dacfd861398f16aca89f66a467104a1ea723912c0c61eeb275888"
+    },
+    "traces/x6/preview.json": {
+      "kind": "trace",
+      "bytes": 630,
+      "sha256": "4b5d7ea2bd91806f7d0f382fb8240603de19c9e45fea681c2a0b208f61ec8790"
+    },
+    "traces/x6/replay-actions.jsonl": {
+      "kind": "trace",
+      "bytes": 1121,
+      "sha256": "3d541c5d7adf5e0f77db6bedc790af7d38f6d3877bdd97067abc52cccc5e3897"
+    },
+    "traces/x6/session.json": {
+      "kind": "trace",
+      "bytes": 539,
+      "sha256": "41f7e0699e391b9b857bf00eda7ea3ae8ef03af6b3be4bf1ee913e7f6827f5d3"
+    },
+    "x5-ekf-blocked.jpg": {
+      "kind": "image",
+      "bytes": 184208,
+      "sha256": "2c2a5a4ab11c088a1fd7e3287b599d3595475e30001edc157f0ee8fb0dfc2998"
+    },
+    "x5-ekf-recovered.jpg": {
+      "kind": "image",
+      "bytes": 177889,
+      "sha256": "24d5cdabff679b6c6e22b9369670249e5488a6c9061630ae83cb221a133d79f4"
+    },
+    "x6-bevy-preview.jpg": {
+      "kind": "image",
+      "bytes": 166746,
+      "sha256": "1fd72a7a4a82e44ed64574f2b2de62a2490437716ac33c0365289ec748e8f7b5"
+    },
+    "x6-qgc-upload.jpg": {
+      "kind": "image",
+      "bytes": 211360,
+      "sha256": "618b512b839e5621310ebd4d33309d9c5671e77817fbabcd505555b539cc9a8d"
+    },
+    "x6-studio-denied.jpg": {
+      "kind": "image",
+      "bytes": 188822,
+      "sha256": "4cf7bc59fa78b8268c64b5f244bcba2e0ff5054d3924fcfd5b706bb762f6df2e"
+    },
+    "x6-studio-disarmed.jpg": {
+      "kind": "image",
+      "bytes": 181270,
+      "sha256": "c5191b698a6148d54a881ff4ea03fccefc6cb1f002461b23dfc8f383482fd995"
+    },
+    "x6-studio-orbit.jpg": {
+      "kind": "image",
+      "bytes": 178306,
+      "sha256": "f0d2d29fe8d688161b84742621309a1034a12b739ba45cae610568c9e482f449"
+    },
+    "x6-studio-ready.jpg": {
+      "kind": "image",
+      "bytes": 178330,
+      "sha256": "1e9bd8ead938f3eebe28bb3b0defb7a0d64e5b0df1360542ea9ce7ce82630180"
+    }
+  },
+  "runs": {
+    "x6": "1798761086102",
+    "fw6": "1798762631326",
+    "fw5_failed": "1798762090672",
+    "x5_ekf": "1798759557779",
+    "missing_lib": "1798757350203",
+    "port_conflict": "1798757518581",
+    "mirror": "1798764513153",
+    "existing_qgc": "1798764637864",
+    "managed_debug": "1798764720362"
+  }
+}

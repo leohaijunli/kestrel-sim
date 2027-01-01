@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "x500_vv"))
 from charts import fonts, plt, K, G
 
 
-def plot(folders, target):
+def plot(folders, target, title_sub=None):
     fonts()
     fig, axes = plt.subplots(2, 2, figsize=(12.4, 7.3))
     fig.subplots_adjust(left=0.08, right=0.97, bottom=0.10, top=0.82, wspace=0.21, hspace=0.43)
@@ -18,7 +18,7 @@ def plot(folders, target):
     fig.text(
         0.06,
         0.886,
-        "PX4 SITL 1.18    ·    250 Hz    ·    无界面运行    ·    每组 1 次",
+        title_sub or "PX4 SITL 1.18    ·    250 Hz    ·    无界面运行    ·    每组 1 次",
         fontsize=10,
     )
     for path, color, name in zip(folders, [K, G], ["KestrelSim", "Gazebo Harmonic"]):
@@ -77,5 +77,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folders", nargs=2, type=Path)
     cli.add_argument("--out", required=True, type=Path)
+    cli.add_argument("--subtitle", default=None)
     args = cli.parse_args()
-    plot(args.folders, args.out)
+    plot(args.folders, args.out, args.subtitle)

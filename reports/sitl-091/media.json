@@ -1,0 +1,1187 @@
+{
+  "caption_language": "en",
+  "fps": 25,
+  "simulation_hz": 250,
+  "world_imagery": "Powered by Esri - World Imagery (Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community)",
+  "digest_method": "SHA-256 of successive 32-byte SHA-256 digests in frame order, before captions. PNG file bytes for landing, BGRA8 pixels for full flight.",
+  "sources": {
+    "xqgc01": {
+      "result_key": "x500",
+      "mission_id": 3787699665,
+      "manifest_sha256": "94cccfa3ddd8e655022505a27f5a1a740f90eca8667dbe0ec77e8b69d5adb0c7",
+      "evidence_files": 102,
+      "evidence_bytes": 242849605,
+      "replay_inputs_sha256": {
+        "x500.json": "f8807bd5af24c925852479ef6024f27db76471e30a3c880101d2b3c1f6885669",
+        "x500_gps.csv": "0a70aa305725c32526513550d45f57f424823c189657dc1b30fe81ca8296fb0c",
+        "terrain_albedo_accept17.png": "c5f6c0627dceb23d1fe5c77b52fd340d83eb66a1417fdc29b568371bd6261a95",
+        "terrain_meta.json": "870aabc4cefc0f81e62e1d20ef68a8747c9a50e240cc9dcef0fd0d4c9f2978e2",
+        "tileset.json": "7bfc144344df4bf89b3bf16df4b2b0783a72652f0131263c479338b85dc470f4"
+      },
+      "log_start_s": 0.052,
+      "log_end_s": 406.536,
+      "log_rows": 7818,
+      "sheet_time_origin": "ULog arm",
+      "captures": {
+        "mission091": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_START_SEC": "185.900",
+            "KESTREL_FRAME_COUNT": "7",
+            "KESTREL_FRAME_STEP": "30",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_CAMERA_JSON": "{\"mode\": \"follow\", \"azimuth_deg\": 34.0, \"elevation_deg\": 16.0, \"distance_m\": 1.65, \"fov_deg\": 31.0}"
+          },
+          "viewer_sha256": "b099130d19a940b69c2e34c48133a9c3b96a71150b4fe91d75ba4ddcc061a1b7",
+          "resumed_at_index": null
+        },
+        "touchdown25": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_START_SEC": "389.140",
+            "KESTREL_FRAME_COUNT": "300",
+            "KESTREL_FRAME_STEP": "0.04",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_CAMERA_JSON": "{\"mode\": \"follow\", \"azimuth_deg\": -52.0, \"elevation_deg\": 11.0, \"distance_m\": 1.78, \"fov_deg\": 33.0}"
+          },
+          "viewer_sha256": "b099130d19a940b69c2e34c48133a9c3b96a71150b4fe91d75ba4ddcc061a1b7",
+          "resumed_at_index": null
+        },
+        "full25": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_START_SEC": "178.42",
+            "KESTREL_FRAME_COUNT": "5703",
+            "KESTREL_FRAME_STEP": "0.04",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_FRAMES": "-",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_DIRECTOR_JSON": "{\"enabled\": true, \"cameras\": [{\"mode\": \"follow\", \"azimuth_deg\": 34, \"elevation_deg\": 16, \"distance_m\": 1.65, \"fov_deg\": 31, \"orbit_period_s\": 48}, {\"mode\": \"crane\", \"azimuth_deg\": 4, \"elevation_deg\": 12, \"distance_m\": 1.53, \"fov_deg\": 32, \"orbit_period_s\": 48}, {\"mode\": \"follow\", \"azimuth_deg\": 142, \"elevation_deg\": 15, \"distance_m\": 1.72, \"fov_deg\": 32, \"orbit_period_s\": 48}, {\"mode\": \"follow\", \"azimuth_deg\": -52, \"elevation_deg\": 11, \"distance_m\": 1.78, \"fov_deg\": 33, \"orbit_period_s\": 48}], \"cuts\": [{\"time_s\": 0, \"slot\": 0}, {\"time_s\": 193, \"slot\": 2}, {\"time_s\": 206.924, \"slot\": 0}, {\"time_s\": 221.8, \"slot\": 3}, {\"time_s\": 235, \"slot\": 2}, {\"time_s\": 247, \"slot\": 1}, {\"time_s\": 259.24, \"slot\": 0}, {\"time_s\": 276.2, \"slot\": 1}, {\"time_s\": 290, \"slot\": 3}, {\"time_s\": 297.3, \"slot\": 1}, {\"time_s\": 308.5, \"slot\": 2}, {\"time_s\": 321.2, \"slot\": 1}, {\"time_s\": 334.3, \"slot\": 0}, {\"time_s\": 342, \"slot\": 1}, {\"time_s\": 354, \"slot\": 2}, {\"time_s\": 368, \"slot\": 0}, {\"time_s\": 378.5, \"slot\": 1}, {\"time_s\": 387, \"slot\": 3}]}"
+          },
+          "viewer_sha256": "c90c509650a378865a9c0bffec6b5931c9673c408d977e08c4447042a6b3ad03",
+          "resumed_at_indices": []
+        }
+      }
+    },
+    "fwqgc02": {
+      "result_key": "kestrel_e_landing",
+      "mission_id": 461430589,
+      "manifest_sha256": "3b41fd399776489d73716522553d599c8a948d1fbc37c5e9b29b4c174a169634",
+      "evidence_files": 99,
+      "evidence_bytes": 244721195,
+      "replay_inputs_sha256": {
+        "powered.json": "0fb8de3402857cfe242b8622ffdc87b7ae0b74e6ceca54eb0c18261f968b48a6",
+        "flight.csv": "f0796ea44c3f7a4159f9dbde5a31a964b3f174210ab5dd4bec3589bc964e1fa4",
+        "terrain_albedo_accept17.png": "c5f6c0627dceb23d1fe5c77b52fd340d83eb66a1417fdc29b568371bd6261a95",
+        "terrain_meta.json": "870aabc4cefc0f81e62e1d20ef68a8747c9a50e240cc9dcef0fd0d4c9f2978e2",
+        "tileset.json": "7bfc144344df4bf89b3bf16df4b2b0783a72652f0131263c479338b85dc470f4"
+      },
+      "log_start_s": 0.0,
+      "log_end_s": 187.02,
+      "log_rows": 46756,
+      "sheet_time_origin": "flight.csv zero",
+      "captures": {
+        "mission091": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_START_SEC": "1.80",
+            "KESTREL_FRAME_COUNT": "6",
+            "KESTREL_FRAME_STEP": "11.8",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_RAIL": "1"
+          },
+          "viewer_sha256": "b099130d19a940b69c2e34c48133a9c3b96a71150b4fe91d75ba4ddcc061a1b7",
+          "resumed_at_index": null
+        },
+        "recovery25": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_START_SEC": "167.732",
+            "KESTREL_FRAME_COUNT": "450",
+            "KESTREL_FRAME_STEP": "0.04",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_RAIL": "1",
+            "KESTREL_RAIL_CAMERA": "front"
+          },
+          "viewer_sha256": "b099130d19a940b69c2e34c48133a9c3b96a71150b4fe91d75ba4ddcc061a1b7",
+          "resumed_at_index": 286
+        },
+        "full-en": {
+          "environment": {
+            "KESTREL_ALBEDO": "terrain_albedo_accept17.png",
+            "KESTREL_START_SEC": "0.0",
+            "KESTREL_FRAME_COUNT": "4676",
+            "KESTREL_FRAME_STEP": "0.04",
+            "KESTREL_CAPTURE_WARMUP": "12",
+            "KESTREL_RESOLUTION": "1280x720",
+            "KESTREL_FRAMES": "-",
+            "KESTREL_CLEAN": "0",
+            "KESTREL_RAIL": "1"
+          },
+          "viewer_sha256": "c90c509650a378865a9c0bffec6b5931c9673c408d977e08c4447042a6b3ad03",
+          "resumed_at_indices": []
+        }
+      }
+    },
+    "fwqgc01": {
+      "result_key": "kestrel_e",
+      "mission_id": 429747573,
+      "manifest_sha256": "57370602fe6e29f7646540ddd07ce9c692e7c4098f5acdcca1f7cde1e68aa285",
+      "evidence_files": 76,
+      "evidence_bytes": 170706202
+    }
+  },
+  "files": {
+    "kestrel-e-approach.jpg": {
+      "kind": "bevy",
+      "bytes": 352806,
+      "sha256": "347ccef9383179f2c80d50ba861a9358c8e8b1fda653f0a9e4d69a7afa4dba7f",
+      "run": "fwqgc02",
+      "capture": "recovery25",
+      "frame": 0,
+      "sheet_label": "Westbound approach",
+      "log_s": 167.732,
+      "elapsed_s": 167.732,
+      "position_ned_m": [
+        -80.0124,
+        261.6784,
+        -9.5219
+      ],
+      "tick": 41933,
+      "png_sha256": "211458a907a94685b80c5293476b970286082e8b2d3e9df2d7f2c64a91e1fc76",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-climb.jpg": {
+      "kind": "bevy",
+      "bytes": 352404,
+      "sha256": "b768e8e811ecdb0ea9968f71067b7e60b67d106bbe922b9127524ad8f2bda2c1",
+      "run": "fwqgc02",
+      "capture": "mission091",
+      "frame": 1,
+      "sheet_label": "Climb",
+      "log_s": 13.6,
+      "elapsed_s": 13.6,
+      "position_ned_m": [
+        -0.0406,
+        202.7423,
+        -50.1924
+      ],
+      "tick": 3400,
+      "png_sha256": "4ce384d0d4a330c84409faf7cc984b35ef6eccec01e7d3c68ef0e34d3010fa1e",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-cruise.jpg": {
+      "kind": "bevy",
+      "bytes": 363967,
+      "sha256": "411c8f2f7ee4bf126294d903ecb08645c496c4a2748c2672f8023ba893ef023b",
+      "run": "fwqgc02",
+      "capture": "mission091",
+      "frame": 2,
+      "sheet_label": "Level cruise",
+      "log_s": 25.4,
+      "elapsed_s": 25.4,
+      "position_ned_m": [
+        0.0536,
+        408.4469,
+        -59.4969
+      ],
+      "tick": 6350,
+      "png_sha256": "be8c7e78f20fab8cb566773457ea17d0f3fc97fc74b8bf750edde82df41cc5b5",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-disarmed.jpg": {
+      "kind": "bevy",
+      "bytes": 257650,
+      "sha256": "03b5134d174dab9ea84468b247381fbfc0708770ed5266cda42cf3681ba550bf",
+      "run": "fwqgc02",
+      "capture": "recovery25",
+      "frame": 418,
+      "sheet_label": "Disarmed",
+      "log_s": 184.452,
+      "elapsed_s": 184.452,
+      "position_ned_m": [
+        -79.7666,
+        102.288,
+        -0.0809
+      ],
+      "tick": 46113,
+      "png_sha256": "139136a2fb5b4adb94a87e201e66afe03362adeeccbe15f1a9e2efde93694bff",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-flare.jpg": {
+      "kind": "bevy",
+      "bytes": 275187,
+      "sha256": "a7529b3511fb51260e7b4ee8dcc740900c67a85f0d964b5ea94075cb8ccb2db9",
+      "run": "fwqgc02",
+      "capture": "recovery25",
+      "frame": 162,
+      "sheet_label": "Flare",
+      "log_s": 174.212,
+      "elapsed_s": 174.212,
+      "position_ned_m": [
+        -80.0153,
+        159.6342,
+        -1.3453
+      ],
+      "tick": 43553,
+      "png_sha256": "c49f9f7f139024f6e1e114376697fec5071959e9a25c0448a3db83be05c75d3e",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-full.mp4": {
+      "kind": "video",
+      "bytes": 90598906,
+      "sha256": "177d5b8d12e472a8835625e7b2a0a0ce2e69847c70ac8eb8b71a62d041e4ef4d",
+      "run": "fwqgc02",
+      "capture": "full-en",
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "25/1",
+      "duration": "187.040000",
+      "nb_read_frames": "4676",
+      "clip": "full",
+      "embedded_chapters": true,
+      "first_log_s": 0.0,
+      "last_log_s": 187.0,
+      "first_tick": 0,
+      "last_tick": 46750,
+      "step_ticks": 10,
+      "markers": [
+        {
+          "label": "On the rail",
+          "event_log_s": 0,
+          "frame": 0,
+          "video_s": 0.0,
+          "frame_log_s": 0.0
+        },
+        {
+          "label": "Rail launch",
+          "event_log_s": 1.252,
+          "frame": 32,
+          "video_s": 1.28,
+          "frame_log_s": 1.28
+        },
+        {
+          "label": "Climb",
+          "event_log_s": 1.848204979495548,
+          "frame": 47,
+          "video_s": 1.88,
+          "frame_log_s": 1.88
+        },
+        {
+          "label": "Level cruise",
+          "event_log_s": 19.724,
+          "frame": 494,
+          "video_s": 19.76,
+          "frame_log_s": 19.76
+        },
+        {
+          "label": "Right-hand orbit",
+          "event_log_s": 32.852000000000004,
+          "frame": 822,
+          "video_s": 32.88,
+          "frame_log_s": 32.88
+        },
+        {
+          "label": "Outbound leg",
+          "event_log_s": 69.068,
+          "frame": 1727,
+          "video_s": 69.08,
+          "frame_log_s": 69.08
+        },
+        {
+          "label": "Westbound approach",
+          "event_log_s": 123.404,
+          "frame": 3086,
+          "video_s": 123.44,
+          "frame_log_s": 123.44
+        },
+        {
+          "label": "Flare",
+          "event_log_s": 173.82,
+          "frame": 4346,
+          "video_s": 173.84,
+          "frame_log_s": 173.84
+        },
+        {
+          "label": "Belly touchdown · slide",
+          "event_log_s": 175.732,
+          "frame": 4394,
+          "video_s": 175.76,
+          "frame_log_s": 175.76
+        },
+        {
+          "label": "Full stop",
+          "event_log_s": 180.056,
+          "frame": 4502,
+          "video_s": 180.08,
+          "frame_log_s": 180.08
+        },
+        {
+          "label": "PX4 confirms landing",
+          "event_log_s": 180.98,
+          "frame": 4525,
+          "video_s": 181.0,
+          "frame_log_s": 181.0
+        },
+        {
+          "label": "Auto-disarm",
+          "event_log_s": 183.02,
+          "frame": 4576,
+          "video_s": 183.04,
+          "frame_log_s": 183.04
+        }
+      ],
+      "input_bgra_digests_sha256": "fc332fc0cb981c90bba8644c548c011470c5d58818e93bbbc1e64fa1293d31cc"
+    },
+    "kestrel-e-landing.jpg": {
+      "kind": "sheet",
+      "bytes": 755010,
+      "sha256": "857756d602da7d6573d32feec910f6e83426151f251c8f39a08ad0c4bd89027e",
+      "run": "fwqgc02",
+      "images": [
+        "kestrel-e-approach.jpg",
+        "kestrel-e-flare.jpg",
+        "kestrel-e-touchdown.jpg",
+        "kestrel-e-disarmed.jpg"
+      ],
+      "width": 1928,
+      "height": 1267
+    },
+    "kestrel-e-landing.mp4": {
+      "kind": "video",
+      "bytes": 16635031,
+      "sha256": "4bedb7e250e8b898a2714f8e4e98b82ed173881298efb15f08c857c8418a2c4f",
+      "run": "fwqgc02",
+      "capture": "recovery25",
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "25/1",
+      "duration": "18.000000",
+      "nb_read_frames": "450",
+      "clip": "landing",
+      "embedded_chapters": false,
+      "first_log_s": 167.732,
+      "last_log_s": 185.692,
+      "first_tick": 41933,
+      "last_tick": 46423,
+      "step_ticks": 10,
+      "markers": [
+        {
+          "label": "Westbound approach",
+          "event_log_s": 123.404,
+          "frame": 0,
+          "video_s": 0.0,
+          "frame_log_s": 167.732
+        },
+        {
+          "label": "Flare",
+          "event_log_s": 173.82,
+          "frame": 153,
+          "video_s": 6.12,
+          "frame_log_s": 173.852
+        },
+        {
+          "label": "Belly touchdown · slide",
+          "event_log_s": 175.732,
+          "frame": 200,
+          "video_s": 8.0,
+          "frame_log_s": 175.732
+        },
+        {
+          "label": "Full stop",
+          "event_log_s": 180.056,
+          "frame": 309,
+          "video_s": 12.36,
+          "frame_log_s": 180.092
+        },
+        {
+          "label": "PX4 confirms landing",
+          "event_log_s": 180.98,
+          "frame": 332,
+          "video_s": 13.28,
+          "frame_log_s": 181.012
+        },
+        {
+          "label": "Auto-disarm",
+          "event_log_s": 183.02,
+          "frame": 383,
+          "video_s": 15.32,
+          "frame_log_s": 183.052
+        }
+      ],
+      "input_png_digests_sha256": "1d077e7f2c078a25383620ef0e98b345ecece323844279623065aee958ffe701"
+    },
+    "kestrel-e-mission.jpg": {
+      "kind": "sheet",
+      "bytes": 863288,
+      "sha256": "39580b83768c8da73a3852766aa7581075ac623067f6e0d26e4606ba2fd91fc4",
+      "run": "fwqgc02",
+      "images": [
+        "kestrel-e-rail.jpg",
+        "kestrel-e-climb.jpg",
+        "kestrel-e-cruise.jpg",
+        "kestrel-e-orbit.jpg"
+      ],
+      "width": 1928,
+      "height": 1267
+    },
+    "kestrel-e-orbit.jpg": {
+      "kind": "bevy",
+      "bytes": 377651,
+      "sha256": "3a28e06934792a73e9903c35c5ae698d936dfa3dbecfeeb485bf945f352b0e19",
+      "run": "fwqgc02",
+      "capture": "mission091",
+      "frame": 5,
+      "sheet_label": "Right-hand orbit",
+      "log_s": 60.8,
+      "elapsed_s": 60.8,
+      "position_ned_m": [
+        -51.7447,
+        517.639,
+        -59.8713
+      ],
+      "tick": 15200,
+      "png_sha256": "5edbc34ebbb272c99cadae17a5ce0dc6b9a632e937326a673d7dc3dfda7ce2ed",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-qgc-approach.jpg": {
+      "kind": "qgc",
+      "bytes": 394567,
+      "sha256": "e3fcc3a463c4356f12b894c3117518d7bf62dfe2bc76abab0598355af0e1431e",
+      "run": "fwqgc02",
+      "original": "screens/wing-166.png",
+      "unix_ms": 1798736094435,
+      "png_sha256": "ae3ede4801b476ab8fa0d4b6e392d048e9349d0ab619075ad3183a8399aa8b19",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-complete.jpg": {
+      "kind": "qgc",
+      "bytes": 356434,
+      "sha256": "831a86d90646a76604ed323804c206ca2614e4ac9cdbd3952d3e2cda8645a803",
+      "run": "fwqgc02",
+      "original": "screens/disarmed.png",
+      "unix_ms": 1798736112648,
+      "png_sha256": "635f53eac18a4482ce540ef823c2122d7223bb604f64c525f0c1769d104d0bdc",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-local-orbit.jpg": {
+      "kind": "qgc",
+      "bytes": 460220,
+      "sha256": "5fa645277d0a1c3ec23c7a686a31a64f510fa9f5a21d5ceafab721ad065baeca",
+      "run": "fwqgc01",
+      "original": "gui/11-returning-leg.png",
+      "unix_ms": 1798732451533,
+      "png_sha256": "26befbd9b1a76ddb1ac82df3abd476de2e1d3077fdb0358ce0fdc7c3b532d96f",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-local-plan.jpg": {
+      "kind": "qgc",
+      "bytes": 458681,
+      "sha256": "2e0e5faba62c3034d00ac2efaecf434d3cc141638f060725e559089bbcc4e8a6",
+      "run": "fwqgc01",
+      "original": "gui/06-route.png",
+      "unix_ms": 1798732322840,
+      "png_sha256": "a012e01b4d4d27b3baf8ff2fe9c09896e976c9e8c22593b9211282539a3b508a",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-low.jpg": {
+      "kind": "qgc",
+      "bytes": 488993,
+      "sha256": "8fb47d709b60cc0162de828844a235f1e2692b31a34ed6ccc8eb7775b2a35e59",
+      "run": "fwqgc02",
+      "original": "screens/wing-174.png",
+      "unix_ms": 1798736102436,
+      "png_sha256": "830c9c585d8702d3c3bcb92822484864bcacb46a573015f38ea473fedfe73ead",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-orbit.jpg": {
+      "kind": "qgc",
+      "bytes": 359247,
+      "sha256": "fdeee0c689f2afc177fc139e0f3fef856620e84e084e07e72cc110d4a097103a",
+      "run": "fwqgc02",
+      "original": "screens/after-arm-12.png",
+      "unix_ms": 1798735967307,
+      "png_sha256": "cd8dfd3cb7cd67ccdbf33733d5cdd1085155b28720ce4892f71881c1d936c513",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-rollout.jpg": {
+      "kind": "qgc",
+      "bytes": 489152,
+      "sha256": "8c02043800b7464170c33d29f6e4d82cd0bfd255fa425c0575331720a4b19a79",
+      "run": "fwqgc02",
+      "original": "screens/wing-176.png",
+      "unix_ms": 1798736104437,
+      "png_sha256": "91e5de48ed7d1ccb8167c3a51c7950814733cb16d9bf732c83ef24d3fa2f66c8",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-route.jpg": {
+      "kind": "qgc",
+      "bytes": 134319,
+      "sha256": "c7962e248c5e7c0bec298c359bd391533a394f7f6a4744ad7f32eb5283b85b99",
+      "run": "fwqgc02",
+      "original": "gui/04-route.png",
+      "unix_ms": 1798735809594,
+      "png_sha256": "a15843f793b1831a0e8250581d2f7e45d66a64cfd255089630554bd7c9d182cb",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-start.jpg": {
+      "kind": "qgc",
+      "bytes": 471490,
+      "sha256": "65c4745c69f5d630717062e6063cd708981c88899b3dff2d80100e8da6817f29",
+      "run": "fwqgc02",
+      "original": "gui/08-pressed.png",
+      "unix_ms": 1798735914803,
+      "png_sha256": "ababc693929972dce0425fc62a87a0f90dc2e4646c100f92a9c4513dfe341735",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-qgc-upload.jpg": {
+      "kind": "qgc",
+      "bytes": 445550,
+      "sha256": "0921569df26883846859b75a097d23eb6ef4c10aa4f4a4ce5bb8435625c2e220",
+      "run": "fwqgc02",
+      "original": "gui/05-upload.png",
+      "unix_ms": 1798735861828,
+      "png_sha256": "d4f8d3763a93f944a414b2f8089c5d270f3234a9c93cd7cb5e98e29a0aa57a7b",
+      "width": 1440,
+      "height": 900
+    },
+    "kestrel-e-rail.jpg": {
+      "kind": "bevy",
+      "bytes": 251595,
+      "sha256": "c9c767da60f0c89aba96d8dd8e88806786f1055c80a4df8f19fb7b6a405d63de",
+      "run": "fwqgc02",
+      "capture": "mission091",
+      "frame": 0,
+      "sheet_label": "Rail launch",
+      "log_s": 1.8,
+      "elapsed_s": 1.8,
+      "position_ned_m": [
+        0.0,
+        4.9635,
+        -2.105
+      ],
+      "tick": 450,
+      "png_sha256": "e82dda226c1b9dbce5976d41343a7cd5254312206de634b437abbcd4a92d36f3",
+      "width": 1280,
+      "height": 720
+    },
+    "kestrel-e-touchdown.jpg": {
+      "kind": "bevy",
+      "bytes": 248298,
+      "sha256": "f21b9123a0da3d4a3d1d2f3fe54ad0849cc946d28222811b755ac83b866cca7c",
+      "run": "fwqgc02",
+      "capture": "recovery25",
+      "frame": 200,
+      "sheet_label": "Belly touchdown",
+      "log_s": 175.732,
+      "elapsed_s": 175.732,
+      "position_ned_m": [
+        -79.9414,
+        136.1525,
+        -0.0968
+      ],
+      "tick": 43933,
+      "png_sha256": "cdc253c28e29249d628a4dba60c4c308423c2a4faa2e525d9526bcdc88a2a367",
+      "width": 1280,
+      "height": 720
+    },
+    "results.json": {
+      "kind": "results",
+      "bytes": 45131,
+      "sha256": "23f07e89b6a1ae2ed25a57a3ee815913a156b61dbf462ca148af8d0b45152fc7"
+    },
+    "traces/fwqgc02/Kestrel-E.plan": {
+      "kind": "trace",
+      "bytes": 3520,
+      "sha256": "d94b8b90a914e5511ab1176d395c89685fe594c46d4f5b0a8bbfb2d31bd5b823",
+      "run": "fwqgc02",
+      "original": "flight/Kestrel-E.plan"
+    },
+    "traces/fwqgc02/controls.csv": {
+      "kind": "trace",
+      "bytes": 5127846,
+      "sha256": "2a829d0cde1889630b5110277eda61e6df3ec6ee251978bbf477f99dbe92cf83",
+      "run": "fwqgc02",
+      "original": "flight/controls.csv"
+    },
+    "traces/fwqgc02/final-status.txt": {
+      "kind": "trace",
+      "bytes": 377,
+      "sha256": "8e26719c4cf76fb6d8c9922a73e4f27a74e4c190dc11d6c9ae742ad67e81800a",
+      "run": "fwqgc02",
+      "original": "flight/final-status.txt"
+    },
+    "traces/fwqgc02/finish.txt": {
+      "kind": "trace",
+      "bytes": 400,
+      "sha256": "38456f4428c1f9dbb28343dc1c74d6180f55a7b901921a4987ff3a5ab0c99f1a",
+      "run": "fwqgc02",
+      "original": "flight/finish.txt"
+    },
+    "traces/fwqgc02/flight.csv": {
+      "kind": "trace",
+      "bytes": 20593362,
+      "sha256": "f0796ea44c3f7a4159f9dbde5a31a964b3f174210ab5dd4bec3589bc964e1fa4",
+      "run": "fwqgc02",
+      "original": "flight/flight.csv"
+    },
+    "traces/fwqgc02/params.txt": {
+      "kind": "trace",
+      "bytes": 35631,
+      "sha256": "55f7234dcbcdfb449ac4bad838c937bb7deaf0dc84dd5935cd4c32d8c5d12d91",
+      "run": "fwqgc02",
+      "original": "flight/params.txt"
+    },
+    "traces/fwqgc02/powered.json": {
+      "kind": "trace",
+      "bytes": 1119,
+      "sha256": "0fb8de3402857cfe242b8622ffdc87b7ae0b74e6ceca54eb0c18261f968b48a6",
+      "run": "fwqgc02",
+      "original": "powered.json"
+    },
+    "traces/fwqgc02/preflight.txt": {
+      "kind": "trace",
+      "bytes": 5816,
+      "sha256": "e0068ab0b0fd1cbaae5cd913ca6d959980a9abfbbc13abd2cc00b8bf5b11b331",
+      "run": "fwqgc02",
+      "original": "flight/preflight.txt"
+    },
+    "traces/fwqgc02/release.json": {
+      "kind": "trace",
+      "bytes": 1024,
+      "sha256": "e4aeaeee7054466d7a9e7e25453691e0b3bbfad7355a57a88e10d0498aed5883",
+      "run": "fwqgc02",
+      "original": "flight/release.json"
+    },
+    "traces/fwqgc02/site.txt": {
+      "kind": "trace",
+      "bytes": 3733,
+      "sha256": "63b963b8d292b75813f82235f2dba1c22e09c83443e939c54437073e24986417",
+      "run": "fwqgc02",
+      "original": "flight/site.txt"
+    },
+    "traces/xqgc01/X500-Box60.plan": {
+      "kind": "trace",
+      "bytes": 12042,
+      "sha256": "44ccbd408996345cbef2618462eb47ae704932a4d04dada5d8ff858508af1e29",
+      "run": "xqgc01",
+      "original": "X500-Box60.plan"
+    },
+    "traces/xqgc01/final-status.txt": {
+      "kind": "trace",
+      "bytes": 378,
+      "sha256": "a610272a42953a4acd4ffbdd8e9849fa4f30974488dd5a49bfe6cef47f4ccf9f",
+      "run": "xqgc01",
+      "original": "final-status.txt"
+    },
+    "traces/xqgc01/finish.txt": {
+      "kind": "trace",
+      "bytes": 405,
+      "sha256": "91174cf5559296db52f0096749d265d9b66ec17074b8a779d3f13a3029222ae8",
+      "run": "xqgc01",
+      "original": "finish.txt"
+    },
+    "traces/xqgc01/orbit.csv": {
+      "kind": "trace",
+      "bytes": 50316,
+      "sha256": "ac69a2e64be990cb4cb7a99fb1138fb619d6c39bb1f8f7c2d52c995cb73db961",
+      "run": "xqgc01",
+      "original": "orbit.csv"
+    },
+    "traces/xqgc01/params.txt": {
+      "kind": "trace",
+      "bytes": 35300,
+      "sha256": "3840385205ae962d30dc82b48062203e0f284fda9a092a15564cd94442fbf813",
+      "run": "xqgc01",
+      "original": "params.txt"
+    },
+    "traces/xqgc01/preflight.txt": {
+      "kind": "trace",
+      "bytes": 5825,
+      "sha256": "d2026829cd89202488da894a9b30f935fd2aa83860ed3bae477110336f8f853a",
+      "run": "xqgc01",
+      "original": "preflight.txt"
+    },
+    "traces/xqgc01/site.txt": {
+      "kind": "trace",
+      "bytes": 4664,
+      "sha256": "aafaa870b609238badf6d2f982b743fae3f17a328d3758df5e908374a13063c1",
+      "run": "xqgc01",
+      "original": "site.txt"
+    },
+    "traces/xqgc01/x500.json": {
+      "kind": "trace",
+      "bytes": 4420,
+      "sha256": "f8807bd5af24c925852479ef6024f27db76471e30a3c880101d2b3c1f6885669",
+      "run": "xqgc01",
+      "original": "x500.json"
+    },
+    "traces/xqgc01/x500_gps.csv": {
+      "kind": "trace",
+      "bytes": 1662066,
+      "sha256": "0a70aa305725c32526513550d45f57f424823c189657dc1b30fe81ca8296fb0c",
+      "run": "xqgc01",
+      "original": "logs/x500_gps.csv"
+    },
+    "x500-box.jpg": {
+      "kind": "bevy",
+      "bytes": 376336,
+      "sha256": "ed5bd0cc5cf7d592603a9139f1d951aac197b59b4c7639ec48512b28b75475aa",
+      "run": "xqgc01",
+      "capture": "mission091",
+      "frame": 3,
+      "sheet_label": "Box pattern",
+      "log_s": 275.9,
+      "elapsed_s": 95.484,
+      "position_ned_m": [
+        87.4158,
+        0.2322,
+        -60.241
+      ],
+      "tick": 68975,
+      "png_sha256": "cb2d2711af3dc0e4568386e5387941f7e625ce2f2640d7036d907dcc246459dd",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-descent.jpg": {
+      "kind": "bevy",
+      "bytes": 415151,
+      "sha256": "90fb0d0c2ddba0e1d3c0d082b7943444c13b6469b742e3c6cec460eec7316d31",
+      "run": "xqgc01",
+      "capture": "touchdown25",
+      "frame": 0,
+      "sheet_label": "Final descent",
+      "log_s": 389.14,
+      "elapsed_s": 208.724,
+      "position_ned_m": [
+        0.088,
+        -0.0179,
+        -4.1074
+      ],
+      "tick": 97285,
+      "png_sha256": "aeebed93165c0421dccb7893b6734ffee9c902549cde44cbda4127bcabe4c008",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-disarmed.jpg": {
+      "kind": "bevy",
+      "bytes": 358398,
+      "sha256": "95919fa782c41744b7f023f920cea3607fcc13d0d90e874dc23464bfdec618a3",
+      "run": "xqgc01",
+      "capture": "touchdown25",
+      "frame": 284,
+      "sheet_label": "Disarmed",
+      "log_s": 400.5,
+      "elapsed_s": 220.084,
+      "position_ned_m": [
+        0.064,
+        -0.016,
+        -0.2308
+      ],
+      "tick": 100125,
+      "png_sha256": "2c558bf595bacdf2f3e8623ac278ac2499b5e2ae275d15636b10bf269605360c",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-full.mp4": {
+      "kind": "video",
+      "bytes": 92284605,
+      "sha256": "48daab9a9d550f13357972011a54258eb281d27bca87f97cf4f4a8a6b1bfa3cf",
+      "run": "xqgc01",
+      "capture": "full25",
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "25/1",
+      "duration": "228.120000",
+      "nb_read_frames": "5703",
+      "clip": "full",
+      "embedded_chapters": true,
+      "first_log_s": 178.42,
+      "last_log_s": 406.5,
+      "first_tick": 44605,
+      "last_tick": 101625,
+      "step_ticks": 10,
+      "markers": [
+        {
+          "label": "Before arming",
+          "event_log_s": 178.42,
+          "frame": 0,
+          "video_s": 0.0,
+          "frame_log_s": 178.42
+        },
+        {
+          "label": "Motors armed",
+          "event_log_s": 180.44,
+          "frame": 51,
+          "video_s": 2.04,
+          "frame_log_s": 180.46
+        },
+        {
+          "label": "Vertical takeoff",
+          "event_log_s": 183.456,
+          "frame": 126,
+          "video_s": 5.04,
+          "frame_log_s": 183.46
+        },
+        {
+          "label": "Orbit entry",
+          "event_log_s": 206.924,
+          "frame": 713,
+          "video_s": 28.52,
+          "frame_log_s": 206.94
+        },
+        {
+          "label": "Continuous orbit",
+          "event_log_s": 208.412,
+          "frame": 750,
+          "video_s": 30.0,
+          "frame_log_s": 208.42
+        },
+        {
+          "label": "Box pattern",
+          "event_log_s": 259.24,
+          "frame": 2021,
+          "video_s": 80.84,
+          "frame_log_s": 259.26
+        },
+        {
+          "label": "Return to launch",
+          "event_log_s": 346.036,
+          "frame": 4191,
+          "video_s": 167.64,
+          "frame_log_s": 346.06
+        },
+        {
+          "label": "Final descent",
+          "event_log_s": 349.232,
+          "frame": 4271,
+          "video_s": 170.84,
+          "frame_log_s": 349.26
+        },
+        {
+          "label": "First contact · bounces",
+          "event_log_s": 394.94,
+          "frame": 5413,
+          "video_s": 216.52,
+          "frame_log_s": 394.94
+        },
+        {
+          "label": "Sustained contact",
+          "event_log_s": 396.552,
+          "frame": 5454,
+          "video_s": 218.16,
+          "frame_log_s": 396.58
+        },
+        {
+          "label": "PX4 confirms landing",
+          "event_log_s": 397.476,
+          "frame": 5477,
+          "video_s": 219.08,
+          "frame_log_s": 397.5
+        },
+        {
+          "label": "Auto-disarm",
+          "event_log_s": 399.516,
+          "frame": 5528,
+          "video_s": 221.12,
+          "frame_log_s": 399.54
+        }
+      ],
+      "input_bgra_digests_sha256": "fb8fa1fd14c90b6c07673da3ff4fe1ca4a01d13bd796af55df64560bc9eaf875"
+    },
+    "x500-ground.jpg": {
+      "kind": "bevy",
+      "bytes": 354981,
+      "sha256": "619507f9167f76b855ad0f555e3e5b02bd0773460860e82f818a561cf84587c4",
+      "run": "xqgc01",
+      "capture": "touchdown25",
+      "frame": 211,
+      "sheet_label": "PX4 confirms landing",
+      "log_s": 397.58,
+      "elapsed_s": 217.164,
+      "position_ned_m": [
+        0.064,
+        -0.017,
+        -0.2313
+      ],
+      "tick": 99395,
+      "png_sha256": "4d84ae06176d443d9a756901e52f1ce10e5864b98ef2c74a3208536cdb44197a",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-landing.jpg": {
+      "kind": "sheet",
+      "bytes": 964272,
+      "sha256": "4247d2d0895c80b6b37a646a4b493502d712ab7ec4d4d2daa9ab4ee9fa829a92",
+      "run": "xqgc01",
+      "images": [
+        "x500-descent.jpg",
+        "x500-low.jpg",
+        "x500-ground.jpg",
+        "x500-disarmed.jpg"
+      ],
+      "width": 1928,
+      "height": 1267
+    },
+    "x500-landing.mp4": {
+      "kind": "video",
+      "bytes": 16470167,
+      "sha256": "3295f5c87fbb4fec2d2a9bbbdcf0dd19e7809608bb3ca2d21afdde2d5098c9c8",
+      "run": "xqgc01",
+      "capture": "touchdown25",
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "25/1",
+      "duration": "12.000000",
+      "nb_read_frames": "300",
+      "clip": "landing",
+      "embedded_chapters": false,
+      "first_log_s": 389.14,
+      "last_log_s": 401.1,
+      "first_tick": 97285,
+      "last_tick": 100275,
+      "step_ticks": 10,
+      "markers": [
+        {
+          "label": "Final descent",
+          "event_log_s": null,
+          "frame": 0,
+          "video_s": 0.0,
+          "frame_log_s": 389.14
+        },
+        {
+          "label": "First contact · bounces",
+          "event_log_s": 394.94,
+          "frame": 145,
+          "video_s": 5.8,
+          "frame_log_s": 394.94
+        },
+        {
+          "label": "Sustained contact",
+          "event_log_s": 396.552,
+          "frame": 186,
+          "video_s": 7.44,
+          "frame_log_s": 396.58
+        },
+        {
+          "label": "PX4 confirms landing",
+          "event_log_s": 397.476,
+          "frame": 209,
+          "video_s": 8.36,
+          "frame_log_s": 397.5
+        },
+        {
+          "label": "Auto-disarm",
+          "event_log_s": 399.516,
+          "frame": 260,
+          "video_s": 10.4,
+          "frame_log_s": 399.54
+        }
+      ],
+      "input_png_digests_sha256": "03cceb92b0f60880b94d70b44f97a362adf416127eff9ab42ad3b1c19f79a233"
+    },
+    "x500-low.jpg": {
+      "kind": "bevy",
+      "bytes": 352490,
+      "sha256": "c2fafd86d4993f0f0d55d1ab527a627699d9b2ae1ad91de91a761f6ff9d172c1",
+      "run": "xqgc01",
+      "capture": "touchdown25",
+      "frame": 145,
+      "sheet_label": "First contact",
+      "log_s": 394.94,
+      "elapsed_s": 214.524,
+      "position_ned_m": [
+        0.031,
+        -0.021,
+        -0.227
+      ],
+      "tick": 98735,
+      "png_sha256": "dcdb20b9561570503841314122a795907b4619d820e8abe4680102f044e47ca3",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-mission.jpg": {
+      "kind": "sheet",
+      "bytes": 882169,
+      "sha256": "310007685cf6333dc179b19b4351882952cf7923be933c63c91a1999100f795f",
+      "run": "xqgc01",
+      "images": [
+        "x500-takeoff.jpg",
+        "x500-orbit.jpg",
+        "x500-box.jpg",
+        "x500-rtl.jpg"
+      ],
+      "width": 1928,
+      "height": 1267
+    },
+    "x500-orbit.jpg": {
+      "kind": "bevy",
+      "bytes": 334187,
+      "sha256": "30e81f201689f4706f379f2cd244684aba2412377ef2e05a500e143c9706de62",
+      "run": "xqgc01",
+      "capture": "mission091",
+      "frame": 1,
+      "sheet_label": "Continuous orbit",
+      "log_s": 215.9,
+      "elapsed_s": 35.484,
+      "position_ned_m": [
+        25.2755,
+        13.3191,
+        -59.485
+      ],
+      "tick": 53975,
+      "png_sha256": "6d6d2d42896e95ca92811b91989feff72eb635da144c323fa6408a2f8e1858a7",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-qgc-armed.jpg": {
+      "kind": "qgc",
+      "bytes": 294355,
+      "sha256": "549cc4ce3da55383db90169e5628efbc3fdf3b02e22ede597edf0e8ac1ae4aa5",
+      "run": "xqgc01",
+      "original": "gui/09-released.png",
+      "unix_ms": 1798731807768,
+      "png_sha256": "eda4b57d25d11fce810470a6820c41721b790e4e884ddb82abf3f8e90c0999a3",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-box.jpg": {
+      "kind": "qgc",
+      "bytes": 296974,
+      "sha256": "03c08c77b4618367dff8885ac794481e31a1e67bbe5e5f7939c2624a6a74aac8",
+      "run": "xqgc01",
+      "original": "screens/after-arm-18.png",
+      "unix_ms": 1798731923819,
+      "png_sha256": "9e745449bbc0b243088f078db0e9b50868b5dfb80ffee35c88d99dc21e3eb920",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-complete.jpg": {
+      "kind": "qgc",
+      "bytes": 237769,
+      "sha256": "3fc14d921cc3974cc4bbde5811da3a05a0bbe429f3a541b3da2d136e1322af43",
+      "run": "xqgc01",
+      "original": "screens/disarmed.png",
+      "unix_ms": 1798732040717,
+      "png_sha256": "aae5eb520f5eb49bcfea8568e7c94d3598bf23dafd092068aae3a8c4036e10ce",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-orbit.jpg": {
+      "kind": "qgc",
+      "bytes": 299672,
+      "sha256": "f1f84737d2f58976003e5b650729d33f98c561d26ece0b98e40d18ca18db4f7e",
+      "run": "xqgc01",
+      "original": "gui/11-orbit-view.png",
+      "unix_ms": 1798731882058,
+      "png_sha256": "b2f87777b0b37ba5f2bc3afdc803bf13c646c0e91ecae13e73a9c91f24ef7212",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-rtl.jpg": {
+      "kind": "qgc",
+      "bytes": 297658,
+      "sha256": "d68c3fed095200df13eb1cc0cd6ee0e73ac95dd4b095ac98345bd41fff1e243f",
+      "run": "xqgc01",
+      "original": "screens/after-arm-25.png",
+      "unix_ms": 1798732030971,
+      "png_sha256": "2c809707a156da98254d57669b85942317a54c332248745638694e9f0eac716d",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-start.jpg": {
+      "kind": "qgc",
+      "bytes": 296936,
+      "sha256": "5987c60828de07dacdb5e2524e641391b8769dc32ad120670f2847dbb826bb54",
+      "run": "xqgc01",
+      "original": "gui/08-pressed.png",
+      "unix_ms": 1798731806206,
+      "png_sha256": "283e2d07e6ecf3fb3293b4f59ebfed38d17579ba2016dde791073e5f9c2120c3",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-qgc-upload.jpg": {
+      "kind": "qgc",
+      "bytes": 331664,
+      "sha256": "e4d9c736ee337383be95312a82e3ac46edb0262b485006c23b7de1324f246127",
+      "run": "xqgc01",
+      "original": "gui/05-upload.png",
+      "unix_ms": 1798731745523,
+      "png_sha256": "d4b7f4736213730021881d9f785557274ec4d307a441904c41cac58b249a70b7",
+      "width": 1440,
+      "height": 900
+    },
+    "x500-rtl.jpg": {
+      "kind": "bevy",
+      "bytes": 343718,
+      "sha256": "6e2cb166397c6984cbc6c49306fc6f59d669ff01e91234585563f2f1b69495b5",
+      "run": "xqgc01",
+      "capture": "mission091",
+      "frame": 6,
+      "sheet_label": "Return to launch",
+      "log_s": 365.9,
+      "elapsed_s": 185.484,
+      "position_ned_m": [
+        0.079,
+        -0.0525,
+        -35.448
+      ],
+      "tick": 91475,
+      "png_sha256": "e4e12c19f9599904fa66557b4d597f06a2c51e66fb4f830acc815b7913ad3486",
+      "width": 1280,
+      "height": 720
+    },
+    "x500-takeoff.jpg": {
+      "kind": "bevy",
+      "bytes": 381022,
+      "sha256": "64ff86f1015911f352c76f4af8275d006cfd407e957fab0c3e3234907e1d5a49",
+      "run": "xqgc01",
+      "capture": "mission091",
+      "frame": 0,
+      "sheet_label": "Vertical takeoff",
+      "log_s": 185.9,
+      "elapsed_s": 5.484,
+      "position_ned_m": [
+        -0.008,
+        -0.06,
+        -4.305
+      ],
+      "tick": 46475,
+      "png_sha256": "02bb33853d54da535854e70aaa156f7c01fe428e2dc48b1ef0f985cbaa9b4658",
+      "width": 1280,
+      "height": 720
+    }
+  }
+}

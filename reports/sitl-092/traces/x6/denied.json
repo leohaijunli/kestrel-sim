@@ -1,0 +1,115 @@
+{
+  "serial": 562,
+  "monitor_only": false,
+  "now_ms": 113842,
+  "paused_tick": null,
+  "px_ms": 112974,
+  "gcs_ms": 113206,
+  "vehicle_type": 2,
+  "mode": [
+    4,
+    4
+  ],
+  "armed": false,
+  "health_ms": 112978,
+  "imu": true,
+  "prearm": false,
+  "gps_healthy": true,
+  "gps_ms": 113773,
+  "fix": 3,
+  "satellites": 10,
+  "ekf_ms": 111978,
+  "flags": 959,
+  "origin": [
+    48.5561402,
+    -123.3819401,
+    19.302
+  ],
+  "home": [
+    48.5561401,
+    -123.3819398,
+    19.34
+  ],
+  "local_ms": 113829,
+  "local": [
+    -0.045754515,
+    0.016234348,
+    -0.0651207
+  ],
+  "global_ms": 113829,
+  "global": [
+    48.5561397,
+    -123.3819398,
+    19.367
+  ],
+  "mission": 0,
+  "upload": {
+    "count": 31,
+    "result": 0
+  },
+  "arm": {
+    "sent_ms": 110005,
+    "confirmation": 255,
+    "force": false,
+    "result": 1,
+    "ack_ms": 112013,
+    "armed_ms": null,
+    "disarmed_ms": null
+  },
+  "status_text": "Arming denied: Resolve system health failures first",
+  "rejection": "Arm auth: No response",
+  "rejection_ms": 112017,
+  "hil_ms": 113842,
+  "hil": {
+    "sensor_us": 113840000,
+    "reply_us": 113836000,
+    "armed": false,
+    "truth_us": 5000,
+    "accepted": 27657,
+    "rejected": 3,
+    "waits": 27633,
+    "holds": 0,
+    "misses": 0,
+    "max_wait_us": 25661,
+    "stalled": false,
+    "rates": {
+      "sensor": {
+        "hz": 250.0,
+        "gap_us": [
+          4000,
+          4000
+        ],
+        "gap_counts": [
+          250,
+          0
+        ]
+      },
+      "gps": {
+        "hz": 30.0,
+        "gap_us": [
+          32000,
+          36000
+        ],
+        "gap_counts": [
+          20,
+          10
+        ]
+      },
+      "truth": {
+        "hz": 200.0,
+        "gap_us": [
+          4000,
+          8000
+        ],
+        "gap_counts": [
+          150,
+          50
+        ]
+      },
+      "rtf": 1.0000610797305056,
+      "peak_jitter_us": 142
+    }
+  },
+  "qgc_restart_allowed": true,
+  "issue": "Denied"
+}

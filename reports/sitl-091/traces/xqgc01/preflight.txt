@@ -1,0 +1,201 @@
+INFO  [commander] Disarmed
+INFO  [commander] prearm safety: Off
+INFO  [commander] navigation mode: Hold
+INFO  [commander] user intended navigation mode: Hold
+INFO  [commander] in failsafe: no
+commander: cycle: 14435 events, 8000us elapsed, 0.55us avg, min 0us max 8000us 66.586us rms
+commander: preflight check: 1605 events, 0us elapsed, 0.00us avg, min 0us max 0us 0.000us rms
+
+TOPIC: mission_result
+ mission_result
+    timestamp: 121548000 (57.403999 seconds ago)
+    mission_id: 3787699665
+    geofence_id: 0
+    home_position_counter: 2
+    seq_reached: -1
+    seq_current: 0
+    seq_total: 31
+    item_changed_index: 0
+    item_do_jump_remaining: 0
+    valid: True
+    warning: False
+    finished: False
+    failure: False
+    item_do_jump_changed: False
+    execution_mode: 0
+
+INFO  [commander] Preflight check: OK
+
+TOPIC: telemetry_status 4 instances
+
+Instance 0:
+ telemetry_status
+    timestamp: 178668000 (0.344000 seconds ago)
+    data_rate: 4000000.00000
+    rate_multiplier: 1.00000
+    tx_rate_avg: 17103.58594
+    tx_error_rate_avg: 0.00000
+    tx_message_count: 66574
+    tx_buffer_overruns: 0
+    rx_rate_avg: 20.91634
+    rx_message_count: 279
+    rx_message_lost_count: 0
+    rx_buffer_overruns: 0
+    rx_parse_errors: 0
+    rx_packet_drop_count: 0
+    rx_message_lost_rate: 0.00000
+    type: 0
+    mode: 0
+    flow_control: False
+    forwarding: True
+    mavlink_v2: True
+    ftp: True
+    streams: 63
+    heartbeat_type_antenna_tracker: False
+    heartbeat_type_gcs: True
+    heartbeat_type_onboard_controller: False
+    heartbeat_type_gimbal: False
+    heartbeat_type_adsb: False
+    heartbeat_type_flarm: False
+    heartbeat_type_camera: False
+    heartbeat_type_parachute: False
+    heartbeat_type_open_drone_id: False
+    heartbeat_component_telemetry_radio: False
+    heartbeat_component_log: False
+    heartbeat_component_osd: False
+    heartbeat_component_vio: False
+    heartbeat_component_pairing_manager: False
+    heartbeat_component_udp_bridge: False
+    heartbeat_component_uart_bridge: False
+    open_drone_id_system_healthy: False
+    parachute_system_healthy: False
+
+
+Instance 1:
+ telemetry_status
+    timestamp: 178108000 (0.904000 seconds ago)
+    data_rate: 4000000.00000
+    rate_multiplier: 1.00000
+    tx_rate_avg: 26662.35156
+    tx_error_rate_avg: 0.00000
+    tx_message_count: 76839
+    tx_buffer_overruns: 0
+    rx_rate_avg: 0.00000
+    rx_message_count: 0
+    rx_message_lost_count: 0
+    rx_buffer_overruns: 0
+    rx_parse_errors: 0
+    rx_packet_drop_count: 0
+    rx_message_lost_rate: 0.00000
+    type: 0
+    mode: 2
+    flow_control: False
+    forwarding: True
+    mavlink_v2: True
+    ftp: True
+    streams: 64
+    heartbeat_type_antenna_tracker: False
+    heartbeat_type_gcs: False
+    heartbeat_type_onboard_controller: False
+    heartbeat_type_gimbal: False
+    heartbeat_type_adsb: False
+    heartbeat_type_flarm: False
+    heartbeat_type_camera: False
+    heartbeat_type_parachute: False
+    heartbeat_type_open_drone_id: False
+    heartbeat_component_telemetry_radio: False
+    heartbeat_component_log: False
+    heartbeat_component_osd: False
+    heartbeat_component_vio: False
+    heartbeat_component_pairing_manager: False
+    heartbeat_component_udp_bridge: False
+    heartbeat_component_uart_bridge: False
+    open_drone_id_system_healthy: False
+    parachute_system_healthy: False
+
+
+Instance 2:
+ telemetry_status
+    timestamp: 178184000 (0.828000 seconds ago)
+    data_rate: 4000.00000
+    rate_multiplier: 0.12091
+    tx_rate_avg: 4401.39453
+    tx_error_rate_avg: 0.00000
+    tx_message_count: 14386
+    tx_buffer_overruns: 0
+    rx_rate_avg: 0.00000
+    rx_message_count: 0
+    rx_message_lost_count: 0
+    rx_buffer_overruns: 0
+    rx_parse_errors: 0
+    rx_packet_drop_count: 0
+    rx_message_lost_rate: 0.00000
+    type: 0
+    mode: 2
+    flow_control: False
+    forwarding: True
+    mavlink_v2: True
+    ftp: True
+    streams: 64
+    heartbeat_type_antenna_tracker: False
+    heartbeat_type_gcs: False
+    heartbeat_type_onboard_controller: False
+    heartbeat_type_gimbal: False
+    heartbeat_type_adsb: False
+    heartbeat_type_flarm: False
+    heartbeat_type_camera: False
+    heartbeat_type_parachute: False
+    heartbeat_type_open_drone_id: False
+    heartbeat_component_telemetry_radio: False
+    heartbeat_component_log: False
+    heartbeat_component_osd: False
+    heartbeat_component_vio: False
+    heartbeat_component_pairing_manager: False
+    heartbeat_component_udp_bridge: False
+    heartbeat_component_uart_bridge: False
+    open_drone_id_system_healthy: False
+    parachute_system_healthy: False
+
+
+Instance 3:
+ telemetry_status
+    timestamp: 178232000 (0.780000 seconds ago)
+    data_rate: 400000.00000
+    rate_multiplier: 1.00000
+    tx_rate_avg: 1337.64941
+    tx_error_rate_avg: 0.00000
+    tx_message_count: 3896
+    tx_buffer_overruns: 0
+    rx_rate_avg: 0.00000
+    rx_message_count: 0
+    rx_message_lost_count: 0
+    rx_buffer_overruns: 0
+    rx_parse_errors: 0
+    rx_packet_drop_count: 0
+    rx_message_lost_rate: 0.00000
+    type: 0
+    mode: 10
+    flow_control: False
+    forwarding: True
+    mavlink_v2: True
+    ftp: True
+    streams: 5
+    heartbeat_type_antenna_tracker: False
+    heartbeat_type_gcs: False
+    heartbeat_type_onboard_controller: False
+    heartbeat_type_gimbal: False
+    heartbeat_type_adsb: False
+    heartbeat_type_flarm: False
+    heartbeat_type_camera: False
+    heartbeat_type_parachute: False
+    heartbeat_type_open_drone_id: False
+    heartbeat_component_telemetry_radio: False
+    heartbeat_component_log: False
+    heartbeat_component_osd: False
+    heartbeat_component_vio: False
+    heartbeat_component_pairing_manager: False
+    heartbeat_component_udp_bridge: False
+    heartbeat_component_uart_bridge: False
+    open_drone_id_system_healthy: False
+    parachute_system_healthy: False
+

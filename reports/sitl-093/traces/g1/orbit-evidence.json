@@ -1,0 +1,62 @@
+{
+  "source": [
+    253,
+    191
+  ],
+  "target": [
+    1,
+    1
+  ],
+  "site": {
+    "lat_deg": 48.55614,
+    "lon_deg": -123.38194
+  },
+  "home_e7": [
+    485561401,
+    -1233819400,
+    19380
+  ],
+  "events": [
+    {
+      "event": "orbit_trigger_seq",
+      "seq": 2,
+      "mono_ns": 102579228632
+    },
+    {
+      "event": "do_orbit_send",
+      "radius_m": 30.0,
+      "velocity_mps": 3.85,
+      "center_lat_e7": 485561400,
+      "center_lon_e7": -1233815328,
+      "alt_msl_m": 79.38,
+      "mono_ns": 102579243786
+    },
+    {
+      "event": "command_ack",
+      "command": 34,
+      "result": 0,
+      "mono_ns": 102594896850
+    },
+    {
+      "event": "orbit_start",
+      "boot_ms": 47228,
+      "radius_m": 30.060445152919808,
+      "mono_ns": 103987603759
+    },
+    {
+      "event": "orbit_complete",
+      "boot_ms": 96428,
+      "progress_deg": 360.0279188472793,
+      "mono_ns": 153219796757
+    },
+    {
+      "event": "mission_resume_seq",
+      "seq": 26,
+      "mono_ns": 153903383669
+    },
+    {
+      "event": "mode_auto_mission",
+      "mono_ns": 153916593921
+    }
+  ]
+}

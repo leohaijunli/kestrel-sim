@@ -315,19 +315,25 @@ pub fn find_bridge_script() -> Result<PathBuf, String> {
         ));
     }
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
-        candidates.push(Path::new(dir).join("python").join("jsbsim_bridge.py"));
-    }
-    if let Ok(cwd) = env::current_dir() {
-        candidates.push(cwd.join("python").join("jsbsim_bridge.py"));
+    if let Some(home) = env::var_os("KESTREL_HOME") {
+        candidates.push(PathBuf::from(home).join("python").join("jsbsim_bridge.py"));
     }
     if let Ok(exe) = env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("python").join("jsbsim_bridge.py"));
             if let Some(parent) = dir.parent() {
                 candidates.push(parent.join("python").join("jsbsim_bridge.py"));
+                if let Some(grand) = parent.parent() {
+                    candidates.push(grand.join("python").join("jsbsim_bridge.py"));
+                }
             }
         }
+    }
+    if let Ok(cwd) = env::current_dir() {
+        candidates.push(cwd.join("python").join("jsbsim_bridge.py"));
+    }
+    if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
+        candidates.push(Path::new(dir).join("python").join("jsbsim_bridge.py"));
     }
     for c in &candidates {
         if c.is_file() {
@@ -356,11 +362,11 @@ pub fn find_python() -> Result<PathBuf, String> {
         ));
     }
     let mut roots: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
-        roots.push(PathBuf::from(dir));
+    if let Some(home) = env::var_os("KESTREL_HOME") {
+        roots.push(PathBuf::from(home));
     }
-    if let Ok(cwd) = env::current_dir() {
-        roots.push(cwd);
+    if let Some(user) = env::var_os("KESTREL_USER_DIR") {
+        roots.push(PathBuf::from(user));
     }
     if let Ok(exe) = env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -372,6 +378,12 @@ pub fn find_python() -> Result<PathBuf, String> {
                 }
             }
         }
+    }
+    if let Ok(cwd) = env::current_dir() {
+        roots.push(cwd);
+    }
+    if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
+        roots.push(PathBuf::from(dir));
     }
     let mut tried: Vec<PathBuf> = Vec::new();
     for root in &roots {

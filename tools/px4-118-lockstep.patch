@@ -9,7 +9,7 @@ index 3209e54..d6f01a1 100644
  uint8 NUM_ACTUATOR_OUTPUT_GROUPS	= 4	# for sanity checking
  uint32 noutputs				# valid outputs
 diff --git a/src/lib/mixer_module/mixer_module.cpp b/src/lib/mixer_module/mixer_module.cpp
-index e47fed8..9580d20 100644
+index e47fed8..0008930 100644
 --- a/src/lib/mixer_module/mixer_module.cpp
 +++ b/src/lib/mixer_module/mixer_module.cpp
 @@ -31,6 +31,7 @@
@@ -20,39 +20,40 @@ index e47fed8..9580d20 100644
  #include "mixer_module.hpp"
  
  #include <uORB/Publication.hpp>
-@@ -523,9 +524,16 @@ MixingOutput::limitAndUpdateOutputs(float outputs[MAX_ACTUATORS], bool has_updat
+@@ -523,9 +524,15 @@ MixingOutput::limitAndUpdateOutputs(float outputs[MAX_ACTUATORS], bool has_updat
  		}
  	}
  
--	/* now return the outputs to the driver */
-+	hrt_abstime ks_sample = 0;
-+    const bool ks_motor = _function_allocated[0] &&
-+        (strcmp(_param_prefix, "PWM_MAIN") == 0 || strcmp(_param_prefix, "SIM_GZ_EC") == 0) &&
-+        _function_allocated[0]->getLatestSampleTimestamp(ks_sample);
-+    if (ks_motor) { KS_STAGE(output_begin, ks_sample); }
-+    /* now return the outputs to the driver */
++	const bool trace_motors = strcmp(_param_prefix, "PWM_MAIN") == 0 || strcmp(_param_prefix, "SIM_GZ_EC") == 0;
++	const hrt_abstime ks_sample = trace_motors ? motorSampleTime() : 0;
++	if (ks_sample) { KS_STAGE(output_begin, ks_sample); }
++
+ 	/* now return the outputs to the driver */
  	if (_interface.updateOutputs(_current_output_value, _max_num_outputs, has_updates)) {
-+		if (ks_motor) { KS_STAGE(output_end, ks_sample); }
++		if (ks_sample) { KS_STAGE(output_end, ks_sample); }
  		actuator_outputs_s actuator_outputs{};
-+		actuator_outputs.timestamp_sample = ks_motor ? ks_sample : 0;
++		actuator_outputs.timestamp_sample = ks_sample;
  		setAndPublishActuatorOutputs(_max_num_outputs, actuator_outputs);
  
  		updateLatencyPerfCounter(actuator_outputs);
 diff --git a/src/lib/mixer_module/mixer_module.hpp b/src/lib/mixer_module/mixer_module.hpp
-index 8f98df5..33c33f1 100644
+index 8f98df5..634215a 100644
 --- a/src/lib/mixer_module/mixer_module.hpp
 +++ b/src/lib/mixer_module/mixer_module.hpp
-@@ -100,6 +100,15 @@ public:
+@@ -100,6 +100,18 @@ public:
  class MixingOutput : public ModuleParams
  {
  public:
 +	hrt_abstime motorSampleTime() const
 +	{
++		// Provider allocation follows channel order. Airframe 1032 maps servos before Motor 1.
 +		hrt_abstime stamp = 0;
-+		if (_function_allocated[0]) {
-+			_function_allocated[0]->getLatestSampleTimestamp(stamp);
++		for (int i = 0; i < _max_num_outputs; ++i) {
++			if (isMotor(i) && _functions[i]->getLatestSampleTimestamp(stamp)) {
++				return stamp;
++			}
 +		}
-+		return stamp;
++		return 0;
 +	}
 +
  	static constexpr int MAX_ACTUATORS = OutputModuleInterface::MAX_ACTUATORS;
@@ -237,7 +238,7 @@ index 9fb09ba..45279a5 100644
  		_actuator_outputs_sim_pub.publish(actuator_outputs);
  		return true;
 diff --git a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
-index bf05f60..0e4404f 100644
+index bf05f60..b493980 100644
 --- a/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
 +++ b/src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp
 @@ -33,7 +33,21 @@
@@ -282,7 +283,15 @@ index bf05f60..0e4404f 100644
  
  				_px4_gyro[sensors.id].updateFIFO(_last_gyro_fifo);
  			}
-@@ -528,6 +546,12 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
+@@ -425,6 +443,7 @@ void SimulatorMavlink::handle_message_hil_gps(const mavlink_message_t *msg)
+ {
+ 	mavlink_hil_gps_t hil_gps;
+ 	mavlink_msg_hil_gps_decode(msg, &hil_gps);
++	KS_STAGE(gps_rx, hil_gps.time_usec);
+ 
+ 	if (!_gps_blocked) {
+ 		sensor_gps_s gps{};
+@@ -528,6 +547,12 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
  
  	// Assume imu with id 0 is the primary imu an base lockstep based on this.
  	if (imu.id == 0) {
@@ -295,7 +304,7 @@ index bf05f60..0e4404f 100644
  		if (_lockstep_component == -1) {
  			_lockstep_component = px4_lockstep_register_component();
  		}
-@@ -554,6 +578,7 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
+@@ -554,6 +579,7 @@ void SimulatorMavlink::handle_message_hil_sensor(const mavlink_message_t *msg)
  	last_time = now_us;
  #endif
  
@@ -303,7 +312,15 @@ index bf05f60..0e4404f 100644
  	update_sensors(now_us, imu);
  
  	if (imu.id == 0) {
-@@ -638,7 +663,16 @@ void SimulatorMavlink::handle_message_hil_state_quaternion(const mavlink_message
+@@ -573,6 +599,7 @@ void SimulatorMavlink::handle_message_hil_state_quaternion(const mavlink_message
+ {
+ 	mavlink_hil_state_quaternion_t hil_state;
+ 	mavlink_msg_hil_state_quaternion_decode(msg, &hil_state);
++	KS_STAGE(truth_rx, hil_state.time_usec);
+ 
+ 	uint64_t timestamp = hrt_absolute_time();
+ 
+@@ -638,7 +665,16 @@ void SimulatorMavlink::handle_message_hil_state_quaternion(const mavlink_message
  		hil_lpos.vy = hil_state.vy / 100.0f;
  		hil_lpos.vz = hil_state.vz / 100.0f;
  		matrix::Eulerf euler = matrix::Quatf(hil_attitude.q);
@@ -321,7 +338,7 @@ index bf05f60..0e4404f 100644
  		hil_lpos.ax = acc(0);
  		hil_lpos.ay = acc(1);
  		hil_lpos.az = acc(2);
-@@ -1248,7 +1282,16 @@ void SimulatorMavlink::send_mavlink_message(const mavlink_message_t &aMsg)
+@@ -1248,7 +1284,16 @@ void SimulatorMavlink::send_mavlink_message(const mavlink_message_t &aMsg)
  		len = ::sendto(_fd, buf, bufLen, 0, (struct sockaddr *)&_srcaddr, sizeof(_srcaddr));
  
  	} else {
@@ -339,7 +356,7 @@ index bf05f60..0e4404f 100644
  	}
  
  	if (len <= 0) {
-@@ -1307,8 +1350,10 @@ void SimulatorMavlink::send()
+@@ -1307,8 +1352,10 @@ void SimulatorMavlink::send()
  			_battery_status_sub.update(&_battery_status);
  
  			// Wait for other modules, such as logger or ekf2

@@ -4543,6 +4543,7 @@ dependencies = [
  "csv",
  "image 0.25.10",
  "kestrel-config",
+ "kestrel-sitl",
  "mavlink",
  "rhai",
  "rustix 1.1.6",
@@ -4554,12 +4555,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-sitl"
+version = "0.9.2"
+dependencies = [
+ "mavlink",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kestrel-studio"
 version = "0.1.0"
 dependencies = [
  "csv",
  "iced",
  "kestrel-config",
+ "kestrel-sitl",
  "mavlink",
  "serde_json",
  "tempfile",

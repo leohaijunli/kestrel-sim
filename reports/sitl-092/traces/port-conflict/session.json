@@ -1,0 +1,24 @@
+{
+  "model": "x500",
+  "python": "/home/dev/kestrel-dev/venv/bin/python",
+  "instance": 0,
+  "system_id": 1,
+  "airframe": 4001,
+  "qgc": "managed",
+  "stage": "ports",
+  "build": "/home/dev/kestrel-dev/PX4-Autopilot/build/px4_sitl_default",
+  "ports": [
+    4560,
+    14580,
+    18570,
+    14280,
+    13030,
+    14562,
+    14550,
+    14559
+  ],
+  "version": "v1.18.0",
+  "commit": "935addf1d6bec6e955b155494a52e7eb4b750eb3",
+  "stamp": "publication",
+  "error": "Port 14559 (UDP): [Errno 98] Address already in use"
+}

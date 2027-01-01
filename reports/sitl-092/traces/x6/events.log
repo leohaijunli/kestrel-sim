@@ -1,0 +1,45 @@
+0 first=Hil flags=0x0
+2789 first=Heartbeat flags=0x0
+3993 PX4 MISSION_CURRENT 0
+4974 PX4 HEARTBEAT mode=4/3 armed=false
+5062 first=GroundStation flags=0x0
+6293 PX4 STATUSTEXT 4: Preflight Fail: No connection to the GCS
+6341 PX4 STATUSTEXT 6: [logger] ./log/2026-12-31/23_51_33.ulg
+6389 PX4 STATUSTEXT 2: Preflight Fail: no heading reference
+6441 PX4 STATUSTEXT 4: Preflight Fail: No connection to the GCS
+6482 first=Gps flags=0x3bf
+8094 first=OK flags=0x3bf
+60090 QGC 255/190 MISSION_COUNT 31
+60626 PX4 MISSION_ACK MAV_MISSION_ACCEPTED → 255/190
+109973 PX4 HEARTBEAT mode=4/4 armed=false
+110005 QGC 255/190 ARM 400 confirmation=255 param2=0
+111014 PX4 STATUSTEXT 2: Arm auth: No response
+112013 PX4 COMMAND_ACK 400 MAV_RESULT_TEMPORARILY_REJECTED → 255/190
+112017 PX4 STATUSTEXT 2: Arm auth: No response
+112069 PX4 STATUSTEXT 2: Arming denied: Resolve system health failures first
+112210 first=Denied flags=0x3bf
+235406 QGC 255/190 ARM 400 confirmation=255 param2=0
+235422 PX4 COMMAND_ACK 400 MAV_RESULT_ACCEPTED → 255/190
+235426 PX4 STATUSTEXT 6: Armed by external command
+235438 first=OK flags=0x3bf
+235466 PX4 STATUSTEXT 6: Executing Mission
+235522 PX4 STATUSTEXT 6: Climb to 60.0 meters above home
+235965 PX4 HEARTBEAT mode=4/4 armed=true
+237145 PX4 STATUSTEXT 6: Takeoff detected
+262686 PX4 MISSION_CURRENT 2
+262966 PX4 HEARTBEAT mode=3/1 armed=true
+314486 PX4 STATUSTEXT 6: Executing Mission
+314966 PX4 HEARTBEAT mode=4/4 armed=true
+315081 PX4 MISSION_CURRENT 26
+339246 PX4 MISSION_CURRENT 27
+357426 PX4 MISSION_CURRENT 28
+383666 PX4 MISSION_CURRENT 29
+401546 PX4 STATUSTEXT 6: Mission finished, loitering
+401558 PX4 MISSION_CURRENT 30
+401606 PX4 STATUSTEXT 6: Returning to launch
+401658 PX4 STATUSTEXT 6: RTL: start return at 80 m (60 m above destination)
+401966 PX4 HEARTBEAT mode=4/5 armed=true
+404213 PX4 STATUSTEXT 6: RTL: land at destination
+453178 PX4 STATUSTEXT 6: Landing detected
+455186 PX4 STATUSTEXT 6: Disarmed by landing
+455973 PX4 HEARTBEAT mode=4/3 armed=false

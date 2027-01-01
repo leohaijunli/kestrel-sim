@@ -50,8 +50,13 @@ def analyze(folder, export=False):
     mt = m["timestamp"] * 1e-6
     active = (mt >= start) & (mt <= end)
     seq = m["seq_current"][active]
+    continuous_orbit = (folder / "orbit.csv").is_file()
+    if continuous_orbit:
+        seq_ok = {2, 26, 27, 28, 29, 30}.issubset(seq)
+    else:
+        seq_ok = set(range(2, 31)).issubset(seq)
     require(
-        set(range(2, 31)).issubset(seq)
+        seq_ok
         and np.all(np.diff(seq.astype(int)) >= 0)
         and np.all(m["seq_total"][active] == 31)
         and not m["failure"][active].any()
@@ -60,6 +65,14 @@ def analyze(folder, export=False):
         "Incomplete or changed Box60 mission",
     )
     circle, box, rtl = [mt[active][seq == i][0] for i in (2, 26, 30)]
+    if continuous_orbit:
+        st = s["timestamp"] * 1e-6
+        orbit_hits = st[(st >= start) & (st <= end) & (s["nav_state"] == 21)]
+        require(len(orbit_hits) > 0, "Continuous orbit nav_state 21 missing in ULog")
+        circle = float(orbit_hits[0])
+        mission_after_orbit = st[(st > circle) & (st <= end) & (s["nav_state"] == 3)]
+        require(len(mission_after_orbit) > 0, "Mission resume nav_state 3 missing after orbit")
+        box = float(mission_after_orbit[0])
     require(start < circle < box < rtl < end, "Wrong phase order")
     native = (folder / "truth.csv").exists()
     if native:
@@ -76,11 +89,15 @@ def analyze(folder, export=False):
     xyz[:, 2] -= xyz[0, 2]
     xy = xyz[:, :2]
     require(abs(xyz[-1, 2]) < 1, "No return to ground level")
-    a = np.arange(25) * np.pi / 12
-    orbit = np.stack((30 * np.sin(a), 30 * (1 - np.cos(a))), axis=1)
     rectangle = np.array([[0, 0], [120, 0], [120, -80], [0, -80], [0, 0]])
     cruise = (times >= circle) & (times < rtl)
-    c = distances(xy[(times >= circle) & (times < box)], orbit)
+    if continuous_orbit:
+        circle_xy = xy[(times >= circle) & (times < box)]
+        c = np.abs(np.hypot(circle_xy[:, 0], circle_xy[:, 1] - 30.0) - 30.0)
+    else:
+        a = np.arange(25) * np.pi / 12
+        orbit = np.stack((30 * np.sin(a), 30 * (1 - np.cos(a))), axis=1)
+        c = distances(xy[(times >= circle) & (times < box)], orbit)
     b = distances(xy[(times >= box) & (times < rtl)], rectangle)
     d = np.r_[c, b]
     if export:

@@ -27,7 +27,7 @@ pub fn spawn_aircraft(
     visual: VisualModel,
     custom: Option<std::path::PathBuf>,
 ) -> Entity {
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = kestrel_sim::install_root();
     let (file, hub_x, hub_y, hub_z, diameter) = match visual {
         VisualModel::Iris => (AIRCRAFT_STL, 0.124, 0.195, 0.05, 0.19),
         // Hub positions from tools/prepare_tarot.py, with blade clearance.

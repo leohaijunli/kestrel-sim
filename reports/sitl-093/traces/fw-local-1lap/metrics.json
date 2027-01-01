@@ -1,0 +1,94 @@
+{
+  "entry_gap_m": 55.428593082488945,
+  "repeat_gap_m": null,
+  "center_en_m": [
+    600.0002303368326,
+    -90.00528000015606
+  ],
+  "radius_m": 90.0,
+  "entry_position": [
+    544.0130819686183,
+    -0.019434809497026435
+  ],
+  "turn1": [
+    599.4388323513398,
+    0.5419256953378047
+  ],
+  "turn2": null,
+  "nav_states": [
+    3
+  ],
+  "failsafe_samples": 0,
+  "gcs_lost": 0,
+  "reply_time_mismatch": 0,
+  "samples": 16567,
+  "north_ray_crossing_s": [
+    35.906169719782575
+  ],
+  "north_ray_gap_m": null,
+  "ulog_dropouts": 0,
+  "px4_orbit_setpoint_s": 32.6,
+  "first_turn_s": 66.26237502436219,
+  "second_turn_s": null,
+  "tecs_status": 331,
+  "cruise_airspeed_sp": {
+    "mean": 19.0,
+    "min": 19.0,
+    "max": 19.0,
+    "rms": 19.0,
+    "peak": 19.0
+  },
+  "fixed_wing_lateral_guidance_status": 663,
+  "npfg_period": {
+    "mean": 10.0,
+    "min": 10.0,
+    "max": 10.0,
+    "rms": 10.0,
+    "peak": 10.0
+  },
+  "launch_detection_status": 82,
+  "launch_states": [
+    0,
+    2
+  ],
+  "cruise": {
+    "height_error": {
+      "mean": -0.39115221020599683,
+      "min": -0.6010977821166392,
+      "max": -0.15200088398290745,
+      "rms": 0.40394056904308806,
+      "peak": 0.6010977821166392
+    },
+    "speed": {
+      "mean": 18.24004805161493,
+      "min": 18.003672709241656,
+      "max": 18.414252999265432,
+      "rms": 18.240363949379205,
+      "peak": 18.414252999265432
+    }
+  },
+  "entry_lap": {
+    "height_error": {
+      "mean": -0.370211645989457,
+      "min": -0.8456546138104102,
+      "max": -0.05065912226812941,
+      "rms": 0.4250159789097689,
+      "peak": 0.8456546138104102
+    },
+    "speed": {
+      "mean": 18.71734933776885,
+      "min": 18.37524112139481,
+      "max": 18.88766162777279,
+      "rms": 18.71783503858111,
+      "peak": 18.88766162777279
+    },
+    "radial_error": {
+      "mean": 1.1180508493206702,
+      "min": -0.42119886993447153,
+      "max": 15.942366795285636,
+      "rms": 2.3550630691544265,
+      "peak": 15.942366795285636
+    }
+  },
+  "repeat_lap": null
+}

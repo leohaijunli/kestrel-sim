@@ -1,0 +1,510 @@
+//! A Studio session owns either one launcher pipe or one passive UDP listener.
+//! Process IDs in session.json are for display only.
+mod display;
+#[cfg(test)]
+mod tests;
+
+use super::{python, root, runs, Command, Msg, Project, Studio, Task};
+use kestrel_sitl::{Issue, Probe, Snapshot};
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::{Duration, Instant},
+};
+
+pub const PAGE: usize = 15;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Managed,
+    ExternalQgc,
+    Monitor,
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    Model(bool),
+    Connect(Mode),
+    Port(String),
+    Home(bool),
+    Check,
+    Launch,
+    Wing,
+    Pause,
+    Step,
+    Resume,
+    RestartQgc,
+    Stop,
+    Log(Option<&'static str>),
+    Copy(bool),
+}
+
+pub struct Panel {
+    mode: Mode,
+    wing: bool,
+    use_project_home: bool,
+    port: String,
+    active: bool,
+    doctor: bool,
+    stopping: bool,
+    monitor: Option<Probe>,
+    dir: Option<PathBuf>,
+    session: Value,
+    snapshot: Option<Snapshot>,
+    last_update: Instant,
+    pause_requested: bool,
+    stepping: Option<u64>,
+    log: Option<&'static str>,
+    tail: String,
+    error: Option<String>,
+}
+
+impl Panel {
+    pub fn new(project: &Project) -> Self {
+        let wing = project.data.get("powered").is_some();
+        Self {
+            mode: Mode::Managed,
+            wing,
+            use_project_home: wing,
+            port: "14551".into(),
+            active: false,
+            doctor: false,
+            stopping: false,
+            monitor: None,
+            dir: None,
+            session: Value::Null,
+            snapshot: None,
+            last_update: Instant::now(),
+            pause_requested: false,
+            stepping: None,
+            log: None,
+            tail: String::new(),
+            error: None,
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        self.active
+    }
+
+    pub fn start_label(&self) -> &'static str {
+        match self.mode {
+            Mode::Monitor => "开始只读监听",
+            Mode::Managed => "保存并启动 PX4 + QGC",
+            Mode::ExternalQgc => "保存并启动 PX4",
+        }
+    }
+
+    pub fn stop_label(&self) -> &'static str {
+        if self.doctor {
+            "取消检查"
+        } else if self.mode == Mode::Monitor {
+            "停止监听"
+        } else {
+            "停止联调"
+        }
+    }
+
+    pub fn invalidate(&mut self) {
+        if self.active {
+            return;
+        }
+        self.dir = None;
+        self.session = Value::Null;
+        self.snapshot = None;
+        self.doctor = false;
+        self.stopping = false;
+        self.pause_requested = false;
+        self.stepping = None;
+        self.log = None;
+        self.tail.clear();
+        self.error = None;
+    }
+
+    fn plan(&self) -> &'static str {
+        if self.wing {
+            "Kestrel-E.plan"
+        } else {
+            "X500-Box60.plan"
+        }
+    }
+
+    fn stale(&self) -> bool {
+        self.active
+            && !self.doctor
+            && !self.stopping
+            && self.last_update.elapsed() > Duration::from_secs(2)
+            && (self.snapshot.is_some()
+                || self.session["stage"] == "running"
+                || self.mode == Mode::Monitor)
+    }
+
+    fn log_name(&self) -> &'static str {
+        if let Some(name) = self.log {
+            return name;
+        }
+        if self.mode == Mode::Monitor {
+            return "events.log";
+        }
+        if self.doctor {
+            return "sitl.log";
+        }
+        if let Some(error) = self.session["error"].as_str() {
+            if error.contains("sim.log") {
+                return "sim.log";
+            }
+            if error.contains("px.log") {
+                return "px.log";
+            }
+            return "sitl.log";
+        }
+        if self.stale() {
+            return "sim.log";
+        }
+        if self.snapshot.is_none() {
+            return "sitl.log";
+        }
+        match self.snapshot.as_ref().and_then(|s| s.issue) {
+            Some(Issue::Hil | Issue::Actuator | Issue::Lockstep) => "sim.log",
+            Some(Issue::GroundStation)
+                if self.mode == Mode::Managed && self.session["qgc_error"].is_string() =>
+            {
+                "qgc.log"
+            }
+            Some(
+                Issue::Prearm
+                | Issue::Imu
+                | Issue::Gps
+                | Issue::Ekf
+                | Issue::Origin
+                | Issue::Heartbeat,
+            ) => "px.log",
+            _ => "events.log",
+        }
+    }
+
+    fn read_log(&mut self) {
+        if let Some(dir) = &self.dir {
+            self.tail = tail(&dir.join(self.log_name())).unwrap_or_default();
+        }
+    }
+
+    fn refresh(&mut self) {
+        let Some(dir) = &self.dir else {
+            return;
+        };
+        if self.mode != Mode::Monitor {
+            if let Ok(meta) = fs::read(dir.join("session.json")) {
+                if let Ok(value) = serde_json::from_slice(&meta) {
+                    self.session = value;
+                }
+            }
+            self.pause_requested = dir.join("pause").exists();
+        }
+        if !self.doctor {
+            if let Ok(data) = fs::read(dir.join("diagnostics.json")) {
+                if let Ok(s) = serde_json::from_slice::<Snapshot>(&data) {
+                    if self
+                        .snapshot
+                        .as_ref()
+                        .is_none_or(|last| last.serial != s.serial)
+                    {
+                        self.last_update = Instant::now();
+                        if self
+                            .stepping
+                            .is_some_and(|tick| s.paused_tick.is_some_and(|t| t > tick))
+                        {
+                            self.stepping = None;
+                        }
+                        self.snapshot = Some(s);
+                    }
+                }
+            }
+        }
+        self.read_log();
+    }
+
+    fn can_control(&self) -> bool {
+        self.active
+            && !self.stopping
+            && self.mode != Mode::Monitor
+            && !self.stale()
+            && self.session["stage"] == "running"
+            && self.snapshot.as_ref().is_some_and(Snapshot::hil_ready)
+    }
+
+    fn can_restart_qgc(&self) -> bool {
+        self.mode == Mode::Managed
+            && self.can_control()
+            && self
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.qgc_restart_allowed)
+    }
+
+    fn control(&mut self, action: Action) -> Result<(), String> {
+        if !self.active || self.mode == Mode::Monitor || self.doctor || self.stopping {
+            return Err("当前会话不支持调试操作".into());
+        }
+        let dir = self.dir.as_ref().ok_or("缺少运行目录")?;
+        let pause = dir.join("pause");
+        let step = dir.join("step");
+        let paused = self.snapshot.as_ref().and_then(|s| s.paused_tick);
+        match action {
+            Action::Pause if self.can_control() && !self.pause_requested => {
+                File::create_new(pause).map_err(|e| e.to_string())?;
+                self.pause_requested = true;
+            }
+            Action::Step
+                if self.can_control()
+                    && self.pause_requested
+                    && self.stepping.is_none()
+                    && paused.is_some() =>
+            {
+                File::create_new(step).map_err(|e| e.to_string())?;
+                self.stepping = paused;
+            }
+            Action::Resume if self.pause_requested => {
+                if let Err(e) = fs::remove_file(step) {
+                    if e.kind() != io::ErrorKind::NotFound {
+                        return Err(e.to_string());
+                    }
+                }
+                fs::remove_file(pause).map_err(|e| e.to_string())?;
+                self.pause_requested = false;
+                self.stepping = None;
+            }
+            Action::RestartQgc if self.can_restart_qgc() => {
+                File::create_new(dir.join("restart-qgc")).map_err(|e| e.to_string())?;
+            }
+            _ => return Err("请等待状态确认。只有本次启动的 QGC 可在上锁时重启。".into()),
+        }
+        Ok(())
+    }
+}
+
+fn tail(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(8192)))?;
+    let mut buf = Vec::new();
+    file.take(8192).read_to_end(&mut buf)?;
+    let text = String::from_utf8_lossy(&buf);
+    let mut lines = text
+        .lines()
+        .rev()
+        .filter(|s| !s.is_empty())
+        .take(8)
+        .collect::<Vec<_>>();
+    lines.reverse();
+    Ok(lines
+        .join("\n")
+        .replace("\x1b[0m", "")
+        .replace("\x1b[32m", "")
+        .replace("\x1b[31m", ""))
+}
+
+fn prepare(project: &Project, wing: bool, use_project_home: bool) -> Result<PathBuf, String> {
+    if wing && project.data.get("powered").is_some() {
+        return runs::prepare(project).map(|cfg| cfg.parent().unwrap().to_owned());
+    }
+    // The editor may have a Direct F450 or another unrelated project open.
+    // Never turn it into a PX4 airframe or change the historical X500 site.
+    let mut preset: Value =
+        serde_json::from_str(include_str!("../../../config/powered.json")).unwrap();
+    if use_project_home {
+        preset["home"] = json!(project.draft()?.1.home);
+    }
+    let dir = runs::reserve(project)?;
+    let (file, doc) = if wing {
+        preset["log_csv"] = json!(dir.join("flight.csv"));
+        ("config.json", preset)
+    } else {
+        ("home.json", json!({"home":preset["home"]}))
+    };
+    fs::write(dir.join(file), doc.to_string()).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+impl Studio {
+    fn start_sitl(&mut self, doctor: bool) -> Result<(), String> {
+        if self.child.is_some() || self.sitl.active || self.listening {
+            return Err("请先结束正在运行的任务或快照监听".into());
+        }
+        let p = &mut self.sitl;
+        p.invalidate();
+        p.last_update = Instant::now();
+        if p.mode == Mode::Monitor {
+            let port = p
+                .port
+                .trim()
+                .parse::<u16>()
+                .map_err(|_| "请填写有效的转发端口")?;
+            let dir = runs::reserve(&self.project)?;
+            let probe = Probe::monitor(dir.clone(), if p.wing { 1 } else { 2 }, port)
+                .map_err(|e| format!("UDP 127.0.0.1:{port} · {e}"))?;
+            p.monitor = Some(probe);
+            p.dir = Some(dir);
+            p.active = true;
+            return Ok(());
+        }
+        if !cfg!(target_os = "linux") {
+            return Err("请在 Linux 或 Ubuntu 24.04 WSL 中运行 Studio 以启动 PX4".into());
+        }
+        if self.px4_build.trim().is_empty() {
+            return Err("请填写 PX4 1.18 构建目录或源码目录".into());
+        }
+        if p.mode == Mode::Managed && self.qgc_executable.trim().is_empty() {
+            return Err("请填写 QGC 可执行文件，或选择「已有 QGC」".into());
+        }
+        if !doctor {
+            self.project.save()?;
+        }
+        let dir = prepare(&self.project, p.wing, p.use_project_home)?;
+        let log = File::create_new(dir.join("sitl.log")).map_err(|e| e.to_string())?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let profile = exe.parent().ok_or("无法确定 Studio 所在目录")?;
+        let mut cmd = Command::new(python());
+        cmd.arg("-u")
+            .arg(root().join("tools/kestrel.py"))
+            .arg(if doctor { "doctor" } else { "sitl" })
+            .arg(if p.wing { "kestrel-e" } else { "x500" })
+            .arg("--px4")
+            .arg(self.px4_build.trim())
+            .args(["--diagnostics", "--studio-pipe", "--debug-control", "--out"])
+            .arg(&dir);
+        if let Some(name @ ("debug" | "release")) = profile.file_name().and_then(|v| v.to_str()) {
+            cmd.env("CARGO_TARGET_DIR", profile.parent().unwrap())
+                .args(["--profile", name]);
+        } else if profile.join("kestrel_headless").is_file() {
+            cmd.env("KESTREL_BIN_DIR", profile);
+        }
+        cmd.env("KESTREL_HOME", root());
+        if p.mode == Mode::Managed {
+            cmd.arg("--qgc").arg(self.qgc_executable.trim());
+        } else {
+            cmd.arg("--external-qgc");
+        }
+        if p.wing {
+            cmd.arg("--wing-project").arg(dir.join("config.json"));
+        } else {
+            cmd.arg("--home-from").arg(dir.join("home.json"));
+        }
+        p.dir = Some(dir);
+        let child = cmd
+            .stdin(Stdio::piped())
+            .stderr(log.try_clone().map_err(|e| e.to_string())?)
+            .stdout(log)
+            .spawn()
+            .map_err(|e| format!("Python {:?} · {e}", python()))?;
+        p.active = true;
+        p.doctor = doctor;
+        self.child = Some(child);
+        if !doctor {
+            self.review_generation += 1;
+            self.review = None;
+            self.run = None;
+            self.start = "0".into();
+            self.end.clear();
+        }
+        Ok(())
+    }
+
+    pub fn sitl_action(&mut self, action: Action) -> Task<Msg> {
+        use Action::*;
+        let p = &mut self.sitl;
+        let result = match action {
+            Model(wing) if !p.active => {
+                p.invalidate();
+                p.wing = wing;
+                Ok(())
+            }
+            Connect(mode) if !p.active => {
+                p.invalidate();
+                p.mode = mode;
+                Ok(())
+            }
+            Home(v) if !p.active => {
+                p.invalidate();
+                p.use_project_home = v;
+                Ok(())
+            }
+            Port(port) if !p.active => {
+                p.invalidate();
+                p.port = port;
+                Ok(())
+            }
+            Check | Launch | Wing => {
+                self.page = PAGE;
+                if matches!(action, Wing) && !p.active {
+                    p.mode = Mode::Managed;
+                    p.wing = true;
+                }
+                self.start_sitl(matches!(action, Check))
+            }
+            Stop if p.active => {
+                if let Some(probe) = p.monitor.take() {
+                    drop(probe);
+                    p.active = false;
+                    p.refresh();
+                } else if let Some(child) = &mut self.child {
+                    p.stopping = true;
+                    drop(child.stdin.take());
+                }
+                Ok(())
+            }
+            Log(name) => {
+                p.log = name;
+                p.read_log();
+                return Task::none();
+            }
+            Copy(plan) => {
+                if let Some(dir) = &p.dir {
+                    let path = if plan {
+                        dir.join(p.plan())
+                    } else {
+                        dir.clone()
+                    };
+                    return iced::clipboard::write(path.display().to_string());
+                }
+                Ok(())
+            }
+            Pause | Step | Resume | RestartQgc => p.control(action),
+            _ => Ok(()),
+        };
+        self.sitl.error = result.err();
+        self.status = self.sitl.error.clone().unwrap_or_default();
+        Task::none()
+    }
+
+    pub fn sitl_tick(&mut self) {
+        let p = &mut self.sitl;
+        if let Some(child) = &mut self.child {
+            match child.try_wait() {
+                Ok(Some(code)) => {
+                    p.active = false;
+                    self.child = None;
+                    if !code.success() && !(p.stopping && code.code() == Some(130)) {
+                        p.error = Some(format!("启动器退出 · {code}"));
+                    }
+                    self.status = if p.error.is_some() {
+                        "PX4 联调失败 · 请查看联调页日志"
+                    } else if p.stopping {
+                        "已停止联调"
+                    } else if p.doctor {
+                        "环境检查通过"
+                    } else {
+                        "PX4 联调完成"
+                    }
+                    .into();
+                }
+                Err(e) => p.error = Some(e.to_string()),
+                Ok(None) => (),
+            }
+        }
+        p.refresh();
+    }
+}

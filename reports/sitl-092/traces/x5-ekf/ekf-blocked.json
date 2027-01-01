@@ -1,0 +1,96 @@
+{
+  "serial": 407,
+  "monitor_only": false,
+  "now_ms": 82805,
+  "paused_tick": null,
+  "px_ms": 82294,
+  "gcs_ms": 82031,
+  "vehicle_type": 2,
+  "mode": [
+    4,
+    3
+  ],
+  "armed": false,
+  "health_ms": 82297,
+  "imu": true,
+  "prearm": false,
+  "gps_healthy": false,
+  "gps_ms": 82702,
+  "fix": 3,
+  "satellites": 10,
+  "ekf_ms": 81297,
+  "flags": 1189,
+  "origin": null,
+  "home": [
+    48.5561399,
+    -123.38194,
+    19.345
+  ],
+  "local_ms": 82798,
+  "local": [
+    -0.00040956656,
+    -0.00038169662,
+    -0.016667053
+  ],
+  "global_ms": null,
+  "global": null,
+  "mission": 0,
+  "upload": null,
+  "arm": null,
+  "status_text": "Preflight: not enough GPS Satellites",
+  "rejection": null,
+  "rejection_ms": null,
+  "hil_ms": 82805,
+  "hil": {
+    "sensor_us": 82804000,
+    "reply_us": 82800000,
+    "armed": false,
+    "truth_us": 5000,
+    "accepted": 20441,
+    "rejected": 1,
+    "waits": 20434,
+    "holds": 0,
+    "misses": 0,
+    "max_wait_us": 21732,
+    "stalled": false,
+    "rates": {
+      "sensor": {
+        "hz": 250.0,
+        "gap_us": [
+          4000,
+          4000
+        ],
+        "gap_counts": [
+          250,
+          0
+        ]
+      },
+      "gps": {
+        "hz": 30.0,
+        "gap_us": [
+          32000,
+          36000
+        ],
+        "gap_counts": [
+          20,
+          10
+        ]
+      },
+      "truth": {
+        "hz": 200.0,
+        "gap_us": [
+          4000,
+          8000
+        ],
+        "gap_counts": [
+          150,
+          50
+        ]
+      },
+      "rtf": 0.9999818913279299,
+      "peak_jitter_us": 653
+    }
+  },
+  "qgc_restart_allowed": true,
+  "issue": "Ekf"
+}
