@@ -29,6 +29,20 @@ class TempTests(unittest.TestCase):
 
 
 class LauncherTests(TempTests):
+    def test_source_setup_accepts_built_in_demos_only_in_direct_mode(self):
+        from config_gui import DEFAULT_CONFIG_PATH, normalize, validate
+        cfg = normalize(json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8-sig")))
+        self.assertEqual(validate(cfg), [])
+        vehicle = cfg["vehicles"][0]
+        for name in (None, "sweep", "orchard", "orchard100", "box60"):
+            with self.subTest(name=name):
+                vehicle["demo_mission"] = name
+                self.assertEqual(validate(cfg), [])
+        vehicle["demo_mission"] = "unknown"
+        self.assertTrue(any("demo_mission" in err for err in validate(cfg)))
+        vehicle.update(demo_mission="orchard100", input_mode="hil")
+        self.assertTrue(any("requires input_mode" in err for err in validate(cfg)))
+
     def test_default_only_checks_and_headless_flies_once(self):
         with patch.dict(os.environ, {}, clear=True), patch("sitl.check", return_value=[]), \
                 patch("sitl.x500") as x500, patch("sitl.wing") as wing, \

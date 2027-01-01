@@ -275,8 +275,19 @@ impl Panel {
         if let Some(e) = &self.error {
             return (
                 RED,
-                crate::i18n::tr("请检查当前操作", "Action required").into(),
                 e.clone(),
+                if self.mode == Mode::Monitor {
+                    tr(
+                        "核对本机转发端口后重新监听。",
+                        "Check the local forwarding port and retry.",
+                    )
+                } else {
+                    tr(
+                        "核对连接方式和路径，再点击「检查环境」。",
+                        "Review the connection and paths, then click Check setup.",
+                    )
+                }
+                .into(),
             );
         }
         if self.active && self.stopping {
@@ -571,11 +582,10 @@ impl Panel {
         )
     }
 
-    fn banner(&self) -> Element<'static, Msg> {
+    fn banner(&self, enabled: bool) -> Element<'static, Msg> {
         let (color, title, hint) = self.headline();
         let blocked = color == AMBER || color == RED;
-        let mut card = column![].spacing(6);
-        if blocked {
+        let status_label = if blocked {
             let status = if !self.active {
                 if self.dir.is_none() {
                     tr("尚未启动", "Not started")
@@ -589,23 +599,34 @@ impl Panel {
             } else {
                 tr("联调中", "Session active")
             };
-            card = card
-                .push(
-                    text(tr_format!(
-                        "当前状态 · {status}",
-                        "Current status · {status}"
-                    ))
-                    .size(16),
-                )
-                .push(
-                    text(tr("当前阻塞原因", "Blocking issue"))
-                        .size(13)
-                        .color(color),
-                );
+            text(tr_format!(
+                "当前状态 · {status}",
+                "Current status · {status}"
+            ))
+            .size(16)
         } else {
-            card = card.push(text(tr("当前状态", "Current status")).size(13).color(color));
+            text(tr("当前状态", "Current status")).size(13).color(color)
+        };
+        let mut header = row![status_label.width(Fill)]
+            .spacing(8)
+            .align_y(iced::Center);
+        if !self.active && self.mode != Mode::Monitor {
+            header = header.push(action(
+                tr("检查环境", "Check setup"),
+                Action::Check,
+                enabled,
+                false,
+            ));
         }
-        card = card.push(text(title.clone()).size(21).color(color));
+        let mut card = column![header].spacing(6);
+        if blocked {
+            card = card.push(
+                text(tr("当前阻塞原因", "Blocking issue"))
+                    .size(13)
+                    .color(color),
+            );
+        }
+        card = card.push(text(title).size(21).color(color));
         let action = if let Some(e) = self.session["error"].as_str() {
             if e.contains("E_ACCESSDENIED") {
                 tr(
@@ -630,22 +651,19 @@ impl Panel {
                     ),
                 }
             }
-        } else if self.error.is_some() {
-            tr(
-                "根据提示修正设置后重试。",
-                "Correct the settings above and retry.",
-            )
-        } else if self.session["qgc_error"].is_string() && title == tr("请检查 QGC", "Check QGC")
-        {
-            tr(
-                "核对 QGC 连接与日志。",
-                "Check the QGC connection and logs.",
-            )
-        } else if blocked && self.active && !self.stale() {
+        } else if blocked && self.error.is_none() && self.active && !self.stale() {
             self.snapshot
                 .as_ref()
                 .and_then(|s| s.issue)
                 .map(|issue| reason(issue).1)
+                .or_else(|| {
+                    self.session["qgc_error"].as_str().map(|_| {
+                        tr(
+                            "核对 QGC 连接与日志。",
+                            "Check the QGC connection and logs.",
+                        )
+                    })
+                })
                 .unwrap_or("")
         } else {
             ""
@@ -912,7 +930,7 @@ impl Studio {
         let p = &self.sitl;
         let enabled = !p.active && self.child.is_none() && !self.listening;
         let monitor = p.mode == Mode::Monitor;
-        let mut body = column![p.banner()].spacing(12);
+        let mut body = column![p.banner(enabled)].spacing(12);
         if !p.active {
             let project_wing = p.wing && self.project.data.get("powered").is_some();
             let model = row![
@@ -1059,16 +1077,7 @@ impl Studio {
                     );
                 }
             }
-            let mut buttons = row![].spacing(8);
-            if !monitor {
-                buttons = buttons.push(action(
-                    crate::i18n::tr("检查环境", "Check setup"),
-                    Action::Check,
-                    enabled,
-                    false,
-                ));
-            }
-            body = body.push(buttons.push(action(p.start_label(), Action::Launch, enabled, true)));
+            body = body.push(action(p.start_label(), Action::Launch, enabled, true));
         } else {
             let aircraft = if p.wing {
                 "Kestrel-E   /   1032"

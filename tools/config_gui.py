@@ -480,8 +480,8 @@ def validate(config):
         if demo is not None:
             if input_mode != "direct":
                 errors.append(f"{label}: demo_mission requires input_mode = \"direct\"")
-            elif not isinstance(demo, str) or demo not in ("sweep",):
-                errors.append(f"{label}: demo_mission must be \"sweep\" or null")
+            elif demo not in ("sweep", "orchard", "orchard100", "box60"):
+                errors.append(f"{label}: demo_mission must be sweep, orchard, orchard100, box60 or null")
 
         hil_enc = v.get("hil_encoding")
         if hil_enc is not None and hil_enc not in ("unit", "signed", "centered"):

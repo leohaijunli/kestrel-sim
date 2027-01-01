@@ -475,6 +475,9 @@
         ${selectField(v + ".demo_mission", "Demo mission", [
           { value: "", label: "none — wait for external MAVLink mission / GCS" },
           { value: "sweep", label: "sweep — takeoff → circle → lawnmower sweep → RTL/land" },
+          { value: "orchard", label: "orchard — forest edge at 12 m" },
+          { value: "orchard100", label: "orchard100 — forest edge at 100 m" },
+          { value: "box60", label: "box60 — orbit and box at 60 m" },
         ], { optional: true, pathShow: "demo_mission", help: "Built-in direct-mode demo that arms and flies at launch with no ground station. Ignored unless input_mode = direct." })}
         ${selectField(v + ".hil_encoding", "HIL encoding", [
           { value: "", label: "auto (unit for quad_x, signed for fixed_wing)" },

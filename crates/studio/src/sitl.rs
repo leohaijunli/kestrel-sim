@@ -382,15 +382,15 @@ impl Studio {
         }
         if self.px4_build.trim().is_empty() {
             return Err(crate::i18n::tr(
-                "请填写 PX4 1.18 构建目录或源码目录",
-                "Enter a PX4 1.18 build or source directory",
+                "未填写 PX4 1.18 构建目录或源码目录",
+                "Missing PX4 1.18 build or source directory",
             )
             .into());
         }
         if p.mode == Mode::Managed && self.qgc_executable.trim().is_empty() {
             return Err(crate::i18n::tr(
-                "请填写 QGC 可执行文件，或选择「已有 QGC」",
-                "Enter a QGC executable or select Existing QGC",
+                "托管模式缺少 QGC 可执行文件路径",
+                "Managed QGC needs an executable path",
             )
             .into());
         }

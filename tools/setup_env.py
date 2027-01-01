@@ -191,7 +191,7 @@ def check(config_path=None, run_dir=None):
     if not errs:
         add("config", "Config validation", "ok", config_path.name)
     else:
-        add("config", "Config validation", "bad", f"{len(errs)} issue(s)",
+        add("config", "Config validation", "bad", f"{len(errs)} issue(s) · {errs[0]}",
             "Fix the issues in the editor, then re-check.", None)
 
     # --- Logs / report ---

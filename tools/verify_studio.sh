@@ -14,12 +14,25 @@ mkdir -p logs/logs/check/Box60
 cp logs/box60.csv logs/logs/check/Box60/flight.csv
 cp logs/check.json logs/logs/check/Box60/config.json
 for language in zh en; do
-    KESTREL_STUDIO_LANG=$language KESTREL_STUDIO_PAGE=15 target/debug/kestrel-studio logs/check.json &
+    PX4_BUILD='' QGC_EXECUTABLE='' KESTREL_STUDIO_LANG=$language KESTREL_STUDIO_PAGE=15 target/debug/kestrel-studio logs/check.json &
     pid=$!
     window=$(timeout 20 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
-    if [ "$language" = en ]; then xdotool windowsize "$window" 960 600; fi
+    if [ "$language" = en ]; then
+        xdotool windowsize "$window" 960 600
+        check_x=645
+    else
+        xdotool windowsize "$window" 1280 800
+        check_x=935
+    fi
     sleep 2
     import -window "$window" "screenshots/Panel-PX4-$language.png"
+    # With empty paths, Check setup must show a blocking issue before starting any process.
+    xdotool mousemove --window "$window" "$check_x" 173
+    sleep 0.2
+    xdotool click 1
+    xdotool mousemove --window "$window" 20 20
+    sleep 1
+    import -window "$window" "screenshots/Panel-PX4-blocked-$language.png"
     kill "$pid" || true
     wait "$pid" || true
 done
