@@ -20,7 +20,11 @@ cargo run --locked -p kestrel-studio -- config/kestrel_sim.json
 
 ## PX4 联调
 
-v0.9.2 的「项目 → PX4 联调」用于本机 PX4 1.18 SITL。**请先断开真实飞控。** 由 QGroundControl（QGC）规划、上传、启动任务。托管启动需要 Linux；本次验证在同一个 Ubuntu 24.04 WSL 环境中运行 Studio、模拟器、PX4 和 QGC。先按[启动器说明](sitl-090.md#准备)准备 Python、PX4 及两个机型的 Rust 产物，再启动工作台：
+顶栏的 English 或中文按钮切换界面语言，偏好保存在用户数据目录的 `studio-language.txt`。设置 `KESTREL_STUDIO_LANG=en` 或 `zh` 可覆盖启动语言。项目字段、原始遥测和外部程序日志保持原文。
+
+先看页首的当前状态。出现阻塞时按原因下方的「下一步」处理。要核对端口、传感器和过去的消息，展开「查看链路、传感器和历史日志」。历史消息可能已经失效。
+
+「项目 → PX4 联调」用于本机 PX4 1.18 SITL。**请先断开真实飞控。** 在 QGroundControl（QGC）上传并启动任务。Linux 可直接启动。Windows 便携版通过 WSL2 启动仿真器、PX4 和 Linux QGC，路径填写 WSL 内的绝对路径，详见[试用指南](p0.md)。源码版按[启动器说明](sitl-090.md#准备)准备环境后可在 Linux 执行下列命令。
 
 ```bash
 export FLIGHT_SIM_PYTHON="$(command -v python)"  # 已激活仿真虚拟环境
@@ -38,7 +42,7 @@ cargo run --release --locked -p kestrel-studio -- config/powered.json
 1. 选 **X500 · 4001** 或 **Kestrel-E · 1032**，核对起点。X500 使用内置 PX4 预设；可勾选「采用当前项目的 Home」，取消勾选时使用 Saanich。打开带 `powered` 的项目后，固定翼使用项目的 Home、滑轨与机体参数；其他项目使用固定翼预设。切换联调机型不会改写编辑器里的飞行器。
 2. 使用前两种模式时，填写 PX4 构建目录或源码根目录，托管 QGC 时填可执行文件。点「检查环境」。通过后点「保存并启动」，启动器会再次检查环境。等待 **飞前检查通过 / 已上锁**，同时核对 QGC 的 Ready、地图和起点。环境检查只验证启动条件。
 3. 点「复制计划路径」。在 QGC 的 Plan 打开这一次的文件，核对并上传。X500 为 **31 项** `X500-Box60.plan`，Kestrel-E 为 **8 项** `Kestrel-E.plan`。检查 Studio 的项数和 `MISSION_ACK`，回到 QGC 的 Fly 长按 **Start Mission**。依次查看解锁请求 400、`COMMAND_ACK`、已解锁心跳和执行器反馈。上传项数相符只能确认数量，仍须核对航线。
-4. X500 单独执行计划时飞离散圆形航点；连续盘旋需要在起飞后使用[Orbit 助手](agent-handoff.md#x500-连续-orbit-的临时衔接)。完成 RTL、确认落地上锁后点「停止联调」。[固定翼](fw-sitl.md)有 240 仿真秒等待上传和启动；确认任务回读后弹射，自动上锁后继续记录 4 秒并生成 `metrics.json`。
+4. X500 默认启用连续盘旋。助手核对任务和 Home 后接管盘旋切换，完成一圈后恢复 Box 和 RTL。需要离散航点时可取消勾选。手动模式仍由 QGC 上传和启动。落地上锁后等待报告保存。[固定翼](fw-sitl.md)回读任务并确认解锁后才弹射。
 5. 用「复制日志目录」打开项目旁的 `logs/<项目名>/<运行编号>/`。每次检查、监听或启动使用新目录。联调始终单独归档，实际飞行的 `config.json` 和 `flight.csv` 可在「飞行记录与回放」中选择。即使当前项目选用另一机型，回放仍按归档配置识别。原生预览需同目录的 `kestrel-sim`，用 `cargo build --locked --release --bin kestrel-sim` 构建。固定翼按空格开始播放，`F` 尾追，`H` 显隐仪表，视频使用[固定翼导出命令](fw-sitl.md#原生回放)。
 
 ### 诊断与调试

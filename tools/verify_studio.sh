@@ -13,6 +13,16 @@ target/debug/kestrel_headless --config logs/check.json --duration 95
 mkdir -p logs/logs/check/Box60
 cp logs/box60.csv logs/logs/check/Box60/flight.csv
 cp logs/check.json logs/logs/check/Box60/config.json
+for language in zh en; do
+    KESTREL_STUDIO_LANG=$language KESTREL_STUDIO_PAGE=15 target/debug/kestrel-studio logs/check.json &
+    pid=$!
+    window=$(timeout 20 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
+    if [ "$language" = en ]; then xdotool windowsize "$window" 960 600; fi
+    sleep 2
+    import -window "$window" "screenshots/Panel-PX4-$language.png"
+    kill "$pid" || true
+    wait "$pid" || true
+done
 for page in 12 11 10; do
     KESTREL_STUDIO_PAGE=$page target/debug/kestrel-studio logs/check.json &
     pid=$!

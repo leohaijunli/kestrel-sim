@@ -443,6 +443,18 @@ def open_session(args, out):
     return Session(out, args)
 
 
+def select_mode(args):
+    """A bare invocation checks setup. Only explicit automation may arm SITL."""
+    if not (args.headless or args.external_qgc or args.qgc or getattr(args, "runs", None)):
+        if os.getenv("QGC_EXECUTABLE"):
+            args.qgc = Path(os.environ["QGC_EXECUTABLE"])
+        else:
+            print("Check only. Use --external-qgc or --qgc APP for manual control, "
+                  "or --headless for an automated SITL flight.", flush=True)
+            return "check"
+    return "manual" if args.qgc or args.external_qgc else "auto"
+
+
 def main(command, argv):
     parser = argparse.ArgumentParser(prog=f"kestrel.py {command}")
     parser.add_argument("model", choices=["x500", "kestrel-e"])
@@ -467,19 +479,21 @@ def main(command, argv):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--qgc", type=Path)
     mode.add_argument("--external-qgc", action="store_true", help="Wait for an existing QGC to upload and start")
-    mode.add_argument("--headless", action="store_true")
+    mode.add_argument("--headless", action="store_true", help="Automatically fly one local SITL mission, including simulated arming")
     args = parser.parse_args(argv)
     if args.model != "x500" and (args.continuous_orbit or args.finish_on_land):
         parser.error("Orbit and finish-on-land options require x500")
+    if command == "sitl" and not args.diagnostics and select_mode(args) == "check":
+        command = "doctor"
     for name in ("continuous_orbit", "finish_on_land"):
         if getattr(args, name) is None:
-            setattr(args, name, bool(args.model == "x500" and (args.qgc or args.external_qgc)))
+            setattr(args, name, bool(args.model == "x500" and (args.qgc or args.external_qgc or args.headless)))
     if args.model == "x500" and not args.home_from:
         args.home_from = default_project()
     elif args.model == "kestrel-e" and not (args.home_from or args.wing_project) and default_project() != ROOT / "config/powered.json":
         args.home_from = default_project()
     if not args.px4:
-        parser.error("Set PX4_BUILD or pass --px4 BUILD")
+        args.px4 = Path.home() / "PX4-Autopilot"
     if args.studio_pipe and not (args.out and args.diagnostics):
         parser.error("--studio-pipe requires --diagnostics and a reserved --out directory")
     if args.wing_project and args.model != 'kestrel-e':
@@ -492,6 +506,17 @@ def main(command, argv):
         parser.error("--route requires kestrel-e")
     if args.model == "kestrel-e" and args.route is None:
         args.route = "landing"
+    if command == "sitl" and args.model == "x500" and args.headless:
+        if not args.continuous_orbit or not args.finish_on_land or args.duration or args.debug_control:
+            parser.error("Automated Box60 runs through landing. Use --external-qgc for manual settings.")
+        from repeat_flights import main as repeat
+        flags = ["--px4", str(args.px4), "--home-from", str(args.home_from),
+                 "--profile", args.profile, "--runs", "1"]
+        if args.out:
+            flags.extend(["--out", str(args.out)])
+        if args.require_source_stamp:
+            flags.append("--require-source-stamp")
+        return repeat(flags)
     bin_override = os.getenv("KESTREL_BIN_DIR")
     if bin_override:
         binaries = Path(bin_override).expanduser().resolve()

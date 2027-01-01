@@ -101,6 +101,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--px4", type=Path, default=os.getenv("PX4_BUILD"))
     parser.add_argument("--runs", type=int, default=20)
+    parser.add_argument("--profile", choices=["debug", "release"], default="release")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--home-from", type=Path, default=default_project())
     parser.add_argument("--require-source-stamp", action="store_true")
@@ -111,12 +112,12 @@ def main(argv):
     px4 = args.px4.expanduser().resolve()
     if (px4 / "build").is_dir() and not (px4 / "bin/px4").exists():
         px4 /= "build/px4_sitl_default"
-    doctor = ["x500", "--px4", str(px4), "--continuous-orbit", "--home-from", str(args.home_from)]
+    doctor = ["x500", "--profile", args.profile, "--px4", str(px4), "--continuous-orbit", "--home-from", str(args.home_from)]
     if args.require_source_stamp:
         doctor.append("--require-source-stamp")
     if sitl("doctor", doctor):
         return 1
-    sim = Path(os.getenv("KESTREL_BIN_DIR", Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / "release"))
+    sim = Path(os.getenv("KESTREL_BIN_DIR", Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / args.profile))
     if not (sim / "kestrel_headless").is_file() and (ROOT / "bin/kestrel_headless").is_file():
         sim = ROOT / "bin"
     exe = (sim / "kestrel_headless").resolve()

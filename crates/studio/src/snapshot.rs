@@ -38,7 +38,7 @@ pub fn receive(
     global: bool,
 ) -> Result<Sample, String> {
     if port == 0 {
-        return Err("请填写有效端口".into());
+        return Err(crate::i18n::tr("请填写有效端口", "Enter a valid port").into());
     }
     let sock = UdpSocket::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     listen(sock, system, component, home, global)
@@ -56,7 +56,7 @@ fn listen(
     let mut estimator = None;
     let mut origin = None;
     let mut paired_global = None;
-    let mut reason = "缺少 ATTITUDE 或位置报文";
+    let mut reason = crate::i18n::tr("缺少 ATTITUDE 或位置报文", "Missing ATTITUDE or position");
     let mut pos = None;
     let mut angles = None;
     sock.set_read_timeout(Some(Duration::from_millis(200)))
@@ -164,7 +164,7 @@ fn listen(
                     if !health.is_some_and(|(id, t, ok)| {
                         id == src && ok && now.duration_since(t) <= fresh
                     }) {
-                        reason = "SYS_STATUS 缺失、过期或 IMU / 磁罗盘 / 气压计 / GPS 未就绪";
+                        reason = crate::i18n::tr("SYS_STATUS 缺失、过期或 IMU / 磁罗盘 / 气压计 / GPS 未就绪", "SYS_STATUS missing or stale, or IMU, compass, barometer or GPS not ready");
                         continue;
                     }
                     if !estimator.is_some_and(|(id, t, ts, ok)| {
@@ -173,24 +173,42 @@ fn listen(
                             && now.duration_since(t) <= fresh
                             && (a.wrapping_sub(ts) as i32).unsigned_abs() <= 2500
                     }) {
-                        reason = "ESTIMATOR_STATUS 缺失、过期或 EKF 未收敛";
+                        reason = crate::i18n::tr(
+                            "ESTIMATOR_STATUS 缺失、过期或 EKF 未收敛",
+                            "ESTIMATOR_STATUS missing or stale, or EKF not converged",
+                        );
                         continue;
                     }
                     // Keep the project's physical terrain/home fixed. Rebase
                     // the position, not the terrain, into its local frame.
                     let (xyz, reference) = if global {
-                        (xyz, "全球位置 MSL")
+                        (xyz, crate::i18n::tr("全球位置 MSL", "Global MSL"))
                     } else if let Some((_, o)) = origin.filter(|(id, _)| *id == src) {
                         let (lat, lon, alt) = o.ned_to_geo(xyz);
-                        (home.geo_to_ned(lat, lon, alt), "EKF 原点已换算至项目 Home")
+                        (
+                            home.geo_to_ned(lat, lon, alt),
+                            crate::i18n::tr(
+                                "EKF 原点已换算至项目 Home",
+                                "EKF origin converted to project Home",
+                            ),
+                        )
                     } else if let Some((_, _, _, geo)) = paired_global.filter(|(id, t, ts, _)| {
                         *id == src
                             && now.duration_since(*t) <= Duration::from_millis(250)
                             && (a.wrapping_sub(*ts) as i32).unsigned_abs() <= 4
                     }) {
-                        (geo, "同步全球位置对齐 · 保留本地速度")
+                        (
+                            geo,
+                            crate::i18n::tr(
+                                "同步全球位置对齐 · 保留本地速度",
+                                "Aligned to global position, local velocity retained",
+                            ),
+                        )
                     } else {
-                        reason = "缺少 GPS_GLOBAL_ORIGIN 或同步全球位置";
+                        reason = crate::i18n::tr(
+                            "缺少 GPS_GLOBAL_ORIGIN 或同步全球位置",
+                            "Missing GPS_GLOBAL_ORIGIN or synchronized global position",
+                        );
                         continue;
                     };
                     return Ok(Sample {

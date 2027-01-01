@@ -47,7 +47,7 @@ impl Review {
             header
                 .iter()
                 .position(|s| s == k)
-                .ok_or_else(|| format!("缺少列 {k}"))
+                .ok_or_else(|| tr_format!("缺少列 {k}", "Missing column {k}"))
         };
         let (time, name, alt, east, north, vn, ve, ground, mode) = (
             index("time_s")?,
@@ -70,15 +70,22 @@ impl Review {
                     .parse::<f64>()
                     .ok()
                     .filter(|x| x.is_finite())
-                    .ok_or_else(|| format!("第 {} 行数值无效", i + 2))
+                    .ok_or_else(|| tr_format!("第 {} 行数值无效", "Invalid value on row {}", i + 2))
             };
             let id = names
                 .iter()
                 .position(|n| *n == &row[name])
-                .ok_or("飞行器与归档配置不符")?;
+                .ok_or(crate::i18n::tr(
+                    "飞行器与归档配置不符",
+                    "Aircraft differs from archive",
+                ))?;
             let t = num(time)?;
             if t < 0. || t <= ends[id] {
-                return Err(format!("第 {} 行时间异常", i + 2));
+                return Err(tr_format!(
+                    "第 {} 行时间异常",
+                    "Invalid time on row {}",
+                    i + 2
+                ));
             }
             ends[id] = t;
             if id != 0 {
@@ -100,7 +107,11 @@ impl Review {
         let end = ends.into_iter().fold(f64::INFINITY, f64::min);
         points.retain(|p| p.t <= end);
         if end <= 0. || points.len() < 2 {
-            return Err("没有足够的共同飞行记录".into());
+            return Err(crate::i18n::tr(
+                "没有足够的共同飞行记录",
+                "Insufficient shared flight data",
+            )
+            .into());
         }
         let distance = points
             .windows(2)
@@ -133,14 +144,21 @@ impl Review {
         })
     }
     pub fn interval(&self, a: &str, b: &str) -> Result<(f64, f64), String> {
-        let a = a.parse::<f64>().map_err(|_| "请输入起点秒数")?;
+        let a = a
+            .parse::<f64>()
+            .map_err(|_| crate::i18n::tr("请输入起点秒数", "Enter start time in seconds"))?;
         let b = if b.is_empty() {
             self.end
         } else {
-            b.parse::<f64>().map_err(|_| "请输入终点秒数")?
+            b.parse::<f64>()
+                .map_err(|_| crate::i18n::tr("请输入终点秒数", "Enter end time in seconds"))?
         };
         if !(0. <= a && a < b && b <= self.end) {
-            return Err(format!("起点须早于终点，范围 0 – {:.3} s", self.end));
+            return Err(tr_format!(
+                "起点须早于终点，范围 0 – {:.3} s",
+                "Start must precede end within 0 – {:.3} s",
+                self.end
+            ));
         }
         Ok((a, b))
     }
@@ -280,10 +298,11 @@ pub fn progress(path: &Path) -> Option<String> {
             return None;
         }
         Some(if n == total {
-            "正在编码 MP4…".into()
+            crate::i18n::tr("正在编码 MP4…", "Encoding MP4…").into()
         } else {
-            format!(
+            tr_format!(
                 "渲染中  {n} / {total} 帧  ·  {:.1}%",
+                "Rendering  {n} / {total} frames  ·  {:.1}%",
                 100. * n as f64 / total as f64
             )
         })

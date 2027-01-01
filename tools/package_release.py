@@ -39,6 +39,7 @@ PYTHON_FILES = [
 TOOL_FILES = [
     "tools/kestrel.py",
     "tools/quickstart.py",
+    "docs/studio.md",
     "tools/repeat_flights.py",
     "tools/flight_report.py",
     "tools/open_loop.py",
@@ -193,6 +194,7 @@ for %%F in ("%KESTREL_HOME%\config\*.json") do (
 )
 set "CFG=%~1"
 if "%CFG%"=="" set "CFG=%KESTREL_USER_DIR%\config\powered.json"
+if not defined FLIGHT_SIM_PYTHON if exist "%KESTREL_USER_DIR%\.venv\Scripts\python.exe" set "FLIGHT_SIM_PYTHON=%KESTREL_USER_DIR%\.venv\Scripts\python.exe"
 "%KESTREL_HOME%\bin\kestrel-studio.exe" "%CFG%"
 exit /b %ERRORLEVEL%
 """
@@ -215,9 +217,9 @@ if not exist "%WIN_HOME%\wsl\run.sh" (
   exit /b 1
 )
 if defined WSLENV (
-  set "WSLENV=KESTREL_WSL_HOME:KESTREL_USER_DIR:KESTREL_LOG_DIR:KESTREL_WSL_TARBALL:%WSLENV%"
+  set "WSLENV=PX4_BUILD:QGC_EXECUTABLE:KESTREL_WSL_HOME:KESTREL_USER_DIR:KESTREL_LOG_DIR:KESTREL_WSL_TARBALL:%WSLENV%"
 ) else (
-  set "WSLENV=KESTREL_WSL_HOME:KESTREL_USER_DIR:KESTREL_LOG_DIR:KESTREL_WSL_TARBALL"
+  set "WSLENV=PX4_BUILD:QGC_EXECUTABLE:KESTREL_WSL_HOME:KESTREL_USER_DIR:KESTREL_LOG_DIR:KESTREL_WSL_TARBALL"
 )
 for /f "usebackq delims=" %%P in (`wsl.exe -d "%DISTRO%" wslpath -a "%WIN_HOME%\wsl"`) do set "WSL_DIR=%%P"
 if "%WSL_DIR%"=="" (
@@ -228,7 +230,7 @@ if "%~1"=="" goto :firstflight
 wsl.exe -d "%DISTRO%" --exec bash "%WSL_DIR%/run.sh" %*
 exit /b %ERRORLEVEL%
 :firstflight
-wsl.exe -d "%DISTRO%" --exec bash "%WSL_DIR%/run.sh" quickstart
+wsl.exe -d "%DISTRO%" --exec bash "%WSL_DIR%/run.sh" quickstart --check
 set "RESULT=%ERRORLEVEL%"
 pause
 exit /b %RESULT%
@@ -258,12 +260,14 @@ INSTALLED=""
 if [ -f "$PREFIX/manifest.json" ]; then
   INSTALLED="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PREFIX/manifest.json" | head -n 1)"
 fi
-if [ "$INSTALLED" != "$VER" ]; then
+DIGEST="$(sha256sum "$TARBALL" | cut -d' ' -f1)"
+if [ "$INSTALLED" != "$VER" ] || [ "$(cat "$PREFIX/.runtime-sha256" 2>/dev/null || true)" != "$DIGEST" ]; then
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
   tar -xzf "$TARBALL" -C "$TMP"
   (cd "$TMP/kestrel-sim-$VER-linux-headless" && sha256sum --quiet -c SHA256SUMS.txt)
   KESTREL_USER_DIR="$USER_DIR" bash "$TMP/kestrel-sim-$VER-linux-headless/install.sh" "$PREFIX" >&2
+  echo "$DIGEST" > "$PREFIX/.runtime-sha256"
   rm -rf "$TMP"
   trap - EXIT
 fi
@@ -320,6 +324,8 @@ def write_release_notes(bundle: Path, version: str, kind: str) -> None:
         )
     text = rf"""# KestrelSim {version} ({kind})
 
+- Studio · click English / 中文 in the top bar. The user preference is separate from project files.
+- Without a mode or QGC_EXECUTABLE, quickstart checks setup only. Use --external-qgc with an existing QGC.
 - First flight with a local PX4 1.18 build and Python 3.12 + venv. Use {'Start-WSL-SITL.cmd' if windows else './kestrel'} quickstart --px4 /path/to/build/px4_sitl_default --headless for one automated X500 simulation. Add --check to prepare without flying. Replace --headless with --qgc /path/to/linux/QGroundControl for manual upload and start.
 - Generate a debrief with the report subcommand. The repeat subcommand runs 20 sequential X500 SITL flights by default.
 - Read-only install files live under `bin/`, `lib/`, `config/`, `python/`, `tools/`, and `assets/`; see `THIRD_PARTY_LICENSES.md` for asset attribution.
@@ -329,6 +335,24 @@ def write_release_notes(bundle: Path, version: str, kind: str) -> None:
 {extra}- Optional high-resolution terrain imagery is downloaded on demand via `python tools/fetch_scene.py --imagery-only --zoom 18 --albedo-px 7570` (not redistributed in the archive).
 """
     (bundle / "README-RELEASE.md").write_text(text, encoding="utf-8", newline=chr(10))
+
+
+def check_runtime(archive: Path, version: str) -> None:
+    """An older WSL runtime can have the same version but lack the current CLI."""
+    prefix = f"kestrel-sim-{version}-linux-headless/"
+    try:
+        with tarfile.open(archive, "r:gz") as package:
+            meta = json.load(package.extractfile(prefix + "manifest.json"))
+            if meta["version"] != version or meta["kind"] != "linux-headless":
+                raise ValueError("Wrong Linux runtime version or platform")
+            for rel in TOOL_FILES + PYTHON_FILES + CONFIG_FILES:
+                data = package.extractfile(prefix + rel).read()
+                if hashlib.sha256(data).hexdigest() != meta["files"][rel]["sha256"]:
+                    raise ValueError(f"Damaged Linux runtime file: {rel}")
+                if data.replace(b"\r\n", b"\n") != (ROOT / rel).read_bytes().replace(b"\r\n", b"\n"):
+                    raise ValueError(f"Linux runtime differs from this checkout: {rel}")
+    except (tarfile.TarError, KeyError, AttributeError) as e:
+        raise ValueError(f"Invalid or incomplete Linux runtime: {e}") from e
 
 
 def build_bundle(
@@ -352,13 +376,23 @@ def build_bundle(
         expected = f"kestrel-sim-{version}-linux-headless.tar.gz"
         if wsl_tarball.name != expected:
             raise ValueError(f"WSL tarball must be named {expected}, got {wsl_tarball.name}")
+        check_runtime(wsl_tarball, version)
     elif wsl_tarball is not None:
         raise ValueError("--wsl-tarball is only valid for windows-portable")
 
+    if not version or any(c not in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_" for c in version):
+        raise ValueError("Invalid release label")
+    required = ["kestrel_headless"] + (["kestrel-studio", "kestrel-sim"] if desktop else [])
+    needed = [target_dir / (name + exe_suffix) for name in required]
+    if not is_win:
+        needed.append(target_dir / "libkestrel_wing_hil.so")
+    for path in needed:
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing build input: {path}")
     name = f"kestrel-sim-{version}-{kind}"
     bundle = out_dir.resolve() / name
     if bundle.exists():
-        shutil.rmtree(bundle)
+        raise FileExistsError(f"Use a new --out directory or --version to preserve {bundle}")
     bundle.mkdir(parents=True)
 
     # Copy binaries

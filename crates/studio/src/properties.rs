@@ -28,14 +28,21 @@ fn query(request: Value) -> Result<Vec<Property>, String> {
         .map_err(|e| e.to_string())?;
     writeln!(proc.stdin.take().unwrap(), "{request}").map_err(|e| e.to_string())?;
     let output = proc.wait_with_output().map_err(|e| e.to_string())?;
-    let result: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| "无法读取 JSBSim，请检查 Python 环境及模型路径")?;
+    let result: Value = serde_json::from_slice(&output.stdout).map_err(|_| {
+        crate::i18n::tr(
+            "无法读取 JSBSim，请检查 Python 环境及模型路径",
+            "Check the Python environment and JSBSim model path",
+        )
+    })?;
     if let Some(e) = result["error"].as_str() {
         return Err(e.into());
     }
     let mut rows: Vec<_> = result["catalog"]
         .as_array()
-        .ok_or("模型属性读取失败")?
+        .ok_or(crate::i18n::tr(
+            "模型属性读取失败",
+            "Could not read properties",
+        ))?
         .iter()
         .map(|r| Property {
             name: r[0].as_str().unwrap_or_default().into(),
@@ -57,7 +64,7 @@ pub fn apply(p: &mut Project, index: usize, key: &str, s: Option<&str>) -> Resul
                 .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite())
-                .ok_or("请输入有限数值")?,
+                .ok_or(crate::i18n::tr("请输入有限数值", "Enter a finite number"))?,
         );
     } else {
         values.remove(key);
@@ -90,9 +97,14 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
     let mut accepted = serde_json::Map::new();
     for (key, value) in overrides {
         match baseline.iter().find(|x| x.name == *key) {
-            None => issues.push(format!("{key} · 未在模型中找到")),
-            Some(x) if !x.access.contains('W') => issues.push(format!("{key} · 只读")),
-            Some(x) if !x.access.contains('R') => issues.push(format!("{key} · 只写，无法回读")),
+            None => issues.push(tr_format!("{key} · 未在模型中找到", "{key} · not found")),
+            Some(x) if !x.access.contains('W') => {
+                issues.push(tr_format!("{key} · 只读", "{key} · read-only"))
+            }
+            Some(x) if !x.access.contains('R') => issues.push(tr_format!(
+                "{key} · 只写，无法回读",
+                "{key} · write-only, cannot verify"
+            )),
             _ => {
                 accepted.insert(key.clone(), json!(value));
             }
@@ -112,13 +124,16 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
         let want = value.as_f64().unwrap();
         match read(&key) {
             Some(v) if (v - want).abs() <= 1e-7 * want.abs().max(1.) => checked += 1,
-            Some(v) => issues.push(format!("{key} · 请求 {want}，回读 {v}")),
-            None => issues.push(format!("{key} · 回读失败")),
+            Some(v) => issues.push(tr_format!(
+                "{key} · 请求 {want}，回读 {v}",
+                "{key} · requested {want}, read {v}"
+            )),
+            None => issues.push(tr_format!("{key} · 回读失败", "{key} · readback failed")),
         }
     }
     let initial = [
         (
-            "纬度 / 经度 ° · 海拔 m",
+            crate::i18n::tr("纬度 / 经度 ° · 海拔 m", "Lat / lon ° · MSL m"),
             [
                 "position/lat-geod-deg",
                 "position/long-gc-deg",
@@ -136,7 +151,7 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
             [0.3048; 3],
         ),
         (
-            "横滚 / 俯仰 / 航向 °",
+            crate::i18n::tr("横滚 / 俯仰 / 航向 °", "Roll / pitch / heading °"),
             ["attitude/phi-deg", "attitude/theta-deg", "attitude/psi-deg"],
             [1.; 3],
         ),
@@ -162,10 +177,22 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
     })
     .collect();
     let fields = [
-        ("质量   kg", "mass-slugs", 14.59390294),
-        ("重心 X   m", "cg-x-in", -0.0254),
-        ("重心 Y   m", "cg-y-in", 0.0254),
-        ("重心 Z   m", "cg-z-in", -0.0254),
+        (
+            crate::i18n::tr("质量   kg", "Mass · kg"),
+            "mass-slugs",
+            14.59390294,
+        ),
+        (
+            crate::i18n::tr("重心 X   m", "CG X · m"),
+            "cg-x-in",
+            -0.0254,
+        ),
+        (crate::i18n::tr("重心 Y   m", "CG Y · m"), "cg-y-in", 0.0254),
+        (
+            crate::i18n::tr("重心 Z   m", "CG Z · m"),
+            "cg-z-in",
+            -0.0254,
+        ),
         ("Ixx   kg·m²", "ixx-slugs_ft2", 1.355817948),
         ("Iyy   kg·m²", "iyy-slugs_ft2", 1.355817948),
         ("Izz   kg·m²", "izz-slugs_ft2", 1.355817948),
@@ -182,7 +209,10 @@ pub fn check(p: &Project, index: usize) -> Result<Report, String> {
             if read(&format!("inertia/{key}"))
                 .is_none_or(|v| (v * scale - expected).abs() > 1e-7 + expected.abs() * 0.0002)
             {
-                issues.push(format!("{label} 回读不一致"));
+                issues.push(tr_format!(
+                    "{label} 回读不一致",
+                    "{label} readback mismatch"
+                ));
             }
         }
     }

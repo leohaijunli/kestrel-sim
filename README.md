@@ -37,6 +37,14 @@ with an actual PX4 instance (SITL or HITL) over the HIL link described below.
 
 Linux headless (`linux-headless`), Linux desktop (`linux-desktop`) and Windows + WSL2 portable (`windows-portable`) bundles can be unpacked, verified, installed, relocated and upgraded without source code or a Rust toolchain. Read-only install resources are separated from user-writable configs/logs/caches, and upgrades preserve existing user configuration. The Windows bundle includes native Studio/CLI binaries plus an embedded Linux headless runtime that `Start-WSL-SITL.cmd` installs and launches inside WSL2. High-resolution terrain imagery is not redistributed and is downloaded on demand.
 
+### Getting started with Studio and PX4
+
+Switch between English and Chinese in the Studio toolbar. In **PX4 SITL**, read the current status, any blocking issue and the next step at the top. Expand diagnostics for link data and historical logs.
+
+From source on Windows or Ubuntu, run `python tools/kestrel.py setup --check` for a read-only inventory. Use `setup --all` for dependency installation and a release build. For Linux or WSL2 with PX4 1.18 already built, run `python tools/kestrel.py quickstart --check`. This may prepare the simulation environment. In a bundle, replace `python tools/kestrel.py` with `./kestrel` or `.\Start-WSL-SITL.cmd`.
+
+With no mode selected, `quickstart` and `sitl` check the environment unless `QGC_EXECUTABLE` selects managed QGC. Use `--external-qgc` for an existing station or `--qgc PATH` to launch one. Both wait for manual upload and start. Disconnect real hardware before using `--headless`, which uploads and arms one simulated mission automatically. See the [trial guide](docs/p0.md).
+
 [Deployment and packaging guide](docs/deployment.md) · [Release packager](tools/package_release.py) · [Release workflow](.github/workflows/release.yml)
 
 ## Studio PX4 diagnostics · v0.9.2
@@ -59,7 +67,7 @@ QGroundControl 5.1.5 uploaded and started both missions at Saanich, BC. The Linu
 | [![Kestrel-E belly touchdown](reports/sitl-091/kestrel-e-touchdown.jpg)](reports/sitl-091/kestrel-e-landing.jpg) | [![X500 first ground contact](reports/sitl-091/x500-low.jpg)](reports/sitl-091/x500-landing.jpg) |
 | [Landing close-up · 18 s](reports/sitl-091/kestrel-e-landing.mp4) · Belly contact at 8.00 s, then a 33.86 m slide on simulated grass. | [Landing close-up · 12 s](reports/sitl-091/x500-landing.mp4) · First contact at 5.80 s, then brief bounces. Final offset from the arming position: 6.6 cm. |
 
-For X500, pass `--home-from config/powered.json` to the [Linux launcher](docs/sitl-090.md) and upload the new plan. The default X500 profile uses Zurich. Reproducing the continuous Orbit before the box and RTL requires the [Orbit helper](docs/agent-handoff.md#x500-连续-orbit-的临时衔接).
+The [launcher](docs/sitl-090.md) reads Home from the user's powered.json or the bundled Saanich site in BC. Use `--home-from config/x500_px4_gps.json` to reproduce the historical Zurich baseline. Upload the newly generated plan for each manual run. The X500 launcher handles the continuous orbit, box and RTL by default.
 
 ## Kestrel-E fixed-wing SITL from Studio
 

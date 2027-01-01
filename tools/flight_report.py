@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 
 from ulog_align import align_run
 
@@ -203,6 +204,50 @@ def assess(a, pts, evidence, launch):
 def generate(run, dest):
     run, dest = Path(run).resolve(), Path(dest).resolve()
     dest.mkdir(exist_ok=True, parents=True)
+    # A report is one set. Never let an older HTML page link to another flight's data.
+    with tempfile.TemporaryDirectory(dir=dest, prefix=".debrief-") as tmp:
+        stage = Path(tmp)
+        result = _render(run, stage)
+        publish(stage, dest)
+    print("Report", dest / "report.html", flush=True)
+    if result["issues"]:
+        print("Review: " + " / ".join(result["issues"]), file=sys.stderr)
+    return result
+
+
+def publish(stage, dest):
+    # Exclude concurrent publishers. Move the old page away first and publish it last.
+    names = ("aligned_50hz.csv", "aligned.json", "summary.json", "report.html")
+    backup = dest / ".debrief-backup"
+    try:
+        backup.mkdir()
+    except FileExistsError:
+        raise ValueError(f"Report busy or interrupted. Inspect {backup} before retrying.") from None
+    saved, written = [], []
+    try:
+        for name in reversed(names):
+            path = dest / name
+            if path.is_file():
+                path.replace(backup / name)
+                saved.append(name)
+            elif path.exists():
+                raise ValueError(f"Expected a file at {path}")
+        for name in names:
+            (stage / name).replace(dest / name)
+            written.append(name)
+    except BaseException:
+        for name in reversed(written):
+            (dest / name).unlink()
+        for name in reversed(saved):
+            (backup / name).replace(dest / name)
+        backup.rmdir()
+        raise
+    for name in saved:
+        (backup / name).unlink()
+    backup.rmdir()
+
+
+def _render(run, dest):
     aligned = align_run(run, dest / "aligned_50hz.csv")
     save_json(dest / "aligned.json", aligned)
     w, m = aligned["primary_window"], aligned["mission"]
@@ -239,7 +284,6 @@ def generate(run, dest):
              '<p>记录检查仅覆盖任务与日志状态。误差数值供工程评估，未设置性能合格阈值。</p>'
              '<a href="aligned.json">完整指标</a>　<a href="aligned_50hz.csv">对齐数据</a></section>')
     (dest / "report.html").write_text(page(title, subtitle, body), encoding="utf-8")
-    print("Report", dest / "report.html", flush=True)
     return summary
 
 
@@ -253,5 +297,5 @@ def main(argv):
             parser.error("Expected a flight archive directory")
         return int(bool(generate(args.run, args.out or args.run)["issues"]))
     except (OSError, KeyError, ValueError, RuntimeError, IndexError) as exc:
-        print(f"Cannot analyze {args.run}: {exc}", file=sys.stderr)
+        print(f"Cannot analyze {args.run}: {exc}. No new report. Do not use previous results.", file=sys.stderr)
         return 1

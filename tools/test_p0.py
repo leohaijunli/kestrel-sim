@@ -29,6 +29,36 @@ class TempTests(unittest.TestCase):
 
 
 class LauncherTests(TempTests):
+    def test_default_only_checks_and_headless_flies_once(self):
+        with patch.dict(os.environ, {}, clear=True), patch("sitl.check", return_value=[]), \
+                patch("sitl.x500") as x500, patch("sitl.wing") as wing, \
+                patch("repeat_flights.main", return_value=0) as repeat:
+            for model in ("x500", "kestrel-e"):
+                self.assertEqual(sitl.main("sitl", [model, "--px4", "."]), 0)
+            x500.assert_not_called()
+            wing.assert_not_called()
+            repeat.assert_not_called()
+            self.assertEqual(sitl.main("sitl", ["x500", "--px4", ".", "--headless"]), 0)
+            flags = repeat.call_args.args[0]
+            self.assertEqual(flags[flags.index("--runs")+1], "1")
+            self.assertIn(str(sitl.default_project()), flags)
+            repeat.assert_called_once()
+
+    def test_quickstart_modes(self):
+        px = self.tmp / "bin/px4"
+        px.parent.mkdir()
+        px.touch()
+        with patch.dict(os.environ, {}, clear=True), patch("quickstart.sys.platform", "linux"), \
+                patch("quickstart.sys.version_info", (3, 12)), \
+                patch("quickstart.ensure_runtime", return_value="python"), \
+                patch("quickstart.subprocess.call", return_value=0) as launch:
+            for options, mode in [([], "doctor"), (["--headless"], "repeat"),
+                                  (["--headless", "--check"], "doctor"),
+                                  (["--external-qgc"], "sitl")]:
+                self.assertEqual(quickstart.main(["--px4", str(self.tmp), *options]), 0)
+                self.assertEqual(launch.call_args.args[0][3], mode)
+
+
     def test_default_site_and_manual_controls(self):
         with patch.dict(os.environ, {}, clear=True), patch("sitl.check", return_value=[]), \
                 patch("sitl.x500") as simulator, patch("flight_report.generate", return_value=dict(issues=[])):
@@ -236,6 +266,35 @@ class OrbitTests(TempTests):
 
 
 class ReportTests(TempTests):
+    def test_failed_analysis_preserves_complete_previous_report(self):
+        from flight_report import generate
+        old = {"aligned.json": "old data", "aligned_50hz.csv": "old csv",
+               "summary.json": "old summary", "report.html": "old page"}
+        for name, value in old.items():
+            (self.tmp / name).write_text(value)
+        def fail(run, stage):
+            (stage / "aligned.json").write_text("new")
+            raise ValueError("bad orbit evidence")
+        with patch("flight_report._render", side_effect=fail), self.assertRaises(ValueError):
+            generate(self.tmp, self.tmp)
+        self.assertEqual({p.name: p.read_text() for p in self.tmp.iterdir()}, old)
+
+    def test_failed_publish_rolls_back_partial_write(self):
+        from flight_report import publish
+        stage = self.tmp / "stage"
+        stage.mkdir()
+        names = ["aligned_50hz.csv", "aligned.json", "summary.json", "report.html"]
+        for name in names:
+            (self.tmp / name).write_text("old")
+            if name != "summary.json":
+                (stage / name).write_text("new")
+        with self.assertRaises(FileNotFoundError):
+            publish(stage, self.tmp)
+        self.assertFalse((self.tmp / ".debrief-backup").exists())
+        for name in names:
+            self.assertEqual((self.tmp / name).read_text(), "old")
+
+
     def test_raw_clock_gap_duplicates_and_edges(self):
         t = np.arange(0, 40_000_001, 50_000)
         self.assertEqual(check_coverage("truth", t, 0, t[-1])["max_gap_ms"], 50)

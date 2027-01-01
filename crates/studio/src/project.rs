@@ -69,7 +69,7 @@ impl Project {
                 if let Some((base, _)) = path.split_once("/physics/power/") {
                     let body = raw
                         .pointer_mut(&format!("{base}/physics"))
-                        .ok_or("请先启用工作台")?;
+                        .ok_or(crate::i18n::tr("请先启用工作台", "Enable workbench first"))?;
                     let mut power =
                         serde_json::to_value(kestrel_config::physics::Power::default()).unwrap();
                     if let Some(set) = body["power"].as_object() {
@@ -77,15 +77,29 @@ impl Project {
                     }
                     body["power"] = power;
                 }
-                let dst = raw.pointer_mut(path).ok_or("请先启用物理参数")?;
+                let dst = raw
+                    .pointer_mut(path)
+                    .ok_or(crate::i18n::tr("请先启用物理参数", "Enable physics first"))?;
                 *dst = if path.ends_with("/cells") || path.ends_with("/px4_port") {
-                    Value::from(s.parse::<u16>().map_err(|_| "电池串数和端口需为整数")?)
+                    Value::from(s.parse::<u16>().map_err(|_| {
+                        crate::i18n::tr(
+                            "电池串数和端口需为整数",
+                            "Battery cell count and port must be integers",
+                        )
+                    })?)
                 } else if dst.is_boolean() {
-                    Value::Bool(s.parse().map_err(|_| "旋向无效")?)
+                    Value::Bool(
+                        s.parse()
+                            .map_err(|_| crate::i18n::tr("旋向无效", "Invalid spin direction"))?,
+                    )
                 } else {
-                    let x = s.trim().parse::<f64>().map_err(|_| "请输入完整数值")?;
+                    let x = s.trim().parse::<f64>().map_err(|_| {
+                        crate::i18n::tr("请输入完整数值", "Enter a complete number")
+                    })?;
                     if !x.is_finite() {
-                        return Err("请输入有限数值".into());
+                        return Err(
+                            crate::i18n::tr("请输入有限数值", "Enter a finite number").into()
+                        );
                     }
                     Value::from(x)
                 };
@@ -141,7 +155,8 @@ impl Project {
             {
                 Value::String(s.clone())
             } else {
-                serde_json::from_str(s).map_err(|_| format!("{path} 输入无效"))?
+                serde_json::from_str(s)
+                    .map_err(|_| tr_format!("{path} 输入无效", "Invalid input for {path}"))?
             };
         }
         let cfg = SimConfig::from_json(&raw.to_string())?;
@@ -151,7 +166,11 @@ impl Project {
     pub fn save(&mut self) -> Result<(), String> {
         let (raw, cfg) = self.draft()?;
         if fs::read_to_string(&self.path).map_err(|e| e.to_string())? != self.original {
-            return Err("磁盘文件已更改，请重新打开项目".into());
+            return Err(crate::i18n::tr(
+                "磁盘文件已更改，请重新打开项目",
+                "File changed on disk. Reopen the project.",
+            )
+            .into());
         }
         if self.edits.is_empty() {
             return Ok(());

@@ -1,8 +1,6 @@
 name: PX4 SITL Closed-Loop Regression
 
 on:
-  schedule:
-    - cron: '15 4 * * 1'
   workflow_dispatch:
     inputs:
       mode:
@@ -116,13 +114,13 @@ jobs:
           KESTREL_TIMING: "1"
         run: |
           . .venv/bin/activate
-          python tools/kestrel.py sitl kestrel-e --px4 "$PX4_BUILD" \
+          python tools/kestrel.py sitl kestrel-e --headless --px4 "$PX4_BUILD" \
             --home-from config/powered.json --route landing --out ci-runs/fw-landing
           python python/fw_metrics.py ci-runs/fw-landing/flight
           python tools/ulog_align.py ci-runs/fw-landing --out ci-runs/fw-landing/aligned.json
 
       - name: Run Kestrel-E 2-lap script orbit regression (full mode)
-        if: inputs.mode == 'full' || github.event_name == 'schedule'
+        if: inputs.mode == 'full'
         env:
           PX4_BUILD: ${{ runner.temp }}/px4-build
           KESTREL_SOURCE_STAMP: "1"
@@ -131,7 +129,7 @@ jobs:
           KESTREL_TIMING: "1"
         run: |
           . .venv/bin/activate
-          python tools/kestrel.py sitl kestrel-e --px4 "$PX4_BUILD" \
+          python tools/kestrel.py sitl kestrel-e --headless --px4 "$PX4_BUILD" \
             --home-from config/powered.json --route local --out ci-runs/fw-local-2lap
           python python/fw_metrics.py ci-runs/fw-local-2lap/flight
           python tools/ulog_align.py ci-runs/fw-local-2lap --out ci-runs/fw-local-2lap/aligned.json

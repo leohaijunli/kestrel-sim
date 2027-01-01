@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from sitl import ROOT, default_project, logs_root, read_home
+from sitl import ROOT, default_project, logs_root, read_home, select_mode
 
 ENTRY = ROOT / "tools/kestrel.py"
 
@@ -40,6 +40,9 @@ def windows(argv, distro):
     if not any(x == "--px4" or x.startswith("--px4=") for x in argv) and os.getenv("PX4_BUILD"):
         build = os.environ["PX4_BUILD"]
         forwarded += ["--px4", translate(build) if Path(build).drive else build]
+    if (os.getenv("QGC_EXECUTABLE") and not any(
+            x.split("=", 1)[0] in ("--headless", "--runs", "--external-qgc", "--qgc") for x in argv)):
+        forwarded += ["--qgc", os.environ["QGC_EXECUTABLE"]]
     if (ROOT / "wsl/run.sh").is_file():
         cmd = ["bash", translate(ROOT / "wsl/run.sh")]
     else:
@@ -98,8 +101,10 @@ def main(argv):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--qgc", type=Path, help="Launch a Linux QGC executable in the SITL environment")
     mode.add_argument("--external-qgc", action="store_true", help="Use existing QGC on UDP 14550")
-    mode.add_argument("--headless", action="store_true", help="Run one automated simulated flight (default without QGC)")
+    mode.add_argument("--headless", action="store_true", help="Run one automated simulated flight (includes simulated arming)")
     args = parser.parse_args(argv)
+    if args.continuous_orbit is not None and not args.studio_run:
+        parser.error("Set orbit options via sitl x500 --external-qgc")
     if args.studio_run and (not (args.qgc or args.external_qgc) or args.out or args.home_from):
         parser.error("Studio requires manual QGC and an exclusive run directory")
     if args.runs is not None and (args.runs < 1 or args.model != "x500" or args.qgc or args.external_qgc):
@@ -116,9 +121,9 @@ def main(argv):
             build /= "build/px4_sitl_default"
         if not (build / "bin/px4").is_file():
             raise RuntimeError(f"Missing {build}/bin/px4. Pass --px4 with an existing Linux PX4 1.18 build.")
+        if select_mode(args) == "check":
+            args.check = True
         qgc = args.qgc
-        if not (qgc or args.headless or args.external_qgc or args.runs) and os.getenv("QGC_EXECUTABLE"):
-            qgc = Path(os.environ["QGC_EXECUTABLE"])
         if qgc and (qgc.suffix.lower() == ".exe" or not os.access(qgc.expanduser(), os.X_OK)):
             raise RuntimeError("Use a Linux QGC executable, or --external-qgc for an existing local connection")
         if args.studio_run:

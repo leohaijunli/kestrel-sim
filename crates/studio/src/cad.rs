@@ -8,7 +8,7 @@ pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, Strin
         _ => 1.,
     };
     if fs::metadata(source).map_err(|e| e.to_string())?.len() > 100_000_000 {
-        return Err("模型超过 100 MB".into());
+        return Err(crate::i18n::tr("模型超过 100 MB", "Model exceeds 100 MB").into());
     }
     let bytes = fs::read(source).map_err(|e| e.to_string())?;
     let mut out = vec![0u8; 84];
@@ -24,7 +24,10 @@ pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, Strin
             }
         }
     } else {
-        for line in std::str::from_utf8(&bytes).map_err(|_| "无效 STL")?.lines() {
+        for line in std::str::from_utf8(&bytes)
+            .map_err(|_| crate::i18n::tr("无效 STL", "Invalid STL"))?
+            .lines()
+        {
             let mut fields = line.split_whitespace();
             if fields.next() != Some("vertex") {
                 continue;
@@ -33,9 +36,9 @@ pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, Strin
             for x in &mut point {
                 *x = fields
                     .next()
-                    .ok_or("顶点不完整")?
+                    .ok_or(crate::i18n::tr("顶点不完整", "Incomplete vertex"))?
                     .parse::<f32>()
-                    .map_err(|_| "无效顶点")?
+                    .map_err(|_| crate::i18n::tr("无效顶点", "Invalid vertex"))?
                     * scale;
             }
             points.push(point);
@@ -48,7 +51,7 @@ pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, Strin
             .flatten()
             .any(|x| !x.is_finite() || x.abs() > 1000.)
     {
-        return Err("请检查 STL 和导入单位".into());
+        return Err(crate::i18n::tr("请检查 STL 和导入单位", "Check STL and units").into());
     }
     for f in points.chunks_exact(3) {
         let a: [f32; 3] = std::array::from_fn(|i| f[1][i] - f[0][i]);
@@ -72,7 +75,7 @@ pub fn import(source: &Path, project: &Path, unit: &str) -> Result<String, Strin
     }
     let count = ((out.len() - 84) / 50) as u32;
     if count == 0 {
-        return Err("没有有效三角面".into());
+        return Err(crate::i18n::tr("没有有效三角面", "No valid triangles").into());
     }
     out[80..84].copy_from_slice(&count.to_le_bytes());
     let name = format!("models/{}.stl", crate::runs::stamp());
@@ -126,9 +129,14 @@ tk.Tk().withdraw()
 print(askopenfilename(filetypes=[("STL", "*.stl *.STL")]))"#,
         ])
         .output();
-    let out = result.map_err(|e| format!("可拖放 STL 文件导入 · {e}"))?;
+    let out = result
+        .map_err(|e| tr_format!("可拖放 STL 文件导入 · {e}", "Drop an STL to import · {e}"))?;
     if !out.status.success() {
-        return Err("文件选择器不可用，请直接拖放 STL 文件".into());
+        return Err(crate::i18n::tr(
+            "文件选择器不可用，请直接拖放 STL 文件",
+            "File picker unavailable. Drop an STL here.",
+        )
+        .into());
     }
     let path = String::from_utf8(out.stdout).map_err(|e| e.to_string())?;
     Ok((!path.trim().is_empty()).then(|| PathBuf::from(path.trim())))

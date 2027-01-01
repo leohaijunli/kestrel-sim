@@ -46,7 +46,7 @@ python -m unittest discover -s python -p 'test_*sitl*.py'
 ```
 
 - 启动器在独立目录复制 PX4 启动配置，选择单 IMU、1032 弹射机型。QGC 导入 `logs/fw-landing/flight/Kestrel-E.plan`。本机 UDP 14540/14580 负责回读，PX4 负责预飞检查和解锁。请勿并发上传另一条任务。成功后在运行目录查看 `metrics.json`；Studio 日志可将含 `release.json` 的目录传给 `fw_metrics.py`。
-- 用 `--external-qgc` 保留已有地面站，由 QGC 手动上传与启动。普通 CLI 同时省略 `--qgc` 和 `--external-qgc` 时，脚本**自动上传任务并请求启动**，用于隔离的 SITL 回归。诊断模式禁止该自动路径。默认同样执行 `landing`。如需复现旧的 3 项盘旋，显式传 `--route local`、`--route east` 或 `--route north`，QGC 飞一圈、脚本飞两圈，随后结束。可直接运行 `python python/fw_sitl.py "$PX4_BUILD" logs/fw-local --route local`。
+- 用 `--external-qgc` 保留已有地面站，由 QGC 手动上传与启动。隔离的 SITL 回归须显式加 `--headless` 才会自动上传任务并请求启动。未指定模式时默认只检查环境，设置了 `QGC_EXECUTABLE` 时默认托管 QGC。诊断模式禁止该自动路径。默认同样执行 `landing`。如需复现旧的 3 项盘旋，显式传 `--route local`、`--route east` 或 `--route north`，QGC 飞一圈、脚本飞两圈，随后结束。可直接运行 `python python/fw_sitl.py "$PX4_BUILD" logs/fw-local --route local`。
 - TCP 4560 发送 250 Hz HIL_SENSOR 和 10 Hz HIL_GPS。惯性测量用 NED 速度差分、重力补偿与机体系旋转计算。磁场、标准大气和空速管使用简化模型。种子 84 的高斯噪声用于避免锁止期传感器读数恒定。GPS 无随机漂移。Rust HIL 桥可按 PX4 请求平均发送 200 Hz HIL_STATE_QUATERNION。从首次已解锁回包到上锁后记录结束，每一步都等待同一帧的回包。超过 24 ms 则在原帧多等最多 2 秒，仍无匹配回包时停止并报错。
 - 电机、舵面直接取自 PX4 HIL_ACTUATOR_CONTROLS。滑轨约束期间禁用推力，离轨后由原有执行器模型和 JSBSim 积分。`controls.csv` 的原始命令用于下一积分区间，首个 `sensor_us` 对应轨迹的零秒。`flight.csv` 的 `act0–3` 为执行器状态，旧盘旋航线的 `armed` 仍表示滑轨释放。启用 `KESTREL_TIMING=1` 保存 `wing_hil.csv`。验证电机源时间戳需要[带补丁的 PX4](../reports/sitl-091/README.md)，普通发布时钟只能核对回包。`--pace` 为直接调用脚本时的节拍倍率。
 - 参考日志为 tecs_status、fixed_wing_lateral_guidance_status、launch_detection_status 和 position_setpoint_triplet。1.18 的横向控制使用 lib/npfg/DirectionalGuidance。以收到 MISSION_CURRENT=2 前一个积分点作为航向累计基准，在展开航向 360° 和 720° 处线性插值。第一圈包括提前转场。第二圈首尾间距衡量同航向重复性。径向误差使用 ULog 的双精度目标圆心，无拟合。高度、航迹与速度均使用 JSBSim 真值。

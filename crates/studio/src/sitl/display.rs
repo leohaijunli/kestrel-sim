@@ -1,4 +1,5 @@
 use super::{Action, Mode, Panel};
+use crate::i18n::tr;
 use crate::{Msg, Studio, BLUE, MUTED};
 use iced::{
     widget::{
@@ -49,27 +50,33 @@ fn mark(pass: bool) -> Color {
 }
 fn yes(pass: bool) -> &'static str {
     if pass {
-        "通过"
+        crate::i18n::tr("通过", "Ready")
     } else {
-        "待确认"
+        crate::i18n::tr("待确认", "Pending")
     }
 }
 fn armed(value: bool) -> &'static str {
     if value {
-        "已解锁"
+        crate::i18n::tr("已解锁", "Armed")
     } else {
-        "已上锁"
+        crate::i18n::tr("已上锁", "Disarmed")
     }
 }
 
 fn geo(v: Option<[f64; 3]>) -> String {
     v.map(|[lat, lon, h]| format!("{lat:.7}   {lon:.7}   /   {h:.2} m MSL"))
-        .unwrap_or_else(|| "未收到".into())
+        .unwrap_or_else(|| crate::i18n::tr("未收到", "Not received").into())
 }
 
 fn age(s: &Snapshot, time: Option<u64>) -> String {
-    time.map(|t| format!("{:.1} s 前", s.now_ms.saturating_sub(t) as f64 / 1000.))
-        .unwrap_or_else(|| "未收到".into())
+    time.map(|t| {
+        tr_format!(
+            "{:.1} s 前",
+            "{:.1} s ago",
+            s.now_ms.saturating_sub(t) as f64 / 1000.
+        )
+    })
+    .unwrap_or_else(|| crate::i18n::tr("未收到", "Not received").into())
 }
 
 fn mode([main, sub]: [u8; 2]) -> String {
@@ -89,77 +96,143 @@ fn mode([main, sub]: [u8; 2]) -> String {
 
 fn step_name(stage: &str) -> &'static str {
     match stage {
-        "project" => "项目与起点",
-        "python" => "Python 与 JSBSim",
-        "px4" => "PX4、机架与可执行文件",
-        "libraries" => "动态库与依赖",
-        "ports" => "端口检查",
-        "checked" => "启动前检查",
-        "starting" => "启动仿真与 PX4",
-        "running" => "仿真运行",
-        "report" => "生成飞行报告",
-        _ => "启动器",
+        "project" => crate::i18n::tr("项目与起点", "Project and Home"),
+        "python" => crate::i18n::tr("Python 与 JSBSim", "Python and JSBSim"),
+        "px4" => crate::i18n::tr("PX4、机架与可执行文件", "PX4, airframe and binaries"),
+        "libraries" => crate::i18n::tr("动态库与依赖", "Libraries and dependencies"),
+        "ports" => crate::i18n::tr("端口检查", "Port check"),
+        "checked" => crate::i18n::tr("启动前检查", "Preflight"),
+        "starting" => crate::i18n::tr("启动仿真与 PX4", "Starting simulator and PX4"),
+        "running" => crate::i18n::tr("仿真运行", "Simulation"),
+        "report" => crate::i18n::tr("生成飞行报告", "Flight report"),
+        _ => crate::i18n::tr("启动器", "Launcher"),
     }
 }
 
 fn reason(issue: Issue) -> (&'static str, &'static str) {
     use Issue::*;
     match issue {
-        Hil => ("等待 HIL 数据", "检查模拟器日志及 TCP 4560 连接。"),
+        Hil => (
+            crate::i18n::tr("等待 HIL 数据", "Waiting for HIL data"),
+            crate::i18n::tr(
+                "检查模拟器日志及 TCP 4560 连接。",
+                "Check the simulator log and TCP 4560.",
+            ),
+        ),
         Heartbeat => (
-            "等待 PX4 心跳",
-            "检查 MAVLink 数据流，目标为 PX4 系统 1、组件 1。",
+            crate::i18n::tr("等待 PX4 心跳", "Waiting for PX4 heartbeat"),
+            crate::i18n::tr(
+                "检查 MAVLink 数据流，目标为 PX4 系统 1、组件 1。",
+                "Check MAVLink traffic from PX4 system 1, component 1.",
+            ),
         ),
         HeartbeatLost => (
-            "PX4 心跳中断",
-            "超过 3 秒未收到心跳。检查 PX4 进程、调试器和 UDP 链路。",
+            crate::i18n::tr("PX4 心跳中断", "PX4 heartbeat lost"),
+            crate::i18n::tr(
+                "超过 3 秒未收到心跳。检查 PX4 进程、调试器和 UDP 链路。",
+                "No heartbeat for 3 s. Check PX4, debugger and UDP.",
+            ),
         ),
         Vehicle => (
-            "心跳机型与选择不符",
-            "请核对机架编号和 HEARTBEAT 中的机型。",
+            crate::i18n::tr("心跳机型与选择不符", "Unexpected aircraft type"),
+            crate::i18n::tr(
+                "请核对机架编号和 HEARTBEAT 中的机型。",
+                "Check airframe ID against the HEARTBEAT vehicle type.",
+            ),
         ),
         GroundStation => (
-            "等待 QGC 心跳",
-            "检查 QGC 的 UDP 14550 自动连接和 255/190 心跳。",
+            crate::i18n::tr("等待 QGC 心跳", "Waiting for QGC"),
+            crate::i18n::tr(
+                "检查 QGC 的 UDP 14550 自动连接和 255/190 心跳。",
+                "Check QGC auto-connect on UDP 14550 and heartbeat 255/190.",
+            ),
         ),
-        Imu => ("IMU 未就绪", "检查 SYS_STATUS 中的陀螺仪与加速度计健康位。"),
+        Imu => (
+            crate::i18n::tr("IMU 未就绪", "IMU not ready"),
+            crate::i18n::tr(
+                "检查 SYS_STATUS 中的陀螺仪与加速度计健康位。",
+                "Check gyro and accelerometer health in SYS_STATUS.",
+            ),
+        ),
         Gps => (
-            "GPS 未就绪",
-            "等待健康的三维定位。核对 GPS_RAW_INT 和 HIL_GPS 频率。",
+            crate::i18n::tr("GPS 未就绪", "GPS not ready"),
+            crate::i18n::tr(
+                "等待健康的三维定位。核对 GPS_RAW_INT 和 HIL_GPS 频率。",
+                "Wait for a healthy 3D fix. Check GPS_RAW_INT and HIL_GPS rates.",
+            ),
         ),
         Ekf => (
-            "EKF 未就绪",
-            "核对 ESTIMATOR_STATUS 的姿态、速度、位置和辅助源有效位。",
+            crate::i18n::tr("EKF 未就绪", "EKF not ready"),
+            crate::i18n::tr(
+                "核对 ESTIMATOR_STATUS 的姿态、速度、位置和辅助源有效位。",
+                "Check attitude, velocity, position and aiding flags in ESTIMATOR_STATUS.",
+            ),
         ),
         Origin => (
-            "尚未收到 EKF 原点",
-            "GPS_GLOBAL_ORIGIN 在原点建立或变化时发送。稍后接入可能错过。",
+            crate::i18n::tr("尚未收到 EKF 原点", "EKF origin unavailable"),
+            crate::i18n::tr(
+                "GPS_GLOBAL_ORIGIN 在原点建立或变化时发送。稍后接入可能错过。",
+                "GPS_GLOBAL_ORIGIN is sent when set or changed. A late listener may miss it.",
+            ),
         ),
-        Local => ("等待本地位置", "检查 LOCAL_POSITION_NED 是否持续更新。"),
-        Global => ("等待全球位置", "检查 GLOBAL_POSITION_INT 是否持续更新。"),
+        Local => (
+            crate::i18n::tr("等待本地位置", "Waiting for local position"),
+            crate::i18n::tr(
+                "检查 LOCAL_POSITION_NED 是否持续更新。",
+                "Check LOCAL_POSITION_NED updates.",
+            ),
+        ),
+        Global => (
+            crate::i18n::tr("等待全球位置", "Waiting for global position"),
+            crate::i18n::tr(
+                "检查 GLOBAL_POSITION_INT 是否持续更新。",
+                "Check GLOBAL_POSITION_INT updates.",
+            ),
+        ),
         Actuator => (
-            "执行器反馈中断",
-            "近 0.5 仿真秒内没有匹配的 HIL_ACTUATOR_CONTROLS。",
+            crate::i18n::tr("执行器反馈中断", "Actuator feedback lost"),
+            crate::i18n::tr(
+                "近 0.5 仿真秒内没有匹配的 HIL_ACTUATOR_CONTROLS。",
+                "No matching HIL_ACTUATOR_CONTROLS for 0.5 s of simulation.",
+            ),
         ),
         Prearm => (
-            "PX4 飞前检查未通过",
-            "检查 PX4 的 Preflight Fail 日志及 QGC 健康报告。",
+            crate::i18n::tr("PX4 飞前检查未通过", "Preflight failed"),
+            crate::i18n::tr(
+                "检查 PX4 的 Preflight Fail 日志及 QGC 健康报告。",
+                "Check PX4 Preflight Fail messages and the QGC health report.",
+            ),
         ),
         Denied => (
-            "PX4 拒绝解锁",
-            "查看命令 400 回执、STATUSTEXT 和 PX4 日志中的拒绝原因。",
+            crate::i18n::tr("PX4 拒绝解锁", "PX4 rejected arming"),
+            crate::i18n::tr(
+                "查看命令 400 回执、STATUSTEXT 和 PX4 日志中的拒绝原因。",
+                "Check command 400 ACK, STATUSTEXT and the PX4 log.",
+            ),
         ),
         NoAck => (
-            "缺少解锁回执",
-            "请求后 3 秒内没有最终 COMMAND_ACK，请核对 QGC 和 PX4 日志。",
+            crate::i18n::tr("缺少解锁回执", "Missing arm ACK"),
+            crate::i18n::tr(
+                "请求后 3 秒内没有最终 COMMAND_ACK，请核对 QGC 和 PX4 日志。",
+                "No final COMMAND_ACK within 3 s. Check QGC and PX4 logs.",
+            ),
         ),
         NotArmed => (
-            "解锁回执成功，心跳仍未确认",
-            "检查心跳的解锁位和执行器反馈。",
+            crate::i18n::tr(
+                "解锁回执成功，心跳仍未确认",
+                "Arm accepted, waiting for heartbeat",
+            ),
+            crate::i18n::tr(
+                "检查心跳的解锁位和执行器反馈。",
+                "Check the heartbeat armed flag and actuator feedback.",
+            ),
         ),
         Lockstep => (
-            "锁步超时",
-            "已停止推进。查看模拟器日志中的最后一帧和回包时间。",
+            crate::i18n::tr("锁步超时", "Lockstep timeout"),
+            crate::i18n::tr(
+                "已停止推进。查看模拟器日志中的最后一帧和回包时间。",
+                "Simulation halted. Check the last frame and reply times in the simulator log.",
+            ),
         ),
     }
 }
@@ -169,50 +242,78 @@ impl Panel {
         let stage = self.session["stage"].as_str().unwrap_or_default();
         if let Some(e) = self.session["error"].as_str() {
             if stage == "ports" && e.contains("Address already in use") {
-                return (RED, "端口已被占用".into(), e.into());
+                return (
+                    RED,
+                    crate::i18n::tr("端口已被占用", "Port in use").into(),
+                    e.into(),
+                );
             }
             if stage == "libraries" {
-                return (RED, "动态库检查失败".into(), e.into());
+                return (
+                    RED,
+                    crate::i18n::tr("动态库检查失败", "Library check failed").into(),
+                    e.into(),
+                );
             }
             if self
                 .snapshot
                 .as_ref()
                 .is_some_and(|s| s.issue == Some(Issue::Lockstep))
             {
-                return (RED, "锁步超时，仿真已停止".into(), e.into());
+                return (
+                    RED,
+                    crate::i18n::tr("锁步超时，仿真已停止", "Lockstep timeout · stopped").into(),
+                    e.into(),
+                );
             }
-            return (RED, format!("{}失败", step_name(stage)), e.into());
+            return (
+                RED,
+                tr_format!("{}失败", "{} failed", step_name(stage)),
+                e.into(),
+            );
         }
         if let Some(e) = &self.error {
-            return (RED, "请检查当前操作".into(), e.clone());
+            return (
+                RED,
+                crate::i18n::tr("请检查当前操作", "Action required").into(),
+                e.clone(),
+            );
         }
         if self.active && self.stopping {
             return (
                 BLUE,
-                "正在停止".into(),
-                "正在保存日志并清理本次启动的进程。".into(),
+                crate::i18n::tr("正在停止", "Stopping").into(),
+                crate::i18n::tr(
+                    "正在保存日志并清理本次启动的进程。",
+                    "Saving logs and closing managed processes.",
+                )
+                .into(),
             );
         }
         if self.dir.is_none() {
             if self.mode == Mode::Monitor {
                 return (
                     BLUE,
-                    "只读接入外部 PX4".into(),
-                    "仅接收本机转发的 MAVLink。停止监听会释放此端口，外部程序继续运行。".into(),
+                    crate::i18n::tr("只读接入外部 PX4", "Listen to external PX4").into(),
+                    crate::i18n::tr("仅接收本机转发的 MAVLink。停止监听会释放此端口，外部程序继续运行。", "Local MAVLink forwarding only. Stopping releases the port and keeps external apps running.").into(),
                 );
             }
             return (
                 BLUE,
-                "等待环境检查".into(),
-                "限本机 SITL。请断开真实飞控。任务由 QGroundControl 上传和启动。".into(),
+                crate::i18n::tr("等待环境检查", "Ready to check").into(),
+                crate::i18n::tr("断开真实飞控，选择机型和连接方式，填写路径后点击「检查环境」。", "Disconnect real hardware. Choose the vehicle and connection, enter paths and click Check setup.").into(),
             );
         }
         if !self.active {
             if self.doctor && stage == "checked" {
                 return (
                     GREEN,
-                    "环境检查通过".into(),
-                    "启动时会再次检查依赖和端口。任务文件将保存在新运行目录中。".into(),
+                    crate::i18n::tr("环境检查通过", "Environment ready").into(),
+                    crate::i18n::tr(
+                        "确认机型和起点后启动联调。启动时会再次检查依赖和端口。",
+                        "Start to recheck dependencies and ports and generate a new mission file.",
+                    )
+                    .into(),
                 );
             }
             if stage == "finished"
@@ -223,54 +324,74 @@ impl Panel {
             {
                 return (
                     GREEN,
-                    "运行结束 · 报告已保存".into(),
-                    "复制报告路径，用浏览器打开 report.html 查看航迹、阶段和估计误差。".into(),
+                    crate::i18n::tr("运行结束 · 报告已保存", "Flight ended · report saved").into(),
+                    crate::i18n::tr("复制报告路径，用浏览器打开 report.html 查看航迹、阶段和估计误差。", "Copy the report path and open report.html to review the track, phases and errors.").into(),
                 );
             }
             return (
                 MUTED,
                 if stage == "finished" {
-                    "运行结束"
+                    crate::i18n::tr("运行结束", "Flight ended")
                 } else {
-                    "已停止"
+                    crate::i18n::tr("已停止", "Stopped")
                 }
                 .into(),
-                "下方保留最后一次采样和日志。".into(),
+                crate::i18n::tr(
+                    "下方保留最后一次采样和日志。",
+                    "Last sample and logs are shown below.",
+                )
+                .into(),
             );
         }
         if stage == "report" {
             return (
                 BLUE,
-                "正在生成报告".into(),
-                "正在对齐 ULog 与仿真真值，请等待写入完成。".into(),
+                crate::i18n::tr("正在生成报告", "Building report").into(),
+                crate::i18n::tr(
+                    "正在对齐 ULog 与仿真真值，请等待写入完成。",
+                    "Wait while ULog and simulation truth are aligned and saved.",
+                )
+                .into(),
             );
         }
         if self.stale() {
             return (
                 RED,
-                "诊断数据已中断".into(),
-                "超过 2 秒没有新快照，请检查模拟器和日志目录。".into(),
+                crate::i18n::tr("诊断数据已中断", "Diagnostics interrupted").into(),
+                crate::i18n::tr(
+                    "超过 2 秒没有新快照，请检查模拟器和日志目录。",
+                    "No snapshot for 2 s. Check the simulator and log folder.",
+                )
+                .into(),
             );
         }
         let Some(s) = &self.snapshot else {
             return (
                 BLUE,
-                format!("正在检查 · {}", step_name(stage)),
-                "启动器输出见下方日志。".into(),
+                tr_format!("正在检查 · {}", "Checking · {}", step_name(stage)),
+                crate::i18n::tr("启动器输出见下方日志。", "See the launcher log below.").into(),
             );
         };
         if let Some(tick) = s.paused_tick {
             return (
                 BLUE,
-                format!("已暂停   /   第 {tick} 帧"),
-                "仿真时钟已冻结，可挂接调试器。恢复前请先让 PX4 继续执行。".into(),
+                tr_format!("已暂停   /   第 {tick} 帧", "Paused · frame {tick}"),
+                crate::i18n::tr(
+                    "仿真时钟已冻结，可挂接调试器。恢复前请先让 PX4 继续执行。",
+                    "Clock frozen. Attach the debugger now. Resume PX4 before continuing.",
+                )
+                .into(),
             );
         }
         if self.pause_requested {
             return (
                 BLUE,
-                "正在暂停".into(),
-                "等待仿真确认帧号后再挂起 PX4。".into(),
+                crate::i18n::tr("正在暂停", "Pausing").into(),
+                crate::i18n::tr(
+                    "等待仿真确认帧号后再挂起 PX4。",
+                    "Wait for frame confirmation before suspending PX4.",
+                )
+                .into(),
             );
         }
         if let Some(issue) = s.issue {
@@ -291,7 +412,7 @@ impl Panel {
             if issue == Issue::GroundStation && s.gcs_ms.is_some() {
                 return (
                     RED,
-                    "QGC 心跳中断".into(),
+                    crate::i18n::tr("QGC 心跳中断", "QGC heartbeat lost").into(),
                     self.session["qgc_error"].as_str().unwrap_or(hint).into(),
                 );
             }
@@ -304,14 +425,18 @@ impl Panel {
                 return (
                     color,
                     name.into(),
-                    "缺少最新的 ESTIMATOR_STATUS，请检查估计器和遥测转发。".into(),
+                    crate::i18n::tr(
+                        "缺少最新的 ESTIMATOR_STATUS，请检查估计器和遥测转发。",
+                        "No recent ESTIMATOR_STATUS. Check the estimator and telemetry forwarding.",
+                    )
+                    .into(),
                 );
             }
             if issue == Issue::Ekf && !s.gps_healthy {
                 return (
                     color,
                     name.into(),
-                    "接收机已有定位，PX4 尚未确认 GPS 健康。请检查 EKF2 的 GNSS 融合和质量门限。"
+                    crate::i18n::tr("接收机已有定位，PX4 尚未确认 GPS 健康。请检查 EKF2 的 GNSS 融合和质量门限。", "GPS has a fix but PX4 has not confirmed health. Check EKF2 GNSS fusion and quality limits.")
                         .into(),
                 );
             }
@@ -320,19 +445,39 @@ impl Panel {
         if s.monitor_only {
             return (
                 GREEN,
-                "外部遥测已连接".into(),
-                "只读监听。无法从单向转发确定 GCS 连接、执行器反馈或 HIL 时序。".into(),
+                crate::i18n::tr("外部遥测已连接", "Telemetry connected").into(),
+                crate::i18n::tr(
+                    "只读监听。无法从单向转发确定 GCS 连接、执行器反馈或 HIL 时序。",
+                    "Read-only. GCS status, actuator feedback and HIL timing are unavailable.",
+                )
+                .into(),
             );
         }
         if let Some(error) = self.session["qgc_error"].as_str() {
-            return (AMBER, "请检查 QGC".into(), error.into());
+            return (
+                AMBER,
+                crate::i18n::tr("请检查 QGC", "Check QGC").into(),
+                error.into(),
+            );
+        }
+        if self.session["orbit"] == "failed" && !self.wing && !s.monitor_only {
+            return (
+                RED,
+                tr("盘旋助手已停止", "Orbit helper stopped").into(),
+                tr(
+                    "在 QGC 核对模式并接管飞行，查看 orbit.log。",
+                    "Check mode and take control in QGC. See orbit.log.",
+                )
+                .into(),
+            );
         }
         if s.armed {
             return (
                 GREEN,
-                format!("已解锁   /   {}", mode(s.mode)),
-                format!(
+                tr_format!("已解锁   /   {}", "Armed   /   {}", mode(s.mode)),
+                tr_format!(
                     "当前任务序号：{}",
+                    "Mission index · {}",
                     s.mission
                         .map(|m| m.to_string())
                         .unwrap_or_else(|| "—".into())
@@ -343,18 +488,34 @@ impl Panel {
             if a.disarmed_ms.is_some() {
                 return (
                     BLUE,
-                    "已重新上锁".into(),
-                    "核对任务进度和飞行记录中的落地状态。".into(),
+                    crate::i18n::tr("已重新上锁", "Disarmed after flight").into(),
+                    crate::i18n::tr(
+                        "核对任务进度和飞行记录中的落地状态。",
+                        "Check mission progress and landing in the flight log.",
+                    )
+                    .into(),
                 );
             }
             return (
                 AMBER,
-                "正在确认解锁".into(),
-                format!("QGC 命令 400   /   ACK {}   /   等待已解锁心跳", a.ack()),
+                crate::i18n::tr("正在确认解锁", "Confirming arm").into(),
+                tr_format!(
+                    "QGC 命令 400   /   ACK {}   /   等待已解锁心跳",
+                    "QGC command 400   /   ACK {}   /   Awaiting armed heartbeat",
+                    a.ack()
+                ),
             );
         }
         if !self.can_control() {
-            return (BLUE, "正在启动".into(), "等待 PX4 完成启动脚本。".into());
+            return (
+                BLUE,
+                crate::i18n::tr("正在启动", "Starting").into(),
+                crate::i18n::tr(
+                    "等待 PX4 完成启动脚本。",
+                    "Wait for the PX4 startup script.",
+                )
+                .into(),
+            );
         }
         if let Some(upload) = s.upload {
             match upload.result {
@@ -363,29 +524,35 @@ impl Panel {
                     if upload.count != expected {
                         return (
                             AMBER,
-                            "上传项数与本次计划不符".into(),
-                            format!(
+                            crate::i18n::tr("上传项数与本次计划不符", "Unexpected mission length")
+                                .into(),
+                            tr_format!(
                                 "PX4 接收了 {} 项，预计 {expected} 项。请在 QGC 重新核对 {}。",
+                                "PX4 received {} items, expected {expected}. Check {} in QGC.",
                                 upload.count,
                                 self.plan()
                             ),
                         );
                     }
-                    return (GREEN,"PX4 已接收任务   /   已上锁".into(),format!("{} 项，MISSION_ACK 成功。请在 QGC 核对航线和起点，返回 Fly 后长按 Start Mission。",upload.count));
+                    return (GREEN,crate::i18n::tr("PX4 已接收任务   /   已上锁", "Mission accepted · disarmed").into(),tr_format!("{} 项，MISSION_ACK 成功。请在 QGC 核对航线和起点，返回 Fly 后长按 Start Mission。", "{} items accepted. Check the route and Home, go to Fly and hold Start Mission.",upload.count));
                 }
                 Some(n) if n != 0 => {
                     return (
                         RED,
-                        "PX4 拒绝任务".into(),
-                        format!("MISSION_ACK = {n}。请在 QGC 检查任务和飞控提示。"),
+                        crate::i18n::tr("PX4 拒绝任务", "PX4 rejected the mission").into(),
+                        tr_format!(
+                            "MISSION_ACK = {n}。请在 QGC 检查任务和飞控提示。",
+                            "MISSION_ACK = {n}. Check mission and PX4 messages in QGC."
+                        ),
                     )
                 }
                 None => {
                     return (
                         BLUE,
-                        "等待任务上传回执".into(),
-                        format!(
+                        crate::i18n::tr("等待任务上传回执", "Waiting for upload ACK").into(),
+                        tr_format!(
                             "QGC 提交了 {} 项，尚未收到 PX4 的 MISSION_ACK。",
+                            "QGC sent {} items. Waiting for MISSION_ACK from PX4.",
                             upload.count
                         ),
                     )
@@ -395,9 +562,10 @@ impl Panel {
         }
         (
             GREEN,
-            "飞前检查通过   /   已上锁".into(),
-            format!(
+            crate::i18n::tr("飞前检查通过   /   已上锁", "Preflight passed · disarmed").into(),
+            tr_format!(
                 "在 QGC 核对并上传 {}，返回 Fly 后长按 Start Mission。",
+                "Check and upload {} in QGC, then go to Fly and hold Start Mission.",
                 self.plan()
             ),
         )
@@ -405,7 +573,98 @@ impl Panel {
 
     fn banner(&self) -> Element<'static, Msg> {
         let (color, title, hint) = self.headline();
-        container(column![text(title).size(20).color(color), text(hint).size(14)].spacing(5))
+        let blocked = color == AMBER || color == RED;
+        let mut card = column![].spacing(6);
+        if blocked {
+            let status = if !self.active {
+                if self.dir.is_none() {
+                    tr("尚未启动", "Not started")
+                } else {
+                    tr("已停止", "Stopped")
+                }
+            } else if self.doctor {
+                tr("正在检查环境", "Checking setup")
+            } else if self.mode == Mode::Monitor {
+                tr("只读监听中", "Listening")
+            } else {
+                tr("联调中", "Session active")
+            };
+            card = card
+                .push(
+                    text(tr_format!(
+                        "当前状态 · {status}",
+                        "Current status · {status}"
+                    ))
+                    .size(16),
+                )
+                .push(
+                    text(tr("当前阻塞原因", "Blocking issue"))
+                        .size(13)
+                        .color(color),
+                );
+        } else {
+            card = card.push(text(tr("当前状态", "Current status")).size(13).color(color));
+        }
+        card = card.push(text(title.clone()).size(21).color(color));
+        let action = if let Some(e) = self.session["error"].as_str() {
+            if e.contains("E_ACCESSDENIED") {
+                tr(
+                    "检查 WSL 权限，运行 wsl -l -v 后重试。",
+                    "Check WSL access and run wsl -l -v before retrying.",
+                )
+            } else {
+                match self.session["stage"].as_str() {
+                    Some("ports") => {
+                        tr("释放冲突端口后重新检查。", "Free the port and check again.")
+                    }
+                    Some("libraries") => tr(
+                        "检查库路径和依赖，再重新检查环境。",
+                        "Check library paths and dependencies, then retry.",
+                    ),
+                    Some("report") => {
+                        tr("核对本次日志及报告。", "Review this run's logs and report.")
+                    }
+                    _ => tr(
+                        "查看启动日志，修正后重试。",
+                        "Review launcher logs, correct the issue and retry.",
+                    ),
+                }
+            }
+        } else if self.error.is_some() {
+            tr(
+                "根据提示修正设置后重试。",
+                "Correct the settings above and retry.",
+            )
+        } else if self.session["qgc_error"].is_string() && title == tr("请检查 QGC", "Check QGC")
+        {
+            tr(
+                "核对 QGC 连接与日志。",
+                "Check the QGC connection and logs.",
+            )
+        } else if blocked && self.active && !self.stale() {
+            self.snapshot
+                .as_ref()
+                .and_then(|s| s.issue)
+                .map(|issue| reason(issue).1)
+                .unwrap_or("")
+        } else {
+            ""
+        };
+        if !action.is_empty() && hint != action {
+            card = card.push(text(hint.clone()).size(14).color(MUTED));
+        }
+        card = card
+            .push(horizontal_rule(1))
+            .push(text(tr("下一步", "Next step")).size(13).color(MUTED))
+            .push(
+                text(if action.is_empty() {
+                    hint
+                } else {
+                    action.to_owned()
+                })
+                .size(16),
+            );
+        container(card)
             .padding([12, 15])
             .width(Fill)
             .style(move |_: &Theme| {
@@ -423,7 +682,7 @@ impl Panel {
 
     fn logs(&self) -> Element<'static, Msg> {
         let mut tabs = row![action(
-            "相关日志",
+            crate::i18n::tr("相关日志", "Relevant logs"),
             Action::Log(None),
             true,
             self.log.is_none()
@@ -431,11 +690,11 @@ impl Panel {
         .spacing(5);
         if self.mode != Mode::Monitor {
             for (name, file) in [
-                ("启动器", "sitl.log"),
+                (crate::i18n::tr("启动器", "Launcher"), "sitl.log"),
                 ("PX4", "px.log"),
-                ("模拟器", "sim.log"),
+                (crate::i18n::tr("模拟器", "Simulator"), "sim.log"),
                 ("QGC", "qgc.log"),
-                ("事件", "events.log"),
+                (crate::i18n::tr("事件", "Events"), "events.log"),
             ] {
                 if file == "qgc.log" && self.mode != Mode::Managed {
                     continue;
@@ -450,11 +709,15 @@ impl Panel {
         }
         column![
             tabs.wrap(),
-            text(format!("{}  ·  最新 8 行", self.log_name()))
-                .size(12)
-                .color(MUTED),
+            text(tr_format!(
+                "{}  ·  最新 8 行",
+                "{}  ·  Last 8 lines",
+                self.log_name()
+            ))
+            .size(12)
+            .color(MUTED),
             text(if self.tail.is_empty() {
-                "暂无输出".into()
+                crate::i18n::tr("暂无输出", "No output yet").into()
             } else {
                 self.tail.clone()
             })
@@ -474,12 +737,12 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
             armed(s.armed)
         )
     } else {
-        format!("{}   ·   状态未知", age(s, s.px_ms))
+        tr_format!("{}   ·   状态未知", "{}   ·   Unknown", age(s, s.px_ms))
     };
     let stars = if s.satellites == 255 {
-        "星数未知".into()
+        crate::i18n::tr("星数未知", "Satellites unknown").into()
     } else {
-        format!("{} 星", s.satellites)
+        tr_format!("{} 星", "{} sats", s.satellites)
     };
     let gps = if s.fresh(s.gps_ms) {
         format!("Fix {}   ·   {stars}   ·   {}", s.fix, yes(s.gps_ready()))
@@ -491,7 +754,7 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
         reading(
             "QGC  255/190",
             if s.monitor_only && s.gcs_ms.is_none() {
-                "转发未提供".into()
+                crate::i18n::tr("转发未提供", "Not forwarded").into()
             } else {
                 age(s, s.gcs_ms)
             },
@@ -508,7 +771,7 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
             mark(s.imu && s.gps_ready())
         ),
         reading(
-            "EKF 估计",
+            crate::i18n::tr("EKF 估计", "EKF"),
             if s.ekf_fresh() {
                 format!("{}   ·   flags 0x{:03x}", yes(s.ekf_ready()), s.flags)
             } else {
@@ -516,10 +779,14 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
             },
             mark(s.ekf_ready())
         ),
-        reading("EKF 原点", geo(s.origin), mark(s.origin.is_some())),
+        reading(
+            crate::i18n::tr("EKF 原点", "EKF origin"),
+            geo(s.origin),
+            mark(s.origin.is_some())
+        ),
         reading("PX4 Home", geo(s.home), MUTED),
         reading(
-            "本地 NED",
+            crate::i18n::tr("本地 NED", "Local NED"),
             s.local
                 .filter(|_| s.fresh(s.local_ms))
                 .map(|[n, e, d]| format!("{n:.2}    {e:.2}    {d:.2} m"))
@@ -527,7 +794,7 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
             mark(s.fresh(s.local_ms))
         ),
         reading(
-            "全球位置",
+            crate::i18n::tr("全球位置", "Global position"),
             if s.fresh(s.global_ms) {
                 geo(s.global)
             } else {
@@ -537,7 +804,7 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
         ),
         horizontal_rule(1),
         reading(
-            "PX4 飞前检查",
+            crate::i18n::tr("PX4 飞前检查", "PX4 preflight"),
             yes(s.fresh(s.health_ms) && s.prearm),
             mark(s.fresh(s.health_ms) && s.prearm)
         ),
@@ -546,34 +813,49 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
     if let Some(u) = s.upload {
         let ack = match u.result {
             Some(0) => "ACCEPTED".into(),
-            Some(n) => format!("拒绝 {n}"),
-            None => "等待回执".into(),
+            Some(n) => tr_format!("拒绝 {n}", "Rejected {n}"),
+            None => crate::i18n::tr("等待回执", "Awaiting ACK").into(),
         };
         body = body.push(reading(
-            "任务上传",
-            format!("{} 项   ·   MISSION_ACK  {ack}", u.count),
+            crate::i18n::tr("任务上传", "Mission upload"),
+            tr_format!(
+                "{} 项   ·   MISSION_ACK  {ack}",
+                "{} items   ·   MISSION_ACK  {ack}",
+                u.count
+            ),
             mark(u.result == Some(0)),
         ));
     }
     if !s.monitor_only {
         let feedback = s.hil_ready() && s.hil.is_some_and(|h| h.feedback());
         body = body.push(reading(
-            "执行器反馈",
+            crate::i18n::tr("执行器反馈", "Actuator feedback"),
             s.hil
                 .filter(|_| feedback)
-                .map(|h| format!("匹配  ·  {}   /   {} µs", armed(h.armed), h.reply_us))
-                .unwrap_or_else(|| "待确认".into()),
+                .map(|h| {
+                    tr_format!(
+                        "匹配  ·  {}   /   {} µs",
+                        "Matched  ·  {}   /   {} µs",
+                        armed(h.armed),
+                        h.reply_us
+                    )
+                })
+                .unwrap_or_else(|| crate::i18n::tr("待确认", "Pending").into()),
             mark(feedback),
         ));
     }
     if let Some(a) = s.arm {
         body = body
             .push(reading(
-                "解锁请求 400",
+                crate::i18n::tr("解锁请求 400", "Arm request 400"),
                 format!(
                     "{:.3} s   ·   {}   ·   confirmation {}",
                     a.sent_ms as f64 / 1000.,
-                    if a.force { "强制" } else { "常规" },
+                    if a.force {
+                        crate::i18n::tr("强制", "Force")
+                    } else {
+                        crate::i18n::tr("常规", "Normal")
+                    },
                     a.confirmation
                 ),
                 BLUE,
@@ -590,13 +872,20 @@ fn preflight(s: &Snapshot) -> Element<'static, Msg> {
                 mark(a.result == Some(0)),
             ));
     } else {
-        body = body.push(reading("解锁请求 400", "未观测到", MUTED));
+        body = body.push(reading(
+            crate::i18n::tr("解锁请求 400", "Arm request 400"),
+            crate::i18n::tr("未观测到", "Not observed"),
+            MUTED,
+        ));
     }
     if let Some(line) = &s.status_text {
         body = body.push(
-            text(format!("上次 STATUSTEXT   ·   {line}"))
-                .color(MUTED)
-                .size(13),
+            text(tr_format!(
+                "上次 STATUSTEXT   ·   {line}",
+                "Previous STATUSTEXT · {line}"
+            ))
+            .color(MUTED)
+            .size(13),
         );
     }
     body.into()
@@ -623,38 +912,45 @@ impl Studio {
         let p = &self.sitl;
         let enabled = !p.active && self.child.is_none() && !self.listening;
         let monitor = p.mode == Mode::Monitor;
-        let mut body = column![].spacing(11);
+        let mut body = column![p.banner()].spacing(12);
         if !p.active {
             let project_wing = p.wing && self.project.data.get("powered").is_some();
             let model = row![
                 action("X500  ·  4001", Action::Model(false), true, !p.wing),
                 action("Kestrel-E  ·  1032", Action::Model(true), true, p.wing),
                 horizontal_space(),
-                text("外部飞控   /   PX4 SITL").color(BLUE).size(14)
+                text(crate::i18n::tr(
+                    "外部飞控   /   PX4 SITL",
+                    "External control · PX4 SITL"
+                ))
+                .color(BLUE)
+                .size(14)
             ]
             .spacing(8)
-            .align_y(iced::Center);
+            .align_y(iced::Center)
+            .wrap();
             let modes = row![
                 action(
-                    "启动 PX4 + QGC",
+                    crate::i18n::tr("启动 PX4 + QGC", "Start PX4 + QGC"),
                     Action::Connect(Mode::Managed),
                     true,
                     p.mode == Mode::Managed
                 ),
                 action(
-                    "已有 QGC",
+                    crate::i18n::tr("已有 QGC", "Existing QGC"),
                     Action::Connect(Mode::ExternalQgc),
                     true,
                     p.mode == Mode::ExternalQgc
                 ),
                 action(
-                    "外部 PX4 · 只读",
+                    crate::i18n::tr("外部 PX4 · 只读", "Listen only"),
                     Action::Connect(Mode::Monitor),
                     true,
                     monitor
                 ),
             ]
-            .spacing(8);
+            .spacing(8)
+            .wrap();
             body = body.push(model).push(modes);
             if monitor {
                 body = body.push(
@@ -665,22 +961,32 @@ impl Studio {
                             .width(90)
                             .size(14)
                             .padding(7),
-                        text("在外部地面站启用 UDP 转发").size(14)
+                        text(crate::i18n::tr(
+                            "在外部地面站启用 UDP 转发",
+                            "Enable UDP forwarding in the GCS"
+                        ))
+                        .size(14)
                     ]
                     .align_y(iced::Center)
                     .spacing(10),
                 );
             } else {
                 if cfg!(windows) {
-                    body = body.push(text("WSL2 联调 · 填写 Linux 内的 PX4 和 QGC 路径。首次检查会准备依赖，进度见 sitl.log。").size(14).color(BLUE));
+                    body = body.push(text(crate::i18n::tr("WSL2 联调 · 填写 Linux 内的 PX4 和 QGC 路径。首次检查会准备依赖，进度见 sitl.log。", "WSL2 · Use Linux paths for PX4 and QGC. First check prepares dependencies. See sitl.log.")).size(14).color(BLUE));
                 }
                 body = body.push(
                     row![
                         text("PX4").width(46).color(MUTED).size(14),
-                        text_input("PX4 SITL 构建目录或源码目录", &self.px4_build)
-                            .on_input(Msg::Px4Build)
-                            .size(14)
-                            .padding(7)
+                        text_input(
+                            crate::i18n::tr(
+                                "PX4 SITL 构建目录或源码目录",
+                                "PX4 SITL build or source directory"
+                            ),
+                            &self.px4_build
+                        )
+                        .on_input(Msg::Px4Build)
+                        .size(14)
+                        .padding(7)
                     ]
                     .align_y(iced::Center),
                 );
@@ -688,36 +994,49 @@ impl Studio {
                     body = body.push(
                         row![
                             text("QGC").width(46).color(MUTED).size(14),
-                            text_input("QGroundControl 可执行文件", &self.qgc_executable)
-                                .on_input(Msg::QgcExecutable)
-                                .size(14)
-                                .padding(7)
+                            text_input(
+                                crate::i18n::tr(
+                                    "QGroundControl 可执行文件",
+                                    "QGroundControl executable"
+                                ),
+                                &self.qgc_executable
+                            )
+                            .on_input(Msg::QgcExecutable)
+                            .size(14)
+                            .padding(7)
                         ]
                         .align_y(iced::Center),
                     );
                 } else {
                     body = body.push(
-                        text("保留已有 QGC，等待本机 UDP 14550。固定翼也由 QGC 手动上传和启动。 ")
+                        text(crate::i18n::tr("保留已有 QGC，等待本机 UDP 14550。固定翼也由 QGC 手动上传和启动。 ", "Use existing QGC on UDP 14550. Upload and start both missions manually."))
                             .color(MUTED)
                             .size(14),
                     );
                 }
                 if project_wing {
                     body = body.push(
-                        text("使用当前项目的 Home、滑轨和固定翼参数")
-                            .size(14)
-                            .color(BLUE),
+                        text(crate::i18n::tr(
+                            "使用当前项目的 Home、滑轨和固定翼参数",
+                            "Use project Home, rail and wing parameters",
+                        ))
+                        .size(14)
+                        .color(BLUE),
                     );
                 } else {
                     body = body.push(
-                        checkbox("采用当前项目的 Home", p.use_project_home)
-                            .text_size(14)
-                            .on_toggle(|v| Msg::Sitl(Action::Home(v))),
+                        checkbox(
+                            crate::i18n::tr("采用当前项目的 Home", "Use project Home"),
+                            p.use_project_home,
+                        )
+                        .text_size(14)
+                        .on_toggle(|v| Msg::Sitl(Action::Home(v))),
                     );
                 }
                 let home = if p.use_project_home || project_wing {
-                    format!(
+                    tr_format!(
                         "项目   /   {}    {}    {} m MSL",
+                        "Project   /   {}    {}    {} m MSL",
                         self.project.value("/home/lat_deg"),
                         self.project.value("/home/lon_deg"),
                         self.project.value("/home/alt_msl")
@@ -729,7 +1048,10 @@ impl Studio {
                 if !p.wing {
                     body = body.push(
                         checkbox(
-                            "Box60 自动连续盘旋一圈，随后恢复矩形航线",
+                            crate::i18n::tr(
+                                "Box60 自动连续盘旋一圈，随后恢复矩形航线",
+                                "Box60 · Fly one continuous orbit, then resume the box",
+                            ),
                             p.continuous_orbit,
                         )
                         .text_size(14)
@@ -739,7 +1061,12 @@ impl Studio {
             }
             let mut buttons = row![].spacing(8);
             if !monitor {
-                buttons = buttons.push(action("检查环境", Action::Check, enabled, false));
+                buttons = buttons.push(action(
+                    crate::i18n::tr("检查环境", "Check setup"),
+                    Action::Check,
+                    enabled,
+                    false,
+                ));
             }
             body = body.push(buttons.push(action(p.start_label(), Action::Launch, enabled, true)));
         } else {
@@ -749,41 +1076,57 @@ impl Studio {
                 "X500   /   4001"
             };
             let connection = match p.mode {
-                Mode::Managed => "本次启动 PX4 + QGC",
-                Mode::ExternalQgc => "本次启动 PX4   /   外部 QGC",
-                Mode::Monitor => "外部 PX4   /   只读监听",
+                Mode::Managed => crate::i18n::tr("本次启动 PX4 + QGC", "Managed PX4 + QGC"),
+                Mode::ExternalQgc => crate::i18n::tr(
+                    "本次启动 PX4   /   外部 QGC",
+                    "Managed PX4   /   External QGC",
+                ),
+                Mode::Monitor => {
+                    crate::i18n::tr("外部 PX4   /   只读监听", "External PX4   /   Listen only")
+                }
             };
             body = body.push(reading(aircraft, connection, BLUE));
         }
-        body = body.push(p.banner());
-        if p.active && !monitor && !p.doctor && !p.wing && p.session["stage"] == "running" {
-            let (message, color) = match p.session["orbit"].as_str() {
-                Some("failed") => (
-                    "盘旋助手已退出，请在 QGC 检查模式和航线，并查看 orbit.log",
-                    RED,
-                ),
-                Some("complete") => ("连续盘旋已完成，已请求恢复矩形航线", GREEN),
-                Some("checking") => ("盘旋助手正在核对任务或跟踪盘旋进度", BLUE),
-                _ => (
-                    "在 QGC 上传本次 31 项计划并启动，落地上锁后将自动生成报告",
-                    MUTED,
-                ),
+        if p.active
+            && !monitor
+            && !p.doctor
+            && !p.wing
+            && p.continuous_orbit
+            && p.session["stage"] == "running"
+            && p.snapshot
+                .as_ref()
+                .is_some_and(|s| s.armed && s.issue.is_none())
+        {
+            let note = match p.session["orbit"].as_str() {
+                Some("complete") => Some(tr("已请求恢复矩形航线", "Box resume requested")),
+                Some("checking") => Some(tr(
+                    "正在核对任务或跟踪盘旋进度",
+                    "Checking mission or tracking orbit",
+                )),
+                _ => None,
             };
-            body = body.push(text(message).size(14).color(color));
+            if let Some(note) = note {
+                body = body.push(text(note).size(14).color(MUTED));
+            }
         }
         if p.active && !monitor && !p.doctor {
             let control = p.can_control();
             let paused = p.snapshot.as_ref().and_then(|s| s.paused_tick).is_some();
             let mut buttons = row![
-                action("暂停", Action::Pause, control && !p.pause_requested, false),
                 action(
-                    "单步",
+                    crate::i18n::tr("暂停", "Pause"),
+                    Action::Pause,
+                    control && !p.pause_requested,
+                    false
+                ),
+                action(
+                    crate::i18n::tr("单步", "Step"),
                     Action::Step,
                     control && paused && p.pause_requested && p.stepping.is_none(),
                     false
                 ),
                 action(
-                    "恢复",
+                    crate::i18n::tr("恢复", "Resume"),
                     Action::Resume,
                     p.pause_requested && !p.stopping,
                     p.pause_requested
@@ -792,7 +1135,7 @@ impl Studio {
             .spacing(7);
             if p.mode == Mode::Managed {
                 buttons = buttons.push(action(
-                    "重启 QGC",
+                    crate::i18n::tr("重启 QGC", "Restart QGC"),
                     Action::RestartQgc,
                     p.can_restart_qgc(),
                     false,
@@ -801,7 +1144,7 @@ impl Studio {
             body = body.push(
                 buttons
                     .push(action(
-                        "复制计划路径",
+                        crate::i18n::tr("复制计划路径", "Copy plan path"),
                         Action::Copy(true),
                         p.dir.as_ref().is_some_and(|d| d.join(p.plan()).is_file()),
                         false,
@@ -811,167 +1154,285 @@ impl Studio {
         }
         if let Some(s) = &p.snapshot {
             if p.stale() {
-                body = body.push(text("以下为中断前的最后采样").size(14).color(AMBER));
+                body = body.push(
+                    text(crate::i18n::tr(
+                        "以下为中断前的最后采样",
+                        "Last sample before interruption",
+                    ))
+                    .size(14)
+                    .color(AMBER),
+                );
             } else if !p.active {
                 body = body.push(
-                    text("最后一次采样   /   时间相对采样时刻")
-                        .size(14)
-                        .color(MUTED),
+                    text(crate::i18n::tr(
+                        "最后一次采样   /   时间相对采样时刻",
+                        "Last sample · times relative to capture",
+                    ))
+                    .size(14)
+                    .color(MUTED),
                 );
             }
-            body = body.push(preflight(s));
+            if !p.details {
+                body = body
+                    .push(reading(
+                        "PX4",
+                        if s.fresh(s.px_ms) {
+                            format!("{} · {}", mode(s.mode), armed(s.armed))
+                        } else {
+                            age(s, s.px_ms)
+                        },
+                        MUTED,
+                    ))
+                    .push(reading("PX4 Home", geo(s.home), MUTED));
+                if let Some(upload) = s.upload {
+                    body = body.push(reading(
+                        tr("任务上传", "Upload"),
+                        format!(
+                            "{} · {}",
+                            upload.count,
+                            match upload.result {
+                                Some(0) => tr("已接收", "Accepted"),
+                                Some(_) => tr("已拒绝", "Rejected"),
+                                None => tr("等待回执", "Awaiting ACK"),
+                            }
+                        ),
+                        MUTED,
+                    ));
+                }
+            }
         }
-        if p.dir.is_some() {
-            body = body.push(horizontal_rule(1)).push(p.logs());
+        body = body.push(horizontal_rule(1)).push(action(
+            if p.details {
+                tr("收起链路和历史日志", "Hide diagnostics and history")
+            } else {
+                tr("查看链路、传感器和历史日志", "Show diagnostics and history")
+            },
+            Action::Details,
+            true,
+            false,
+        ));
+        if p.details {
+            if let Some(s) = &p.snapshot {
+                body = body.push(preflight(s));
+            }
+            if p.dir.is_some() {
+                body = body
+                    .push(horizontal_rule(1))
+                    .push(
+                        text(tr(
+                            "历史日志 · 以顶部状态为准",
+                            "Log history · see current status above",
+                        ))
+                        .size(13)
+                        .color(MUTED),
+                    )
+                    .push(p.logs());
+            }
         }
         body.into()
     }
 
     pub fn sitl_sidebar(&self) -> Column<'static, Msg> {
         let p = &self.sitl;
-        let mut side = column![text("会话与链路").size(18)]
-            .padding(if self.compact { 12 } else { 18 })
-            .spacing(10);
+        let mut side = column![
+            text(tr("本次会话", "Session")).size(18),
+            text(if p.wing {
+                "Kestrel-E   /   1032"
+            } else {
+                "X500   /   4001"
+            })
+            .color(BLUE),
+            text(match p.mode {
+                Mode::Managed => tr("托管 PX4 和 QGC", "Managed PX4 and QGC"),
+                Mode::ExternalQgc => tr("保留已有 QGC", "Existing QGC"),
+                Mode::Monitor => tr("只读监听", "Listen only"),
+            })
+            .size(14)
+            .color(MUTED)
+        ]
+        .padding(if self.compact { 12 } else { 18 })
+        .spacing(10);
         if p.mode == Mode::Monitor {
             side = side
-                .push(reading("监听", format!("UDP {}", p.port), BLUE))
+                .push(reading(crate::i18n::tr("监听", "Listening"), format!("UDP {}", p.port), BLUE))
                 .push(
-                text("仅接受 PX4 1/1。首次收到有效心跳后锁定来源地址。启动参数与 HIL 指标不可用。")
+                text(crate::i18n::tr("仅接受 PX4 1/1。首次收到有效心跳后锁定来源地址。启动参数与 HIL 指标不可用。", "PX4 1/1 only. Source locks on the first valid heartbeat. No startup or HIL metrics."))
                     .size(14)
                     .color(MUTED),
             );
         } else {
             let session = &p.session;
-            let version = session["version"].as_str().unwrap_or("1.18.x 目标");
+            let version = session["version"]
+                .as_str()
+                .unwrap_or(crate::i18n::tr("1.18.x 目标", "Target 1.18.x"));
             side = side.push(reading("PX4", version, BLUE)).push(reading(
-                "实例 / 系统 ID",
+                crate::i18n::tr("实例 / 系统 ID", "Instance / SYSID"),
                 "0   /   1",
                 MUTED,
             ));
-            if let Some(commit) = session["commit"].as_str() {
-                side = side.push(reading(
-                    "构建",
-                    commit.chars().take(12).collect::<String>(),
-                    MUTED,
-                ));
-            }
-            if p.active && !p.doctor {
-                for (label, key) in [
-                    ("模拟器 PID", "sim_pid"),
-                    ("PX4 PID", "px_pid"),
-                    ("QGC PID", "qgc_pid"),
-                ] {
-                    if let Some(id) = session[key].as_u64() {
-                        side = side.push(reading(label, id.to_string(), BLUE));
+            if p.details {
+                if let Some(commit) = session["commit"].as_str() {
+                    side = side.push(reading(
+                        crate::i18n::tr("构建", "Build"),
+                        commit.chars().take(12).collect::<String>(),
+                        MUTED,
+                    ));
+                }
+                if p.active && !p.doctor {
+                    for (label, key) in [
+                        (crate::i18n::tr("模拟器 PID", "Sim PID"), "sim_pid"),
+                        ("PX4 PID", "px_pid"),
+                        ("QGC PID", "qgc_pid"),
+                    ] {
+                        if let Some(id) = session[key].as_u64() {
+                            side = side.push(reading(label, id.to_string(), BLUE));
+                        }
                     }
                 }
-            }
-            side = side
-                .push(reading("HIL  /  TCP", "4560", MUTED))
-                .push(reading("PX4  /  UDP", "18570 → 14559", MUTED))
-                .push(reading(
-                    "QGC  /  UDP",
-                    if p.mode == Mode::Managed {
-                        "14550"
-                    } else {
-                        "14550 · 外部"
-                    },
-                    MUTED,
-                ))
-                .push(reading(
-                    "辅助  /  UDP",
-                    if p.wing {
-                        "14540 / 14580"
-                    } else {
-                        "14562 / 14580"
-                    },
-                    MUTED,
-                ))
-                .push(reading("载荷与云台", "14280 / 13030", MUTED));
-            let stamp = match session["stamp"].as_str() {
-                Some("source_requested") => "已请求源时间戳 · 需逐帧复核",
-                Some("source_off") => "检测到补丁 · 未启用源时间戳",
-                Some(_) => "发布时钟 · 无法证明执行器源帧",
-                None => "环境检查会识别时间戳能力",
-            };
-            side = side.push(text(stamp).size(13).color(MUTED));
-            if let Some(h) = p.snapshot.as_ref().and_then(|s| s.hil) {
-                let live = p.active
-                    && !p.stale()
-                    && p.snapshot.as_ref().is_some_and(|s| s.fresh(s.hil_ms));
                 side = side
-                    .push(horizontal_rule(1))
-                    .push(
-                        text(if live {
-                            "HIL  /  最近 1 仿真秒"
-                        } else {
-                            "HIL  /  最后采样"
-                        })
-                        .size(16),
-                    )
+                    .push(reading("HIL  /  TCP", "4560", MUTED))
+                    .push(reading("PX4  /  UDP", "18570 → 14559", MUTED))
                     .push(reading(
-                        "真值请求",
-                        match h.truth_us {
-                            None => "默认 10 Hz".into(),
-                            Some(0) => "停发".into(),
-                            Some(n) => format!("{:.1} Hz", 1e6 / n as f64),
+                        "QGC  /  UDP",
+                        if p.mode == Mode::Managed {
+                            "14550"
+                        } else {
+                            crate::i18n::tr("14550 · 外部", "14550 · external")
                         },
-                        BLUE,
+                        MUTED,
+                    ))
+                    .push(reading(
+                        crate::i18n::tr("辅助  /  UDP", "Aux / UDP"),
+                        if p.wing {
+                            "14540 / 14580"
+                        } else {
+                            "14562 / 14580"
+                        },
+                        MUTED,
+                    ))
+                    .push(reading(
+                        crate::i18n::tr("载荷与云台", "Payload"),
+                        "14280 / 13030",
+                        MUTED,
                     ));
-                if let Some(r) = h.rates {
-                    for (label, value) in [("传感器", r.sensor), ("GPS", r.gps), ("真值", r.truth)]
-                    {
-                        side = side.push(reading(label, rate(value), BLUE));
+                let stamp = match session["stamp"].as_str() {
+                    Some("source_requested") => crate::i18n::tr(
+                        "已请求源时间戳 · 需逐帧复核",
+                        "Source stamps requested · verify per frame",
+                    ),
+                    Some("source_off") => crate::i18n::tr(
+                        "检测到补丁 · 未启用源时间戳",
+                        "Patch detected · source stamps off",
+                    ),
+                    Some(_) => crate::i18n::tr(
+                        "发布时钟 · 无法证明执行器源帧",
+                        "Publication time · source frame unknown",
+                    ),
+                    None => crate::i18n::tr(
+                        "环境检查会识别时间戳能力",
+                        "Setup check detects timestamp support",
+                    ),
+                };
+                side = side.push(text(stamp).size(13).color(MUTED));
+                if let Some(h) = p.snapshot.as_ref().and_then(|s| s.hil) {
+                    let live = p.active
+                        && !p.stale()
+                        && p.snapshot.as_ref().is_some_and(|s| s.fresh(s.hil_ms));
+                    side = side
+                        .push(horizontal_rule(1))
+                        .push(
+                            text(if live {
+                                crate::i18n::tr("HIL  /  最近 1 仿真秒", "HIL / last sim second")
+                            } else {
+                                crate::i18n::tr("HIL  /  最后采样", "HIL / last sample")
+                            })
+                            .size(16),
+                        )
+                        .push(reading(
+                            crate::i18n::tr("真值请求", "Truth request"),
+                            match h.truth_us {
+                                None => crate::i18n::tr("默认 10 Hz", "Default 10 Hz").into(),
+                                Some(0) => crate::i18n::tr("停发", "Off").into(),
+                                Some(n) => format!("{:.1} Hz", 1e6 / n as f64),
+                            },
+                            BLUE,
+                        ));
+                    if let Some(r) = h.rates {
+                        for (label, value) in [
+                            (crate::i18n::tr("传感器", "Sensors"), r.sensor),
+                            ("GPS", r.gps),
+                            (crate::i18n::tr("真值", "Truth"), r.truth),
+                        ] {
+                            side = side.push(reading(label, rate(value), BLUE));
+                        }
+                        side = side
+                            .push(reading(
+                                crate::i18n::tr("实时倍率", "Real-time factor"),
+                                format!("{:.3} ×", r.rtf),
+                                GREEN,
+                            ))
+                            .push(reading(
+                                crate::i18n::tr("峰值抖动", "Peak jitter"),
+                                format!("{} µs", r.peak_jitter_us),
+                                MUTED,
+                            ));
+                    } else {
+                        side = side.push(
+                            text(crate::i18n::tr("正在采样…", "Sampling…"))
+                                .color(MUTED)
+                                .size(14),
+                        );
                     }
                     side = side
-                        .push(reading("实时倍率", format!("{:.3} ×", r.rtf), GREEN))
+                        .push(horizontal_rule(1))
                         .push(reading(
-                            "峰值抖动",
-                            format!("{} µs", r.peak_jitter_us),
+                            crate::i18n::tr("锁步", "Lockstep"),
+                            if h.stalled {
+                                crate::i18n::tr("超时", "Timeout")
+                            } else if !live {
+                                crate::i18n::tr("无实时数据", "No live data")
+                            } else if h.feedback() {
+                                crate::i18n::tr("回包匹配", "Matched")
+                            } else {
+                                crate::i18n::tr("等待反馈", "Waiting")
+                            },
+                            mark(live && h.feedback() && !h.stalled),
+                        ))
+                        .push(reading(
+                            crate::i18n::tr("接收 / 拒绝", "Accepted / rejected"),
+                            format!("{} / {}", h.accepted, h.rejected),
+                            MUTED,
+                        ))
+                        .push(reading(
+                            crate::i18n::tr("等待帧数", "Wait frames"),
+                            h.waits.to_string(),
+                            MUTED,
+                        ))
+                        .push(reading(
+                            crate::i18n::tr("延长 / 超时", "Extended / timeout"),
+                            format!("{} / {}", h.holds, h.misses),
+                            mark(h.misses == 0),
+                        ))
+                        .push(reading(
+                            crate::i18n::tr("最长等待", "Max wait"),
+                            format!("{:.2} ms", h.max_wait_us as f64 / 1000.),
                             MUTED,
                         ));
-                } else {
-                    side = side.push(text("正在采样…").color(MUTED).size(14));
                 }
-                side = side
-                    .push(horizontal_rule(1))
-                    .push(reading(
-                        "锁步",
-                        if h.stalled {
-                            "超时"
-                        } else if !live {
-                            "无实时数据"
-                        } else if h.feedback() {
-                            "回包匹配"
-                        } else {
-                            "等待反馈"
-                        },
-                        mark(live && h.feedback() && !h.stalled),
-                    ))
-                    .push(reading(
-                        "接收 / 拒绝",
-                        format!("{} / {}", h.accepted, h.rejected),
-                        MUTED,
-                    ))
-                    .push(reading("等待帧数", h.waits.to_string(), MUTED))
-                    .push(reading(
-                        "延长 / 超时",
-                        format!("{} / {}", h.holds, h.misses),
-                        mark(h.misses == 0),
-                    ))
-                    .push(reading(
-                        "最长等待",
-                        format!("{:.2} ms", h.max_wait_us as f64 / 1000.),
-                        MUTED,
-                    ));
             } else {
                 side = side
                     .push(horizontal_rule(1))
                     .push(
                         text(if p.wing {
-                            "Kestrel-E  ·  8 项任务\n滑轨弹射、右盘旋、草带腹降。"
+                            crate::i18n::tr(
+                                "Kestrel-E  ·  8 项任务\n滑轨弹射、右盘旋、草带腹降。",
+                                "Kestrel-E · 8 items\nRail launch, right turn and belly landing.",
+                            )
                         } else {
-                            "X500  ·  31 项任务\n圆形航点、Box 与 RTL。连续 Orbit 需另启助手。"
+                            crate::i18n::tr(
+                                "X500  ·  31 项任务\n盘旋、矩形航线和返航。",
+                                "X500 · 31 items\nOrbit, box and RTL.",
+                            )
                         })
                         .size(14),
                     )
@@ -989,10 +1450,20 @@ impl Studio {
         if let Some(dir) = &p.dir {
             side = side
                 .push(horizontal_rule(1))
-                .push(action("复制日志目录", Action::Copy(false), true, false))
+                .push(action(
+                    crate::i18n::tr("复制日志目录", "Copy log path"),
+                    Action::Copy(false),
+                    true,
+                    false,
+                ))
                 .push(text(dir.display().to_string()).size(12).color(MUTED));
             if dir.join("report.html").is_file() {
-                side = side.push(action("复制报告路径", Action::Report, true, true));
+                side = side.push(action(
+                    crate::i18n::tr("复制报告路径", "Copy report path"),
+                    Action::Report,
+                    true,
+                    true,
+                ));
             }
         }
         side

@@ -54,7 +54,9 @@ powershell -ExecutionPolicy Bypass -File .\kestrel-portable\kestrel-sim-0.9.4-wi
 .\Start-WSL-SITL.cmd doctor x500 --px4 /path/to/PX4-Autopilot/build/px4_sitl_default
 ```
 
-`Start-WSL-SITL.cmd` 会通过 `wsl.exe` 把包内 `wsl/kestrel-sim-<版本>-linux-headless.tar.gz` 安装到 WSL 的 `~/.local/opt/kestrel-sim`（可用 `KESTREL_WSL_HOME` 指定其他前缀，可通过 Windows 环境变量设置并经由 `WSLENV` 传入 WSL，也可在 WSL 内设置）。版本变化时自动执行包内 `install.sh` 升级并保留 `~/.local/share/kestrel-sim`（或 `KESTREL_USER_DIR`）下的用户配置与日志。可用 `set KESTREL_WSL_DISTRO=Ubuntu-24.04` 指定 WSL 发行版；`KESTREL_USER_DIR`、`KESTREL_LOG_DIR`、`KESTREL_WSL_TARBALL` 同样会经 `WSLENV` 转发。
+`Start-WSL-SITL.cmd` 会通过 `wsl.exe` 把包内 `wsl/kestrel-sim-<版本>-linux-headless.tar.gz` 安装到 WSL 的 `~/.local/opt/kestrel-sim`（可用 `KESTREL_WSL_HOME` 指定其他前缀，可通过 Windows 环境变量设置并经由 `WSLENV` 传入 WSL，也可在 WSL 内设置）。版本或内嵌运行时校验值变化时自动执行包内 `install.sh` 升级并保留 `~/.local/share/kestrel-sim`（或 `KESTREL_USER_DIR`）下的用户配置与日志。可用 `set KESTREL_WSL_DISTRO=Ubuntu-24.04` 指定 WSL 发行版；`KESTREL_USER_DIR`、`KESTREL_LOG_DIR`、`KESTREL_WSL_TARBALL` 同样会经 `WSLENV` 转发。
+
+双击时默认执行 `quickstart --check`，不会启动飞行。命令行使用 `quickstart --external-qgc` 接入已有地面站，使用 `quickstart --headless` 自动执行模拟任务。WSL 内使用 Linux 路径，可传递 `PX4_BUILD` 和 `QGC_EXECUTABLE`。Studio 顶栏可切换中英文。
 
 - 高频 250 Hz 锁步通信留在 WSL2 内部执行；Windows 侧可独立运行 Studio、QGroundControl 与原生 Bevy 回放。
 - `kestrel-sim-<版本>-windows-portable.zip` 内同时包含 Windows 可执行文件、`install.ps1` 与嵌入式 Linux 无界面运行时，不依赖源码或 Rust 工具链。
@@ -76,5 +78,7 @@ python tools/package_release.py --kind windows-portable --version 0.9.4 --target
 ```
 
 在 Linux/macOS 上交叉准备 Windows 包时同样使用 `--wsl-tarball` 指向 `kestrel-sim-<版本>-linux-headless.tar.gz`；缺少该参数或版本文件名不一致时脚本会直接报错。Windows 包内嵌 `wsl/kestrel-sim-<版本>-linux-headless.tar.gz` 与 `wsl/run.sh`，`install.ps1` 会把 `wsl/` 一并复制到安装目录，升级时替换内嵌运行时但保留用户目录。
+
+同版本重新打包时选择新的 `--out` 目录，保留已有产物。Windows 打包前会检查 Linux 运行时中的脚本、配置等文件是否与当前源码一致。请从同一提交构建两个平台的产物。
 
 GitHub Actions 工作流 [`.github/workflows/release.yml`](../.github/workflows/release.yml) 在推送 `v*` 标签或手动触发时自动构建并校验上述三类发布包。

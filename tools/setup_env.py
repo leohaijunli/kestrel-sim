@@ -226,7 +226,7 @@ def setup_venv():
     out = run([str(venv_python()), "-m", "pip", "install", "--upgrade", "pip"], timeout=300)
     if out.returncode != 0:
         yield (out.stderr or "pip upgrade failed").strip()[-400:]
-    pkgs = ["jsbsim==1.3.3", "numpy", "pillow", "rasterio"]
+    pkgs = ["-r", str(REPO_ROOT / "python/requirements-fw-sitl.txt"), "pillow", "rasterio"]
     yield _log([str(venv_pip()), "install", *pkgs])
     out = run([str(venv_pip()), "install", *pkgs], timeout=900)
     if out.returncode != 0:
@@ -252,7 +252,7 @@ def setup_terrain():
 
 def setup_build():
     """Compile the KestrelSim binary in release mode."""
-    cmd = ["cargo", "build", "--release"]
+    cmd = ["cargo", "build", "--locked", "--release", "--workspace"]
     yield _log(cmd)
     out = run(cmd, timeout=3600, cwd=str(REPO_ROOT))
     tail = ((out.stdout or "") + "\n" + (out.stderr or "")).strip()

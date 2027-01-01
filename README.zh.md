@@ -18,6 +18,14 @@ KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行
 
 提供 Linux 无界面包（`linux-headless`）、Linux 桌面包（`linux-desktop`）与 Windows + WSL2 便携包（`windows-portable`）。无需源码和 Rust 工具链即可解压、校验、安装、换目录运行与升级；只读安装资源与用户配置/日志/缓存目录分离，升级保留已有用户配置。Windows 包含 Windows Studio/CLI 与嵌入式 Linux 无界面运行时，通过 `Start-WSL-SITL.cmd` 在 WSL2 内自动安装并运行 PX4 SITL。高分辨率地景影像不随包分发，按需下载。
 
+### 首次使用 Studio 和 PX4
+
+在 Studio 顶栏切换中文或英文。进入「PX4 联调」先看顶部的当前状态、阻塞原因和下一步。需要排查时再展开链路数据和历史日志。
+
+Windows 和 Ubuntu 源码版都可运行 `python tools/kestrel.py setup --check` 只读检查环境，`setup --all` 安装依赖并构建发布版。Linux 或 WSL2 已编译 PX4 1.18 后，运行 `python tools/kestrel.py quickstart --check` 准备并检查仿真环境。解压版将 `python tools/kestrel.py` 换为 `./kestrel` 或 `.\Start-WSL-SITL.cmd`。
+
+`quickstart` 和 `sitl` 未指定模式时默认检查环境。若已设置 `QGC_EXECUTABLE` 则进入托管模式。使用已有地面站加 `--external-qgc`，启动新地面站加 `--qgc 路径`，两者均等待手动上传和启动。断开真实飞控后才可用 `--headless` 自动上传、解锁并执行一架次仿真。详见[试用指南](docs/p0.md)。
+
 [部署与打包说明](docs/deployment.md) · [发布打包脚本](tools/package_release.py) · [发布工作流](.github/workflows/release.yml)
 
 ## v0.9.2 Studio PX4 联调
@@ -42,7 +50,7 @@ KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行
 
 两机的动力学和 `HIL_SENSOR` 步长均为 4 ms。PX4 请求每 5,000 µs 发送一次 `HIL_STATE_QUATERNION`，两端在达到发送时刻的首个仿真步提供最新真值，间隔为 4 或 8 ms，平均 200 Hz；未请求时默认 10 Hz。本次 X500 的 `HIL_GPS` 为 30 Hz，Kestrel-E 为 10 Hz。[PX4 实收频率与锁步记录](reports/sitl-091/README.md#同批-release-与锁步)
 
-X500 默认配置仍在苏黎世。复现本次任务需向[启动器](docs/sitl-090.md)传入 `--home-from config/powered.json`，上传新生成的计划。连续 Orbit 需要[助手](docs/agent-handoff.md#x500-连续-orbit-的临时衔接)切入盘旋，再恢复 Box 和 RTL。
+[启动器](docs/sitl-090.md)优先读取用户的 powered.json，缺省使用 BC 省 Saanich 试验场。复现苏黎世基准时传入 `--home-from config/x500_px4_gps.json`。手动运行时请上传本次生成的计划。X500 默认自动衔接连续盘旋、Box 和 RTL。
 
 ## Studio 固定翼 PX4 SITL 与 QGroundControl 联调
 

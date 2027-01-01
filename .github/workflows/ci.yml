@@ -57,14 +57,25 @@ jobs:
           python -m unittest discover -s tools -p 'test_ulog_align.py'
           python -m unittest discover -s tools -p 'test_package_release.py'
 
+      - name: Verify the Linux runtime for Windows + WSL
+        run: |
+          python tools/package_release.py --kind linux-headless --version "0.9.4-p0.$GITHUB_RUN_NUMBER"
+          python tools/package_release.py --verify "dist/kestrel-sim-0.9.4-p0.$GITHUB_RUN_NUMBER-linux-headless"
+          "dist/kestrel-sim-0.9.4-p0.$GITHUB_RUN_NUMBER-linux-headless/kestrel" quickstart --help
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: linux-headless-verified
+          path: dist/*-linux-headless.tar.gz
+          retention-days: 7
+
+      - name: Resolve Python for the JSBSim bridge
+        run: python -c "import sys; print('FLIGHT_SIM_PYTHON=' + sys.executable)" >> "$GITHUB_ENV"
+
       - name: Run isolated Rust HIL lockstep endpoint tests
-        env:
-          FLIGHT_SIM_PYTHON: python
         run: cargo test --locked --no-default-features -p kestrel-sim --test hil_lockstep -- --ignored --test-threads=1
 
       - name: Run Studio JSBSim integration tests
-        env:
-          FLIGHT_SIM_PYTHON: python
         run: cargo test --locked -p kestrel-studio -- --ignored --test-threads=1
 
       - name: Verify portable report evidence

@@ -64,6 +64,14 @@ class PackageReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pr.build_bundle("windows-portable", "0.9.4", fake_target, out, archive=False)
 
+            # Reject stale/incomplete embedded runtimes before changing an existing bundle.
+            wsl_tarball.write_bytes(b"not a package")
+            with self.assertRaises(ValueError):
+                pr.build_bundle("windows-portable", "0.9.4", fake_target, out, archive=False,
+                                wsl_tarball=wsl_tarball)
+            pr.verify_bundle(bundle)
+            self.assertIn("quickstart --check", (bundle / "Start-WSL-SITL.cmd").read_text())
+
             # Tampering must fail verification
             (bundle / "config/box60.json").write_text("{}", encoding="utf-8")
             with self.assertRaises(ValueError):

@@ -26,14 +26,16 @@ doctor 检查当前解释器的依赖、机架、启动脚本、可执行文件�
 以下命令分别运行，请先退出上一组。加 `--out /path/to/new-directory` 可指定一个**尚不存在**的输出目录。默认写入 logs/机型/运行编号，每次保存 launch.json 和单独的 PX4 配置副本。
 
 ```sh
-python tools/kestrel.py sitl x500 --headless --duration 30
+python tools/kestrel.py sitl x500 --headless
 python tools/kestrel.py sitl x500 --home-from config/powered.json --qgc /path/to/QGroundControl
 python tools/kestrel.py sitl kestrel-e --headless
 python tools/kestrel.py sitl kestrel-e --home-from config/powered.json --qgc /path/to/QGroundControl
 ```
 
-- **X500** 使用机架 4001、250 Hz 和 config/x500_px4_gps.json。启动后等待外部任务，不会自动解锁。无地面站时 PX4 可能报告 GCS 未连接。已开启 QGC 时省略 --qgc，通过本机 UDP 14550 接入。--duration 按仿真秒计，建议至少 15 秒。省略时用 Ctrl+C 结束。查看 sim.log、px.log 和 logs/x500_gps.csv。启动器不负责连续 Orbit 指令切换。
-- **Kestrel-E** 使用机架 1032。默认 `--route landing`：弹射、爬升、巡航、限时右盘旋、切线退出、自东向西进近、草带腹降、滑停、自动上锁。使用 `--qgc` 或 `--external-qgc` 时在 QGC 上传本次生成的 `flight/Kestrel-E.plan`，确认 8 项后长按 **Start Mission**。普通 CLI 同时省略两项时脚本**自动上传任务并请求启动**。滑轨启动前要求目标 PX4 已解锁、当前为 `AUTO.MISSION` 和序号 0，且回读的任务项全部匹配。`--route local`、`east`、`north` 仍用于三项盘旋回归（QGC 一圈、脚本两圈）。见[固定翼说明](fw-sitl.md)。
+未指定运行模式时，`quickstart` 和 `sitl` 默认做环境检查。已设置 `QGC_EXECUTABLE` 时默认托管 QGC。仅检查可用 `doctor` 或 `quickstart --check`。两机型的 `--headless` 都会自动上传并请求解锁，仅限本机隔离仿真。使用已有 QGC 时加 `--external-qgc`，启动新的 QGC 用 `--qgc 路径`，两者都要手动上传和启动。
+
+- **X500** 使用机架 4001，250 Hz。自动模式执行完整 Box60，在批次目录查看 `index.html` 和 `run-001/report.html`。手动模式通过本机 UDP 14550 接入 QGC，默认启用连续盘旋并在落地上锁后结束。可用 `--no-continuous-orbit` 改飞离散航点，`--no-finish-on-land` 关闭自动结束，`--duration` 限制手动模式的仿真秒数。
+- **Kestrel-E** 使用机架 1032。默认 `--route landing`：弹射、爬升、巡航、限时右盘旋、切线退出、自东向西进近、草带腹降、滑停、自动上锁。使用 `--qgc` 或 `--external-qgc` 时在 QGC 上传本次生成的 `flight/Kestrel-E.plan`，确认 8 项后长按 **Start Mission**。仅显式传入 `--headless` 时自动上传任务并请求启动。滑轨启动前要求目标 PX4 已解锁、当前为 `AUTO.MISSION` 和序号 0，且回读的任务项全部匹配。`--route local`、`east`、`north` 仍用于三项盘旋回归（QGC 一圈、脚本两圈）。见[固定翼说明](fw-sitl.md)。
 - **报告** 固定翼运行成功后查看 `metrics.json`。`landing` 字段分别给出接地、滑停、PX4 判定着陆及自动上锁的时间。单圈时第二圈相关字段为 null。可用 `python python/fw_metrics.py /path/to/run/flight` 复算。Studio 日志直接传含 `release.json` 的目录。旧日志缺少原点及目标高度时按原试验场和 60 m 处理。
 
 ## 诊断模式
@@ -85,7 +87,7 @@ python tools/kestrel.py sitl x500 --home-from config/powered.json --qgc /path/to
 python tools/kestrel.py sitl kestrel-e --home-from config/powered.json --qgc /path/to/QGroundControl
 ```
 
---home-from 只读取保存项目的 home。X500 在输出目录生成 x500.json 和 X500-Box60.plan。未指定时 X500 保留苏黎世基准配置。连续 Orbit 仍需配合任务助手，传入同一 home 的纬度、经度。
+`--home-from` 只读取已保存项目的 Home。未指定时优先读取用户的 `config/powered.json`，否则使用 Saanich 模板。复现苏黎世基准时显式传入 `--home-from config/x500_px4_gps.json`。手动 X500 联调请上传这次生成的 `X500-Box60.plan`，无需另开 Orbit 助手。
 
 **上传前核对场地。** 在 Saanich 使用本次运行目录内的计划，检查 `mission.plannedHomePosition` 的前两项为 `[48.55614, -123.38194]`。等待 QGC 连接，确认地图上起飞点在温哥华岛 Lochside Dr 东侧的田间，再从本次 PX4 实例读取 `listener home_position` 和 `listener vehicle_global_position`。两者经纬度应与场地相符。固定翼的第一个起飞航点在滑轨以东约 330 m；用 Home 核对起点。仓库中 `reports/x500-qgc-orbit/X500-Box60.plan` 是苏黎世的历史计划。
 

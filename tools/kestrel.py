@@ -10,14 +10,16 @@ existing per-script documentation (README.md, --help on each script) still
 applies.
 
 Usage:
-    python tools/kestrel.py quickstart [--px4 BUILD] [--qgc APP]
+    python tools/kestrel.py quickstart --check [--px4 BUILD]   # prepare and check, no flight
+    python tools/kestrel.py quickstart x500 --headless        # automated SITL, arms simulation
+    python tools/kestrel.py quickstart x500 --external-qgc    # upload and start in QGC
     python tools/kestrel.py repeat --px4 BUILD --runs 20
     python tools/kestrel.py report RUN_DIR [--out REPORT_DIR]
     python tools/kestrel.py open-loop FLIGHT.ulg [--inspect | --mode environment|continuous|segmented]
     python tools/kestrel.py doctor x500 --px4 BUILD
-    python tools/kestrel.py sitl kestrel-e --px4 BUILD
+    python tools/kestrel.py sitl kestrel-e --px4 BUILD --headless
     python tools/kestrel.py align <run_dir> [--out report.json]
-    python tools/kestrel.py setup                 # setup_env.py --setup venv terrain build
+    python tools/kestrel.py setup --check         # source environment only
     python tools/kestrel.py terrain                # fetch_scene.py
     python tools/kestrel.py build [extra cargo args]
     python tools/kestrel.py run [extra cargo args] # windowed kestrel-sim binary
@@ -44,7 +46,7 @@ def run(cmd: list[str]) -> int:
 
 
 def cmd_setup(argv: list[str]) -> int:
-    return run([sys.executable, "tools/setup_env.py", "--setup", "venv", "terrain", "build", *argv])
+    return run([sys.executable, "tools/setup_env.py", *(argv or ["--check"])])
 
 
 def cmd_terrain(argv: list[str]) -> int:

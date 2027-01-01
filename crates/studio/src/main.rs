@@ -1,3 +1,5 @@
+#[macro_use]
+mod i18n;
 mod cad;
 mod diagram;
 mod project;
@@ -22,25 +24,27 @@ fn python() -> std::ffi::OsString {
         }
     })
 }
-const LENSES: [&str; 11] = [
-    "远距跟拍",
-    "前侧迎拍",
-    "侧向跟拍",
-    "高位斜俯",
-    "垂直俯视",
-    "环绕拍摄",
-    "自动切镜",
-    "自定义跟拍",
-    "固定机位 · 锁定飞机",
-    "固定机位 · 固定朝向",
-    "电影运镜 · 摇臂推拉",
-];
+fn lenses() -> [&'static str; 11] {
+    [
+        crate::i18n::tr("远距跟拍", "Long chase"),
+        crate::i18n::tr("前侧迎拍", "Front quarter"),
+        crate::i18n::tr("侧向跟拍", "Side tracking"),
+        crate::i18n::tr("高位斜俯", "High oblique"),
+        crate::i18n::tr("垂直俯视", "Top down"),
+        crate::i18n::tr("环绕拍摄", "Orbit"),
+        crate::i18n::tr("自动切镜", "Auto cuts"),
+        crate::i18n::tr("自定义跟拍", "Custom chase"),
+        crate::i18n::tr("固定机位 · 锁定飞机", "Fixed · track aircraft"),
+        crate::i18n::tr("固定机位 · 固定朝向", "Fixed · static view"),
+        crate::i18n::tr("电影运镜 · 摇臂推拉", "Crane dolly"),
+    ]
+}
 fn lens(mode: &str) -> &'static str {
     kestrel_config::config::SHOTS
         .iter()
         .position(|s| *s == mode)
-        .map(|i| LENSES[i])
-        .unwrap_or("未知")
+        .map(|i| lenses()[i])
+        .unwrap_or(crate::i18n::tr("未知", "Unknown"))
 }
 use iced::{
     widget::{
@@ -58,27 +62,37 @@ use std::{
 };
 const BLUE: Color = iced::color!(0x52b5e8);
 const MUTED: Color = iced::color!(0xabbccd);
-const PAGES: [&str; 16] = [
-    "项目概览",
-    "仿真设置",
-    "初始位置与环境",
-    "CAD 与初始状态",
-    "JSBSim 动力学",
-    "传感器",
-    "飞控参数",
-    "MAVLink 通信",
-    "飞行任务",
-    "天气与风场",
-    "飞行记录与回放",
-    "摄像机",
-    "多机位导演",
-    "MAVLink 初值",
-    "物理参数工作台",
-    "PX4 联调",
-];
-const TABS: [&str; 4] = ["模型配置", "控制映射", "初始化属性", "模型检查"];
+fn page_labels() -> [&'static str; 16] {
+    [
+        crate::i18n::tr("项目概览", "Overview"),
+        crate::i18n::tr("仿真设置", "Simulation"),
+        crate::i18n::tr("初始位置与环境", "Home & environment"),
+        crate::i18n::tr("CAD 与初始状态", "CAD & initial state"),
+        crate::i18n::tr("JSBSim 动力学", "JSBSim dynamics"),
+        crate::i18n::tr("传感器", "Sensors"),
+        crate::i18n::tr("飞控参数", "Flight controller"),
+        crate::i18n::tr("MAVLink 通信", "MAVLink link"),
+        crate::i18n::tr("飞行任务", "Mission"),
+        crate::i18n::tr("天气与风场", "Weather & wind"),
+        crate::i18n::tr("飞行记录与回放", "Logs & replay"),
+        crate::i18n::tr("摄像机", "Camera"),
+        crate::i18n::tr("多机位导演", "Director"),
+        crate::i18n::tr("MAVLink 初值", "MAVLink initial state"),
+        crate::i18n::tr("物理参数工作台", "Physics workbench"),
+        crate::i18n::tr("PX4 联调", "PX4 SITL"),
+    ]
+}
+fn tab_labels() -> [&'static str; 4] {
+    [
+        crate::i18n::tr("模型配置", "Model"),
+        crate::i18n::tr("控制映射", "Controls"),
+        crate::i18n::tr("初始化属性", "Initial properties"),
+        crate::i18n::tr("模型检查", "Model checks"),
+    ]
+}
 #[derive(Debug, Clone)]
 enum Msg {
+    Language,
     FieldHome,
     RestoreHome,
     Airframe(&'static str),
@@ -193,6 +207,7 @@ struct Studio {
     compact: bool,
 }
 fn main() -> iced::Result {
+    i18n::init();
     let path = std::env::args_os()
         .nth(1)
         .or_else(|| std::env::var_os("KESTREL_SIM_CONFIG"))
@@ -281,7 +296,7 @@ fn main() -> iced::Result {
                     page: std::env::var("KESTREL_STUDIO_PAGE")
                         .ok()
                         .and_then(|s| s.parse().ok())
-                        .filter(|i: &usize| *i < PAGES.len())
+                        .filter(|i: &usize| *i < page_labels().len())
                         .unwrap_or(initial_page),
                     run: None,
                     archive: true,
@@ -298,7 +313,7 @@ fn main() -> iced::Result {
                     preview: Default::default(),
                     projection: 0,
                     report: None,
-                    group: "全部",
+                    group: crate::i18n::tr("全部", "All"),
                     port: "14551".into(),
                     global: true,
                     sample: None,
@@ -347,12 +362,12 @@ impl Studio {
             .filter(|id| entries.contains(id))
             .or_else(|| entries.into_iter().next());
         let Some(id) = &self.run else {
-            self.status = "暂无归档记录".into();
+            self.status = crate::i18n::tr("暂无归档记录", "No archived flights").into();
             return Task::none();
         };
         let dir = runs::root(&self.project).join(id);
         let generation = self.review_generation;
-        self.status = "正在分析记录…".into();
+        self.status = crate::i18n::tr("正在分析记录…", "Reading flight log…").into();
         Task::perform(
             async move { review::Review::load(&dir).map(std::sync::Arc::new) },
             move |r| Msg::Loaded(generation, r),
@@ -360,7 +375,7 @@ impl Studio {
     }
     fn launch(&mut self, replay: bool, video: bool, grid: bool) -> Result<(), String> {
         if self.child.is_some() || self.sitl.active() {
-            return Err("已有任务运行中".into());
+            return Err(crate::i18n::tr("已有任务运行中", "A task is already running").into());
         }
         let (_, cfg) = self.project.draft()?;
         let mut clip = None;
@@ -369,10 +384,10 @@ impl Studio {
                 .run
                 .clone()
                 .or_else(|| runs::list(&self.project).into_iter().next())
-                .ok_or("没有可回放记录")?;
+                .ok_or(crate::i18n::tr("没有可回放记录", "No flight to replay"))?;
             let path = runs::root(&self.project).join(id);
             if !path.join("flight.csv").is_file() {
-                return Err("记录已移动".into());
+                return Err(crate::i18n::tr("记录已移动", "Flight log moved").into());
             }
             let review = match &self.review {
                 Some(r) => r.clone(),
@@ -392,7 +407,7 @@ impl Studio {
                         .join(&v.cad_stl)
                         .is_file()
                 {
-                    return Err(format!("找不到 {}", v.cad_stl));
+                    return Err(tr_format!("找不到 {}", "Cannot find {}", v.cad_stl));
                 }
             }
             self.project.save()?;
@@ -409,7 +424,11 @@ impl Studio {
             (config, self.project.data.get("powered").is_some())
         };
         if wing && (grid || video) {
-            return Err("动力试飞请使用原生轨迹导出脚本".into());
+            return Err(crate::i18n::tr(
+                "动力试飞请使用原生轨迹导出脚本",
+                "Use the native track export script for powered flights",
+            )
+            .into());
         }
         let headless = self.headless && !replay && !wing;
         let name = if headless {
@@ -439,7 +458,7 @@ impl Studio {
                 return Err(String::from_utf8_lossy(&result.stderr)
                     .lines()
                     .last()
-                    .unwrap_or("动力试飞失败")
+                    .unwrap_or(crate::i18n::tr("动力试飞失败", "Powered flight failed"))
                     .to_string());
             }
             csv = folder.join("flight.csv");
@@ -465,7 +484,7 @@ impl Studio {
                     "--speed",
                     self.speed,
                 ]);
-            let (a, b) = clip.ok_or("缺少导出区间")?;
+            let (a, b) = clip.ok_or(crate::i18n::tr("缺少导出区间", "Select an export range"))?;
             c.arg("--seconds").arg(format!("{:.9}", b - a));
             c.stderr(std::fs::File::create(out.with_extension("log")).map_err(|e| e.to_string())?);
             c
@@ -512,6 +531,14 @@ impl Studio {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Language => {
+                let group = tuning::group_index(self.group);
+                self.status = i18n::toggle()
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_default();
+                self.group = tuning::groups()[group];
+            }
             Msg::Grid => self.status = self.launch(true, false, true).err().unwrap_or_default(),
             Msg::Slot(i) => self.slot = i,
             Msg::CutAt(t) => self.cut_at = t,
@@ -545,11 +572,17 @@ impl Studio {
                     match msg {
                         Msg::AddCut => {
                             let Ok(t) = self.cut_at.parse::<f64>() else {
-                                self.status = "请输入切镜秒数".into();
+                                self.status =
+                                    crate::i18n::tr("请输入切镜秒数", "Enter cut time in seconds")
+                                        .into();
                                 return Task::none();
                             };
                             if !t.is_finite() || t < 0. {
-                                self.status = "切镜时间须为非负数".into();
+                                self.status = crate::i18n::tr(
+                                    "切镜时间须为非负数",
+                                    "Cut time cannot be negative",
+                                )
+                                .into();
                                 return Task::none();
                             }
                             cuts.retain(|c| c.time_s != t);
@@ -605,7 +638,10 @@ impl Studio {
                             self.review = Some(r);
                             self.status.clear()
                         }
-                        Err(e) => self.status = format!("记录读取失败 · {e}"),
+                        Err(e) => {
+                            self.status =
+                                tr_format!("记录读取失败 · {e}", "Could not read log · {e}")
+                        }
                     }
                 }
             }
@@ -680,7 +716,8 @@ impl Studio {
             }
             Msg::Listen => {
                 let Ok(port) = self.port.parse::<u16>() else {
-                    self.status = "请输入有效 UDP 端口".into();
+                    self.status =
+                        crate::i18n::tr("请输入有效 UDP 端口", "Enter a valid UDP port").into();
                     return Task::none();
                 };
                 let cfg = match self.project.draft() {
@@ -694,7 +731,8 @@ impl Studio {
                 let (sys, comp, home, global) = (v.sysid, v.compid, cfg.home, self.global);
                 self.invalidate();
                 self.listening = true;
-                self.status = "正在接收本机遥测…".into();
+                self.status =
+                    crate::i18n::tr("正在接收本机遥测…", "Receiving local telemetry…").into();
                 let gen = self.generation;
                 return Task::perform(
                     async move { snapshot::receive(port, sys, comp, home, global) },
@@ -707,7 +745,11 @@ impl Studio {
                     match r {
                         Ok(s) => {
                             self.sample = Some(s);
-                            self.status = "已收到快照，等待确认".into()
+                            self.status = crate::i18n::tr(
+                                "已收到快照，等待确认",
+                                "Snapshot received. Confirm to apply.",
+                            )
+                            .into()
                         }
                         Err(e) => self.status = e,
                     }
@@ -719,7 +761,11 @@ impl Studio {
                     self.invalidate();
                     self.props.clear();
                     self.selected = None;
-                    self.status = "初值已写入草稿，保存后在下次启动生效".into();
+                    self.status = crate::i18n::tr(
+                        "初值已写入草稿，保存后在下次启动生效",
+                        "Initial state added to draft. Save and restart to apply.",
+                    )
+                    .into();
                 }
             }
             Msg::Unit(v) => self.unit = v,
@@ -773,13 +819,18 @@ impl Studio {
                 self.invalidate();
                 self.props.clear();
                 self.selected = None;
-                self.group = "全部";
+                self.group = crate::i18n::tr("全部", "All");
                 self.project.edits.retain(|k, _| !k.starts_with("/home/"));
                 if matches!(msg, Msg::FieldHome) {
                     self.project.field_home();
-                    self.status = "已选择 Saanich 试验场，保存后下次启动生效".into();
+                    self.status = crate::i18n::tr(
+                        "已选择 Saanich 试验场，保存后下次启动生效",
+                        "Saanich selected. Save and restart to apply.",
+                    )
+                    .into();
                 } else {
-                    self.status = "已恢复项目保存的初始位置".into();
+                    self.status =
+                        crate::i18n::tr("已恢复项目保存的初始位置", "Restored saved Home").into();
                 }
             }
             Msg::Page(i) => {
@@ -813,12 +864,16 @@ impl Studio {
                 self.invalidate();
                 self.props.clear();
                 self.selected = None;
-                self.status = "已切换机型草稿，请检查飞控参数与属性覆盖".into();
+                self.status = crate::i18n::tr(
+                    "已切换机型草稿，请检查飞控参数与属性覆盖",
+                    "Airframe changed. Check controller settings and overrides.",
+                )
+                .into();
             }
             Msg::Vehicle(i) => {
                 self.vehicle = i - 1;
                 self.invalidate();
-                self.group = "全部";
+                self.group = crate::i18n::tr("全部", "All");
                 self.status.clear();
                 self.props.clear();
                 self.selected = None;
@@ -882,7 +937,7 @@ impl Studio {
                     || k == "/dt"
                 {
                     self.invalidate();
-                    self.group = "全部";
+                    self.group = crate::i18n::tr("全部", "All");
                     self.props.clear();
                     self.selected = None;
                 }
@@ -907,7 +962,7 @@ impl Studio {
                 }
                 if let Some(child) = self.child.as_mut() {
                     drop(child.stdin.take());
-                    self.status = "正在停止仿真".into();
+                    self.status = crate::i18n::tr("正在停止仿真", "Stopping simulation").into();
                 }
             }
             Msg::Launch => self.status = self.launch(false, false, false).err().unwrap_or_default(),
@@ -936,13 +991,14 @@ impl Studio {
                         Ok(Some(code)) => {
                             self.status = match self.output.take() {
                                 Some(path) if code.success() && path.is_file() => {
-                                    format!("已导出 {}", path.display())
+                                    tr_format!("已导出 {}", "Exported {}", path.display())
                                 }
-                                Some(path) => format!(
+                                Some(path) => tr_format!(
                                     "导出未完成，详见 {}",
+                                    "Export incomplete. See {}",
                                     path.with_extension("log").display()
                                 ),
-                                None => format!("仿真结束  {code}"),
+                                None => tr_format!("仿真结束  {code}", "Simulation ended  {code}"),
                             };
                             self.child = None;
                             if self.page == 10 && self.review.is_none() && code.success() {
@@ -953,7 +1009,9 @@ impl Studio {
                         Ok(None) => {
                             if let Some(path) = &self.output {
                                 self.status = review::progress(&path.with_extension("log"))
-                                    .unwrap_or_else(|| "正在准备场景…".into())
+                                    .unwrap_or_else(|| {
+                                        crate::i18n::tr("正在准备场景…", "Preparing scene…").into()
+                                    })
                             }
                         }
                     }
@@ -969,19 +1027,19 @@ impl Studio {
     }
     fn home_editor(&self) -> Element<'static, Msg> {
         column![
-            text("初始位置  ·  项目 Home").color(BLUE),
+            text(crate::i18n::tr("初始位置  ·  项目 Home", "Project Home")).color(BLUE),
             row![
-                button("Saanich 试验场 · BC").on_press(Msg::FieldHome),
-                button("恢复已保存位置")
+                button(crate::i18n::tr("Saanich 试验场 · BC", "Saanich, BC")).on_press(Msg::FieldHome),
+                button(crate::i18n::tr("恢复已保存位置", "Restore saved Home"))
                     .style(button::secondary)
                     .on_press(Msg::RestoreHome)
             ]
             .spacing(10),
-            self.field("纬度  °  ·  北为正", "/home/lat_deg"),
-            self.field("经度  °  ·  东为正", "/home/lon_deg"),
-            self.field("地面海拔  m  ·  MSL", "/home/alt_msl"),
+            self.field(crate::i18n::tr("纬度  °  ·  北为正", "Latitude ° · N positive"), "/home/lat_deg"),
+            self.field(crate::i18n::tr("经度  °  ·  东为正", "Longitude ° · E positive"), "/home/lon_deg"),
+            self.field(crate::i18n::tr("地面海拔  m  ·  MSL", "Ground level · m MSL"), "/home/alt_msl"),
             text(
-                "全机共用的地理原点。机体偏移与滑轨高度相对该点计算。保存后请重新生成并上传任务。"
+                crate::i18n::tr("全机共用的地理原点。机体偏移与滑轨高度相对该点计算。保存后请重新生成并上传任务。", "All aircraft offsets and rail heights use this origin. Save, regenerate and upload the mission.")
             )
             .size(14)
             .color(MUTED)
@@ -1007,20 +1065,24 @@ impl Studio {
                 "tarot650" => "Tarot 650",
                 "ironman650" => "Iron Man 650",
                 "x500" => "Gazebo X500",
-                "quad_x" => "X 型四旋翼",
-                "fixed_wing" => "固定翼",
-                "direct" => "内置飞控  ·  Direct",
-                "hil" => "外部飞控  ·  HIL",
-                "sweep" => "起飞、盘旋、扫线、返航",
-                "orchard" => "林缘低空巡航 · 12 m",
-                "orchard100" => "林缘俯瞰 · 100 m",
-                "box60" => "盘旋、矩形航线、降落 · 60 m",
-                "" if key.ends_with("hil_encoding") => "自动匹配构型",
-                "" => "无内置任务",
+                "quad_x" => crate::i18n::tr("X 型四旋翼", "Quad X"),
+                "fixed_wing" => crate::i18n::tr("固定翼", "Fixed wing"),
+                "direct" => crate::i18n::tr("内置飞控  ·  Direct", "Built-in · Direct"),
+                "hil" => crate::i18n::tr("外部飞控  ·  HIL", "External · HIL"),
+                "sweep" => crate::i18n::tr("起飞、盘旋、扫线、返航", "Takeoff, orbit, sweep, RTL"),
+                "orchard" => crate::i18n::tr("林缘低空巡航 · 12 m", "Forest edge · 12 m"),
+                "orchard100" => crate::i18n::tr("林缘俯瞰 · 100 m", "Forest view · 100 m"),
+                "box60" => {
+                    crate::i18n::tr("盘旋、矩形航线、降落 · 60 m", "Orbit, box, land · 60 m")
+                }
+                "" if key.ends_with("hil_encoding") => {
+                    crate::i18n::tr("自动匹配构型", "Match airframe")
+                }
+                "" => crate::i18n::tr("无内置任务", "No built-in mission"),
                 "unit" => "Unit   [0, 1]",
                 "signed" => "Signed",
                 "centered" => "Centered",
-                _ => "其他",
+                _ => crate::i18n::tr("其他", "Other"),
             };
             let labels = options.iter().map(|x| display(x)).collect::<Vec<_>>();
             let choices = labels.clone();
@@ -1043,17 +1105,25 @@ impl Studio {
                 .into()
         } else {
             let hint = match key.rsplit('/').next().unwrap() {
-                "script_path" => "未启用 · 输入 .rhai 文件路径",
-                "snapshot_udp" | "log_csv" => "未启用",
-                "hil_tcp" => r#"关闭 · 示例 {"bind":"127.0.0.1:4560"}"#,
-                "hil_channels" => "按默认顺序 · 例如 [0,1,2,3]",
-                "vel_ned" => "由初始空速与姿态计算",
-                "root_dir" => "JSBSim 默认资源目录",
-                "aircraft_path" => "自动 · aircraft/",
-                "engine_path" => "自动 · engine/",
-                "systems_path" => "自动 · systems/",
-                "ground_clearance_m" => "使用构型默认值",
-                _ => "默认",
+                "script_path" => {
+                    crate::i18n::tr("未启用 · 输入 .rhai 文件路径", "Off · enter a .rhai path")
+                }
+                "snapshot_udp" | "log_csv" => crate::i18n::tr("未启用", "Off"),
+                "hil_tcp" => crate::i18n::tr(
+                    r#"关闭 · 示例 {"bind":"127.0.0.1:4560"}"#,
+                    r#"Off · e.g. {"bind":"127.0.0.1:4560"}"#,
+                ),
+                "hil_channels" => crate::i18n::tr(
+                    "按默认顺序 · 例如 [0,1,2,3]",
+                    "Default order · e.g. [0,1,2,3]",
+                ),
+                "vel_ned" => crate::i18n::tr("由初始空速与姿态计算", "From airspeed and attitude"),
+                "root_dir" => crate::i18n::tr("JSBSim 默认资源目录", "Default JSBSim assets"),
+                "aircraft_path" => crate::i18n::tr("自动 · aircraft/", "Auto · aircraft/"),
+                "engine_path" => crate::i18n::tr("自动 · engine/", "Auto · engine/"),
+                "systems_path" => crate::i18n::tr("自动 · systems/", "Auto · systems/"),
+                "ground_clearance_m" => crate::i18n::tr("使用构型默认值", "Airframe defaults"),
+                _ => crate::i18n::tr("默认", "Default"),
             };
             text_input(hint, &v)
                 .on_input(move |s| Msg::Edit(k.clone(), s))
@@ -1080,22 +1150,33 @@ impl Studio {
         let file = p.path.file_name().unwrap().to_string_lossy().into_owned();
         let top = row![
             text("KestrelSim Studio").size(23),
-            text(file).color(MUTED),
-            horizontal_space(),
-            button("撤销全部")
+            text(file)
+                .width(Fill)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .color(MUTED),
+            button(if crate::i18n::english() {
+                "中文"
+            } else {
+                "English"
+            })
+            .style(button::secondary)
+            .on_press(Msg::Language),
+            button(crate::i18n::tr("撤销全部", "Undo all"))
                 .style(button::secondary)
                 .on_press_maybe(dirty.then_some(Msg::Undo)),
-            button("保存").style(button::secondary).on_press(Msg::Save),
+            button(crate::i18n::tr("保存", "Save"))
+                .style(button::secondary)
+                .on_press(Msg::Save),
             button(if self.sitl.active() {
                 self.sitl.stop_label()
             } else if self.output.is_some() {
-                "停止导出"
+                crate::i18n::tr("停止导出", "Stop export")
             } else if self.child.is_some() {
-                "停止仿真"
+                crate::i18n::tr("停止仿真", "Stop sim")
             } else if self.page == sitl::PAGE {
                 self.sitl.start_label()
             } else {
-                "保存并启动"
+                crate::i18n::tr("保存并启动", "Save & run")
             })
             .on_press(if self.child.is_some() || self.sitl.active() {
                 Msg::Stop
@@ -1110,17 +1191,29 @@ impl Studio {
         .padding(14);
         let mut nav = column![].spacing(6).padding(14);
         for (title, pages) in [
-            ("01   项目", &[0, 1, sitl::PAGE, 10, 12][..]),
-            ("02   仿真环境", &[2, 9, 11][..]),
-            ("03   飞行器", &[3, 14, 4, 13, 5][..]),
-            ("04   控制与任务", &[6, 7, 8][..]),
+            (
+                crate::i18n::tr("01   项目", "01   Project"),
+                &[0, 1, sitl::PAGE, 10, 12][..],
+            ),
+            (
+                crate::i18n::tr("02   仿真环境", "02   Environment"),
+                &[2, 9, 11][..],
+            ),
+            (
+                crate::i18n::tr("03   飞行器", "03   Aircraft"),
+                &[3, 14, 4, 13, 5][..],
+            ),
+            (
+                crate::i18n::tr("04   控制与任务", "04   Flight control"),
+                &[6, 7, 8][..],
+            ),
         ] {
             nav = nav
                 .push(text(title).size(14).color(BLUE))
                 .push(horizontal_rule(1));
             for &i in pages {
                 nav = nav.push(
-                    button(text(PAGES[i]).size(15))
+                    button(text(page_labels()[i]).size(15))
                         .padding([7, 15])
                         .width(Fill)
                         .style(if self.page == i {
@@ -1137,9 +1230,9 @@ impl Studio {
         let count = p.data["vehicles"].as_array().unwrap().len();
         let mut body = column![
             text(if self.page == 14 && p.data.get("powered").is_some() {
-                "固定翼气动参数工作台"
+                crate::i18n::tr("固定翼气动参数工作台", "Fixed-wing aerodynamics")
             } else {
-                PAGES[self.page]
+                page_labels()[self.page]
             })
             .size(27),
             horizontal_rule(1)
@@ -1163,10 +1256,10 @@ impl Studio {
                 body = body.push(text(p.path.display().to_string()).color(MUTED));
                 body = body.push(
                     row![
-                        text("编号").width(65),
-                        text("实例名称").width(Fill),
-                        text("外观模型").width(105),
-                        text("动力学").width(90)
+                        text(crate::i18n::tr("编号", "ID")).width(65),
+                        text(crate::i18n::tr("实例名称", "Instance")).width(Fill),
+                        text(crate::i18n::tr("外观模型", "Visual")).width(105),
+                        text(crate::i18n::tr("动力学", "Dynamics")).width(90)
                     ]
                     .padding(8),
                 );
@@ -1206,19 +1299,31 @@ impl Studio {
                     .map(|x| format!("{:.2} Hz", 1. / x))
                     .unwrap_or_default();
                 body = body
-                    .push(text("仿真时间").color(BLUE))
+                    .push(text(crate::i18n::tr("仿真时间", "Simulation time")).color(BLUE))
                     .push(
-                        row![self.field("时间步长  s", "/dt"), text(hz).color(BLUE)]
-                            .spacing(18)
-                            .align_y(iced::Center),
+                        row![
+                            self.field(crate::i18n::tr("时间步长  s", "Time step · s"), "/dt"),
+                            text(hz).color(BLUE)
+                        ]
+                        .spacing(18)
+                        .align_y(iced::Center),
                     )
                     .push(horizontal_rule(1))
-                    .push(text("渲染设置   ·   本次启动").color(BLUE))
-                    .push(checkbox("无头运行", self.headless).on_toggle(Msg::Headless));
+                    .push(
+                        text(crate::i18n::tr(
+                            "渲染设置   ·   本次启动",
+                            "Rendering · this session",
+                        ))
+                        .color(BLUE),
+                    )
+                    .push(
+                        checkbox(crate::i18n::tr("无头运行", "Headless"), self.headless)
+                            .on_toggle(Msg::Headless),
+                    );
                 if !self.headless {
                     body = body
                         .push(row![
-                            text("窗口分辨率").width(175),
+                            text(crate::i18n::tr("窗口分辨率", "Resolution")).width(175),
                             pick_list(
                                 [
                                     "1280x720",
@@ -1237,19 +1342,34 @@ impl Studio {
                                 Msg::Samples(s.into())
                             })
                         ])
-                        .push(checkbox("场景阴影", self.shadows).on_toggle(Msg::Shadows));
+                        .push(
+                            checkbox(crate::i18n::tr("场景阴影", "Shadows"), self.shadows)
+                                .on_toggle(Msg::Shadows),
+                        );
                 }
                 body = body
                     .push(horizontal_rule(1))
-                    .push(text("数据记录").color(BLUE));
-                &[("CSV 日志", "/log_csv"), ("UDP 快照", "/snapshot_udp")]
+                    .push(text(crate::i18n::tr("数据记录", "Recording")).color(BLUE));
+                &[
+                    (crate::i18n::tr("CSV 日志", "CSV log"), "/log_csv"),
+                    (crate::i18n::tr("UDP 快照", "UDP snapshot"), "/snapshot_udp"),
+                ]
             }
             2 => {
                 body = body.push(self.home_editor()).push(horizontal_rule(1));
                 &[
-                    ("向北风速  m/s", "/wind_ned_mps/0"),
-                    ("向东风速  m/s", "/wind_ned_mps/1"),
-                    ("向下风速  m/s", "/wind_ned_mps/2"),
+                    (
+                        crate::i18n::tr("向北风速  m/s", "Wind north · m/s"),
+                        "/wind_ned_mps/0",
+                    ),
+                    (
+                        crate::i18n::tr("向东风速  m/s", "Wind east · m/s"),
+                        "/wind_ned_mps/1",
+                    ),
+                    (
+                        crate::i18n::tr("向下风速  m/s", "Wind down · m/s"),
+                        "/wind_ned_mps/2",
+                    ),
                 ]
             }
             12 => {
@@ -1277,57 +1397,82 @@ impl Studio {
                     );
                 }
                 body = body
-                    .push(self.field("按时间轴播放和导出", "/director/enabled"))
+                    .push(self.field(
+                        crate::i18n::tr("按时间轴播放和导出", "Use timeline for replay and export"),
+                        "/director/enabled",
+                    ))
                     .push(
                         row![
-                            button("四画面预览")
+                            button(crate::i18n::tr("四画面预览", "Quad view"))
                                 .on_press_maybe(self.child.is_none().then_some(Msg::Grid)),
-                            button("选择记录 / 导出").on_press(Msg::Page(10)),
-                            button("载入 Box60 切镜").on_press(Msg::BoxCuts)
+                            button(crate::i18n::tr("选择记录 / 导出", "Log / export"))
+                                .on_press(Msg::Page(10)),
+                            button(crate::i18n::tr("载入 Box60 切镜", "Box60 cuts"))
+                                .on_press(Msg::BoxCuts)
                         ]
                         .spacing(10),
                     )
                     .push(horizontal_rule(1))
                     .push(tabs)
-                    .push(self.field("机位名称", &format!("/director/names/{i}")))
+                    .push(self.field(
+                        crate::i18n::tr("机位名称", "Camera name"),
+                        &format!("/director/names/{i}"),
+                    ))
                     .push(
                         row![
-                            pick_list(LENSES.to_vec(), Some(lens(&mode)), move |label| {
-                                let index = LENSES.iter().position(|name| *name == label).unwrap();
+                            pick_list(lenses().to_vec(), Some(lens(&mode)), move |label| {
+                                let index =
+                                    lenses().iter().position(|name| *name == label).unwrap();
                                 Msg::Edit(
                                     format!("/director/cameras/{i}/mode"),
                                     kestrel_config::config::SHOTS[index].into(),
                                 )
                             })
                             .width(Fill),
-                            button("从主镜头复制").on_press(Msg::CopyCamera)
+                            button(crate::i18n::tr("从主镜头复制", "Copy main camera"))
+                                .on_press(Msg::CopyCamera)
                         ]
                         .spacing(8),
                     );
-                let mut fields = vec![("垂直视场角  °", "fov_deg")];
+                let mut fields = vec![(
+                    crate::i18n::tr("垂直视场角  °", "Vertical FOV · °"),
+                    "fov_deg",
+                )];
                 if mode == "fixed" {
-                    body = body.push(self.field("自动变焦", &format!("{base}/auto_frame")));
+                    body = body.push(self.field(
+                        crate::i18n::tr("自动变焦", "Auto zoom"),
+                        &format!("{base}/auto_frame"),
+                    ));
                 }
                 if mode == "fixed" || mode == "locked" {
                     fields.extend([
-                        ("向北  m", "north_m"),
-                        ("向东  m", "east_m"),
-                        ("高度  m", "height_m"),
+                        (crate::i18n::tr("向北  m", "North · m"), "north_m"),
+                        (crate::i18n::tr("向东  m", "East · m"), "east_m"),
+                        (crate::i18n::tr("高度  m", "Height · m"), "height_m"),
                     ]);
                     if mode == "locked" {
-                        fields.extend([("朝向  °", "heading_deg"), ("俯角  °", "pitch_deg")]);
+                        fields.extend([
+                            (crate::i18n::tr("朝向  °", "Heading · °"), "heading_deg"),
+                            (crate::i18n::tr("俯角  °", "Depression · °"), "pitch_deg"),
+                        ]);
                     }
                 } else {
-                    fields.push(("基准距离  m", "distance_m"));
+                    fields.push((crate::i18n::tr("基准距离  m", "Distance · m"), "distance_m"));
                     if mode == "follow" || mode == "crane" {
-                        fields.extend([("方位角  °", "azimuth_deg"), ("俯角  °", "elevation_deg")]);
+                        fields.extend([
+                            (crate::i18n::tr("方位角  °", "Azimuth · °"), "azimuth_deg"),
+                            (
+                                crate::i18n::tr("俯角  °", "Depression · °"),
+                                "elevation_deg",
+                            ),
+                        ]);
                     }
                     if matches!(mode.as_str(), "orbit" | "auto" | "crane") {
                         fields.push((
                             if mode == "crane" {
-                                "运镜周期  s"
+                                crate::i18n::tr("运镜周期  s", "Move period · s")
                             } else {
-                                "环绕周期  s"
+                                crate::i18n::tr("环绕周期  s", "Orbit period · s")
                             },
                             "orbit_period_s",
                         ));
@@ -1338,13 +1483,24 @@ impl Studio {
                 }
                 body = body
                     .push(horizontal_rule(1))
-                    .push(text("切镜时间轴    /    飞行时间").color(BLUE))
+                    .push(
+                        text(crate::i18n::tr(
+                            "切镜时间轴    /    飞行时间",
+                            "Cuts · flight time",
+                        ))
+                        .color(BLUE),
+                    )
                     .push(
                         row![
-                            text_input("秒", &self.cut_at)
+                            text_input(crate::i18n::tr("秒", "s"), &self.cut_at)
                                 .on_input(Msg::CutAt)
                                 .padding(7),
-                            button(text(format!("切至 CAM {:02}", i + 1))).on_press(Msg::AddCut)
+                            button(text(tr_format!(
+                                "切至 CAM {:02}",
+                                "Cut to CAM {:02}",
+                                i + 1
+                            )))
+                            .on_press(Msg::AddCut)
                         ]
                         .align_y(iced::Center)
                         .spacing(12),
@@ -1363,7 +1519,7 @@ impl Studio {
                                     p.value(&format!("/director/names/{}", c.slot))
                                 ))
                                 .width(Fill),
-                                button("删除")
+                                button(crate::i18n::tr("删除", "Remove"))
                                     .on_press_maybe((index > 0).then_some(Msg::RemoveCut(index)))
                             ]
                             .spacing(12)
@@ -1375,24 +1531,66 @@ impl Studio {
             }
             9 => {
                 let mut presets = row![].spacing(8);
-                for (i, name) in ["晴朗", "阴天", "薄雾", "降雨"].iter().enumerate() {
+                for (i, name) in [
+                    crate::i18n::tr("晴朗", "Clear"),
+                    crate::i18n::tr("阴天", "Overcast"),
+                    crate::i18n::tr("薄雾", "Haze"),
+                    crate::i18n::tr("降雨", "Rain"),
+                ]
+                .iter()
+                .enumerate()
+                {
                     presets = presets.push(button(*name).on_press(Msg::Preset(i)));
                 }
-                body = body
-                    .push(presets)
-                    .push(text("大气与风场   /   平均风速在初始位置与环境中配置").color(BLUE));
+                body = body.push(presets).push(
+                    text(crate::i18n::tr(
+                        "大气与风场   /   平均风速在初始位置与环境中配置",
+                        "Atmosphere & wind · Set mean wind under Home & environment",
+                    ))
+                    .color(BLUE),
+                );
                 &[
-                    ("海平面气温  °C", "/weather/temperature_c"),
-                    ("海平面气压  hPa", "/weather/pressure_hpa"),
-                    ("相对湿度  %", "/weather/humidity_pct"),
-                    ("北向阵风  m/s", "/weather/gust_mps"),
-                    ("湍流强度  m/s", "/weather/turbulence_mps"),
-                    ("随机种子", "/weather/seed"),
-                    ("云量  %", "/weather/cloud_pct"),
-                    ("能见度  km", "/weather/visibility_km"),
-                    ("降雨  mm/h", "/weather/rain_mm_h"),
-                    ("太阳方位  °", "/weather/sun_azimuth_deg"),
-                    ("太阳高度  °", "/weather/sun_elevation_deg"),
+                    (
+                        crate::i18n::tr("海平面气温  °C", "Sea level temp · °C"),
+                        "/weather/temperature_c",
+                    ),
+                    (
+                        crate::i18n::tr("海平面气压  hPa", "Sea level pressure · hPa"),
+                        "/weather/pressure_hpa",
+                    ),
+                    (
+                        crate::i18n::tr("相对湿度  %", "Humidity · %"),
+                        "/weather/humidity_pct",
+                    ),
+                    (
+                        crate::i18n::tr("北向阵风  m/s", "North gust · m/s"),
+                        "/weather/gust_mps",
+                    ),
+                    (
+                        crate::i18n::tr("湍流强度  m/s", "Turbulence · m/s"),
+                        "/weather/turbulence_mps",
+                    ),
+                    (crate::i18n::tr("随机种子", "Seed"), "/weather/seed"),
+                    (
+                        crate::i18n::tr("云量  %", "Cloud cover · %"),
+                        "/weather/cloud_pct",
+                    ),
+                    (
+                        crate::i18n::tr("能见度  km", "Visibility · km"),
+                        "/weather/visibility_km",
+                    ),
+                    (
+                        crate::i18n::tr("降雨  mm/h", "Rain · mm/h"),
+                        "/weather/rain_mm_h",
+                    ),
+                    (
+                        crate::i18n::tr("太阳方位  °", "Sun azimuth · °"),
+                        "/weather/sun_azimuth_deg",
+                    ),
+                    (
+                        crate::i18n::tr("太阳高度  °", "Sun elevation · °"),
+                        "/weather/sun_elevation_deg",
+                    ),
                 ]
             }
             10 => {
@@ -1401,12 +1599,13 @@ impl Studio {
                 body = body.push(
                     row![
                         pick_list(entries, self.run.clone(), Msg::Run)
-                            .placeholder("选择飞行记录")
+                            .placeholder(crate::i18n::tr("选择飞行记录", "Select a flight"))
                             .width(Fill),
-                        button("刷新")
+                        button(crate::i18n::tr("刷新", "Refresh"))
                             .style(button::secondary)
                             .on_press_maybe(ready.then_some(Msg::Refresh)),
-                        checkbox("自动归档", self.archive).on_toggle(Msg::Archive)
+                        checkbox(crate::i18n::tr("自动归档", "Auto archive"), self.archive)
+                            .on_toggle(Msg::Archive)
                     ]
                     .spacing(12)
                     .align_y(iced::Center),
@@ -1415,17 +1614,22 @@ impl Studio {
                     let range = r.interval(&self.start, &self.end);
                     let (a, b) = range.clone().unwrap_or((0., r.end));
                     let valid = ready && range.is_ok();
-                    let mut cues = row![button("整段")
+                    let mut cues = row![button(crate::i18n::tr("整段", "Entire flight"))
                         .style(button::secondary)
                         .on_press(Msg::Range(0., r.end))]
                     .spacing(8);
                     if let Some((lift, down)) = r.airborne {
-                        cues =
-                            cues.push(button("起飞").style(button::secondary).on_press(
-                                Msg::Range((lift - 2.).max(0.), (lift + 12.).min(r.end)),
-                            ))
+                        cues = cues
                             .push(
-                                button("空中段")
+                                button(crate::i18n::tr("起飞", "Takeoff"))
+                                    .style(button::secondary)
+                                    .on_press(Msg::Range(
+                                        (lift - 2.).max(0.),
+                                        (lift + 12.).min(r.end),
+                                    )),
+                            )
+                            .push(
+                                button(crate::i18n::tr("空中段", "Airborne"))
                                     .style(button::secondary)
                                     .on_press(Msg::Range(lift, down)),
                             );
@@ -1436,7 +1640,7 @@ impl Studio {
                             .filter(|(_, d)| *d > t)
                             .map_or(r.end, |(_, d)| (d + 3.).min(r.end));
                         cues = cues.push(
-                            button("降落")
+                            button(crate::i18n::tr("降落", "Landing"))
                                 .style(button::secondary)
                                 .on_press(Msg::Range(t, stop)),
                         );
@@ -1444,11 +1648,17 @@ impl Studio {
                     body = body
                         .push(
                             row![
-                                text("相对高度   /   m").color(BLUE),
+                                text(crate::i18n::tr("相对高度   /   m", "Relative height · m"))
+                                    .color(BLUE),
                                 horizontal_space(),
-                                text(format!("峰值 {:.1} m     全长 {:.3} s", r.peak, r.end))
-                                    .size(14)
-                                    .color(MUTED)
+                                text(tr_format!(
+                                    "峰值 {:.1} m     全长 {:.3} s",
+                                    "Peak {:.1} m     Duration {:.3} s",
+                                    r.peak,
+                                    r.end
+                                ))
+                                .size(14)
+                                .color(MUTED)
                             ]
                             .align_y(iced::Center),
                         )
@@ -1467,15 +1677,18 @@ impl Studio {
                         ])
                         .push(cues)
                         .push(
-                            text(
+                            text(crate::i18n::tr(
                                 "回放快捷键    空格 暂停或继续    Home 返回起点    L 开关选段循环",
-                            )
+                                "Space · pause/resume     Home · start     L · loop selection",
+                            ))
                             .size(13)
                             .color(MUTED),
                         )
                         .push(
                             row![
-                                text("起点  s").color(iced::color!(0x4ce5b1)).width(70),
+                                text(crate::i18n::tr("起点  s", "Start · s"))
+                                    .color(iced::color!(0x4ce5b1))
+                                    .width(70),
                                 text_input("0", &self.start).width(96).on_input(Msg::Start),
                                 iced::widget::slider(0.0..=r.end, a, move |v| Msg::Start(format!(
                                     "{:.3}",
@@ -1488,8 +1701,12 @@ impl Studio {
                         )
                         .push(
                             row![
-                                text("终点  s").color(iced::color!(0xffb562)).width(70),
-                                text_input("到末尾", &self.end).width(96).on_input(Msg::End),
+                                text(crate::i18n::tr("终点  s", "End · s"))
+                                    .color(iced::color!(0xffb562))
+                                    .width(70),
+                                text_input(crate::i18n::tr("到末尾", "To end"), &self.end)
+                                    .width(96)
+                                    .on_input(Msg::End),
                                 iced::widget::slider(0.0..=r.end, b, move |v| Msg::End(format!(
                                     "{:.3}",
                                     v.max(a + 0.001)
@@ -1507,16 +1724,16 @@ impl Studio {
                         .push(
                             row![
                                 text(if p.value("/director/enabled") == "true" {
-                                    "导演时间轴"
+                                    crate::i18n::tr("导演时间轴", "Director timeline")
                                 } else {
                                     lens(&p.value("/camera/mode"))
                                 })
                                 .color(BLUE),
                                 horizontal_space(),
-                                button("设置摄像机")
+                                button(crate::i18n::tr("设置摄像机", "Camera settings"))
                                     .style(button::secondary)
                                     .on_press(Msg::Page(11)),
-                                button("导演")
+                                button(crate::i18n::tr("导演", "Director"))
                                     .style(button::secondary)
                                     .on_press(Msg::Page(12))
                             ]
@@ -1525,23 +1742,24 @@ impl Studio {
                         )
                         .push(
                             row![
-                                button("预览片段")
+                                button(crate::i18n::tr("预览片段", "Preview"))
                                     .on_press_maybe(valid.then_some(Msg::Play(false))),
-                                checkbox("隐藏 HUD", self.clean).on_toggle(Msg::Clean)
+                                checkbox(crate::i18n::tr("隐藏 HUD", "Hide HUD"), self.clean)
+                                    .on_toggle(Msg::Clean)
                             ]
                             .spacing(18)
                             .align_y(iced::Center),
                         )
                         .push(horizontal_rule(1));
                     if r.powered {
-                        body=body.push(text("固定翼预览：空格播放，R 轨侧，F 尾追，U 侧前。视频导出见 docs/fw-sitl.md。").size(14).color(MUTED));
+                        body=body.push(text(crate::i18n::tr("固定翼预览：空格播放，R 轨侧，F 尾追，U 侧前。视频导出见 docs/fw-sitl.md。", "Wing preview · Space plays, R rail, F chase, U front quarter. Export instructions in docs/fw-sitl.md.")).size(14).color(MUTED));
                     } else {
                         body = body.push(
                             row![
                                 text("MP4").color(BLUE),
-                                text("帧率"),
+                                text(crate::i18n::tr("帧率", "FPS")),
                                 pick_list(["24", "25", "30", "60"], Some(self.fps), Msg::Fps),
-                                text("倍速"),
+                                text(crate::i18n::tr("倍速", "Speed")),
                                 pick_list(["1", "2", "4", "8"], Some(self.speed), Msg::Speed)
                             ]
                             .spacing(12)
@@ -1552,11 +1770,17 @@ impl Studio {
                         let frames = (((b - a) * 1e9).round() / 1e9 / (speed / fps)).ceil();
                         body = body.push(
                             row![
-                                button("导出片段").on_press_maybe(valid.then_some(Msg::Play(true))),
+                                button(crate::i18n::tr("导出片段", "Export clip"))
+                                    .on_press_maybe(valid.then_some(Msg::Play(true))),
                                 text(if range.is_ok() {
-                                    format!("预计 {:.2} s · {:.0} 帧", frames / fps, frames)
+                                    tr_format!(
+                                        "预计 {:.2} s · {:.0} 帧",
+                                        "Est. {:.2} s · {:.0} frames",
+                                        frames / fps,
+                                        frames
+                                    )
                                 } else {
-                                    "请检查时间范围".into()
+                                    crate::i18n::tr("请检查时间范围", "Check time range").into()
                                 })
                                 .size(15)
                                 .color(MUTED)
@@ -1567,7 +1791,7 @@ impl Studio {
                     }
                 } else {
                     body = body.push(
-                        text("开启自动归档，运行一次仿真后即可查看航迹、选取片段并导出视频。")
+                        text(crate::i18n::tr("开启自动归档，运行一次仿真后即可查看航迹、选取片段并导出视频。", "Enable auto archive and run a simulation to view tracks, select clips and export video."))
                             .color(MUTED),
                     );
                 }
@@ -1588,10 +1812,16 @@ impl Studio {
             11 => {
                 let mode = p.value("/camera/mode");
                 body = body
-                    .push(text("主镜头    /    仿真、回放与导出").color(BLUE))
                     .push(
-                        pick_list(LENSES.to_vec(), Some(lens(&mode)), |name| {
-                            let i = LENSES.iter().position(|v| *v == name).unwrap();
+                        text(crate::i18n::tr(
+                            "主镜头    /    仿真、回放与导出",
+                            "Main camera · simulation, replay & export",
+                        ))
+                        .color(BLUE),
+                    )
+                    .push(
+                        pick_list(lenses().to_vec(), Some(lens(&mode)), |name| {
+                            let i = lenses().iter().position(|v| *v == name).unwrap();
                             Msg::Edit(
                                 "/camera/mode".into(),
                                 kestrel_config::config::SHOTS[i].into(),
@@ -1600,38 +1830,57 @@ impl Studio {
                         .padding(9)
                         .width(Fill),
                     )
-                    .push(self.field("垂直视场角  °", "/camera/fov_deg"))
+                    .push(self.field(
+                        crate::i18n::tr("垂直视场角  °", "Vertical FOV · °"),
+                        "/camera/fov_deg",
+                    ))
                     .push(horizontal_rule(1));
                 if matches!(mode.as_str(), "fixed" | "locked") {
                     body = body
-                        .push(text("固定机位    /    相对场景原点").color(BLUE))
-                        .push(self.field("向北  m", "/camera/north_m"))
-                        .push(self.field("向东  m", "/camera/east_m"))
-                        .push(self.field("高度  m", "/camera/height_m"));
+                        .push(
+                            text(crate::i18n::tr(
+                                "固定机位    /    相对场景原点",
+                                "Fixed camera · relative to scene origin",
+                            ))
+                            .color(BLUE),
+                        )
+                        .push(
+                            self.field(crate::i18n::tr("向北  m", "North · m"), "/camera/north_m"),
+                        )
+                        .push(self.field(crate::i18n::tr("向东  m", "East · m"), "/camera/east_m"))
+                        .push(
+                            self.field(
+                                crate::i18n::tr("高度  m", "Height · m"),
+                                "/camera/height_m",
+                            ),
+                        );
                     if mode == "locked" {
                         body = body
-                            .push(self.field("朝向  °", "/camera/heading_deg"))
-                            .push(self.field("俯角  °", "/camera/pitch_deg"))
+                            .push(self.field(crate::i18n::tr("朝向  °", "Heading · °"), "/camera/heading_deg"))
+                            .push(self.field(crate::i18n::tr("俯角  °", "Depression · °"), "/camera/pitch_deg"))
                             .push(
-                                text("朝向以正北为 0°，顺时针增加。负俯角为仰拍。")
+                                text(crate::i18n::tr("朝向以正北为 0°，顺时针增加。负俯角为仰拍。", "Heading increases clockwise from north. Negative depression looks up."))
                                     .size(14)
                                     .color(MUTED),
                             );
                     } else {
-                        body=body.push(self.field("自动变焦","/camera/auto_frame"))
-                            .push(text("镜头跟踪首架飞机。开启自动变焦后以约 3 m 高的范围取景，视场角为广角上限。").size(14).color(MUTED));
+                        body=body.push(self.field(crate::i18n::tr("自动变焦", "Auto zoom"),"/camera/auto_frame"))
+                            .push(text(crate::i18n::tr("镜头跟踪首架飞机。开启自动变焦后以约 3 m 高的范围取景，视场角为广角上限。", "Tracks the first aircraft. Auto zoom frames about 3 m vertically. FOV limits the wide angle.")).size(14).color(MUTED));
                     }
                 } else {
-                    body = body.push(self.field("基准距离  m", "/camera/distance_m"));
+                    body = body.push(self.field(
+                        crate::i18n::tr("基准距离  m", "Distance · m"),
+                        "/camera/distance_m",
+                    ));
                     if mode == "follow" || mode == "crane" {
                         body = body
-                            .push(self.field("方位角  °", "/camera/azimuth_deg"))
-                            .push(self.field("俯角  °", "/camera/elevation_deg"))
+                            .push(self.field(crate::i18n::tr("方位角  °", "Azimuth · °"), "/camera/azimuth_deg"))
+                            .push(self.field(crate::i18n::tr("俯角  °", "Depression · °"), "/camera/elevation_deg"))
                             .push(
                                 text(if mode == "crane" {
-                                    "以正南为 0°，向东为 +90°。俯角基准限制在 6° 至 73°。"
+                                    crate::i18n::tr("以正南为 0°，向东为 +90°。俯角基准限制在 6° 至 73°。", "South is 0°, east +90°. Base depression range is 6° to 73°.")
                                 } else {
-                                    "机尾为 0°，右侧为 +90°。"
+                                    crate::i18n::tr("机尾为 0°，右侧为 +90°。", "Tail is 0°, right +90°.")
                                 })
                                 .color(MUTED),
                             );
@@ -1639,18 +1888,27 @@ impl Studio {
                     if matches!(mode.as_str(), "orbit" | "auto" | "crane") {
                         body = body.push(self.field(
                             if mode == "crane" {
-                                "运镜周期  s"
+                                crate::i18n::tr("运镜周期  s", "Move period · s")
                             } else {
-                                "环绕周期  s"
+                                crate::i18n::tr("环绕周期  s", "Orbit period · s")
                             },
                             "/camera/orbit_period_s",
                         ));
                     }
                     if mode == "auto" {
-                        body = body.push(text("按飞行时间每 8 秒切换 F1 至 F6。").color(MUTED));
+                        body = body.push(
+                            text(crate::i18n::tr(
+                                "按飞行时间每 8 秒切换 F1 至 F6。",
+                                "Cycle F1 to F6 every 8 s of flight.",
+                            ))
+                            .color(MUTED),
+                        );
                     }
                 }
-                body = body.push(button("选择飞行记录与导出").on_press(Msg::Page(10)));
+                body = body.push(
+                    button(crate::i18n::tr("选择飞行记录与导出", "Logs & export"))
+                        .on_press(Msg::Page(10)),
+                );
                 &[]
             }
             3 => {
@@ -1658,9 +1916,10 @@ impl Studio {
                 let custom = ["root_dir", "aircraft_path", "engine_path", "systems_path"]
                     .iter()
                     .any(|k| !val(&format!("fdm/{k}")).is_empty());
-                let mut models = row![text("多旋翼预设").color(BLUE)]
-                    .spacing(8)
-                    .align_y(iced::Center);
+                let mut models =
+                    row![text(crate::i18n::tr("多旋翼预设", "Multirotor presets")).color(BLUE)]
+                        .spacing(8)
+                        .align_y(iced::Center);
                 for (key, name) in [
                     ("F450", "F450"),
                     ("IronMan650", "Iron Man 650"),
@@ -1678,12 +1937,12 @@ impl Studio {
                 }
                 body = body.push(models).push(
                     text(if custom {
-                        "有自定义模型路径，请先清空路径再选择预设。"
+                        crate::i18n::tr("有自定义模型路径，请先清空路径再选择预设。", "Clear the custom model path before choosing a preset.")
                     } else {
                         match val("fdm/model").as_str() {
-                            "IronMan650" => "估算参数 · 650 mm · 2.60 kg · 共用 Tarot 650 外观",
-                            "X500" => "PX4 X500 · 2.064 kg · JSBSim 等效模型",
-                            _ => "切换预设会更换外观、动力学和悬停油门，清除外部 STL 引用。",
+                            "IronMan650" => crate::i18n::tr("估算参数 · 650 mm · 2.60 kg · 共用 Tarot 650 外观", "Estimated · 650 mm · 2.60 kg · Tarot 650 visual"),
+                            "X500" => crate::i18n::tr("PX4 X500 · 2.064 kg · JSBSim 等效模型", "PX4 X500 · 2.064 kg · JSBSim equivalent"),
+                            _ => crate::i18n::tr("切换预设会更换外观、动力学和悬停油门，清除外部 STL 引用。", "Presets replace the visual, dynamics and hover throttle and clear external STL references."),
                         }
                     })
                     .size(14)
@@ -1692,21 +1951,30 @@ impl Studio {
                 body = body.push(
                     row![
                         button(if file.is_empty() {
-                            "导入 STL"
+                            crate::i18n::tr("导入 STL", "Import STL")
                         } else {
-                            "更新 STL"
+                            crate::i18n::tr("更新 STL", "Update STL")
                         })
                         .on_press(Msg::Browse),
-                        text("或拖入文件").size(14).color(MUTED),
+                        text(crate::i18n::tr("或拖入文件", "or drop file"))
+                            .size(14)
+                            .color(MUTED),
                         horizontal_space(),
-                        text("源单位"),
+                        text(crate::i18n::tr("源单位", "Units")),
                         pick_list(["mm", "cm", "m"], Some(self.unit), Msg::Unit)
                     ]
                     .spacing(10)
                     .align_y(iced::Center),
                 );
                 let mut views = row![].spacing(6);
-                for (i, label) in ["轴测", "俯视", "正视"].iter().enumerate() {
+                for (i, label) in [
+                    crate::i18n::tr("轴测", "Iso"),
+                    crate::i18n::tr("俯视", "Top"),
+                    crate::i18n::tr("正视", "Front"),
+                ]
+                .iter()
+                .enumerate()
+                {
                     views = views.push(button(*label).on_press(Msg::Projection(i)).style(
                         if self.projection == i {
                             button::primary
@@ -1747,18 +2015,23 @@ impl Studio {
                                 text(format!("X × Y × Z    {x:.1} × {y:.1} × {z:.1} mm"))
                                     .color(BLUE),
                                 horizontal_space(),
-                                text(format!("{} 面", d.count)).size(14).color(MUTED)
+                                text(tr_format!("{} 面", "{} faces", d.count))
+                                    .size(14)
+                                    .color(MUTED)
                             ]
                             .align_y(iced::Center),
                         );
                 } else {
-                    body = body.push(text("无法读取模型，请重新导入 STL"));
+                    body = body.push(text(crate::i18n::tr(
+                        "无法读取模型，请重新导入 STL",
+                        "Cannot read model. Import the STL again.",
+                    )));
                 }
                 if !file.is_empty() {
                     body = body.push(
                         row![
                             text(file).size(14).width(Fill),
-                            button("恢复内置模型")
+                            button(crate::i18n::tr("恢复内置模型", "Restore built-in model"))
                                 .on_press(Msg::Edit(format!("{prefix}cad_stl"), String::new()))
                         ]
                         .align_y(iced::Center),
@@ -1766,46 +2039,71 @@ impl Studio {
                 }
                 body = body
                     .push(
-                        text("网格仅用于外观。质量、重心与惯量由 JSBSim 模型提供。")
-                            .size(14)
-                            .color(MUTED),
+                        text(crate::i18n::tr(
+                            "网格仅用于外观。质量、重心与惯量由 JSBSim 模型提供。",
+                            "Mesh is visual only. JSBSim supplies mass, CG and inertia.",
+                        ))
+                        .size(14)
+                        .color(MUTED),
                     )
                     .push(horizontal_rule(1))
                     .push(
                         row![
-                            text("MAVLink 初值").color(BLUE),
+                            text(crate::i18n::tr("MAVLink 初值", "MAVLink initial state"))
+                                .color(BLUE),
                             horizontal_space(),
-                            button("读取快照").on_press(Msg::Page(13))
+                            button(crate::i18n::tr("读取快照", "Snapshot")).on_press(Msg::Page(13))
                         ]
                         .align_y(iced::Center),
                     );
                 body = body
-                    .push(button("设置初始位置  ·  Home").on_press(Msg::Page(2)))
-                    .push(text("初始状态  ·  NED").color(BLUE));
+                    .push(
+                        button(crate::i18n::tr("设置初始位置  ·  Home", "Set project Home"))
+                            .on_press(Msg::Page(2)),
+                    )
+                    .push(
+                        text(crate::i18n::tr("初始状态  ·  NED", "Initial state · NED"))
+                            .color(BLUE),
+                    );
                 &[
-                    ("名称", "name"),
-                    ("外观模型", "visual_model"),
-                    ("北向位置  m", "initial/pos_ned/0"),
-                    ("东向位置  m", "initial/pos_ned/1"),
-                    ("下向位置  m", "initial/pos_ned/2"),
-                    ("航向  °", "initial/yaw_deg"),
-                    ("俯仰  °", "initial/pitch_deg"),
-                    ("横滚  °", "initial/roll_deg"),
-                    ("初始空速  m/s", "initial/airspeed_mps"),
-                    ("速度向量  JSON", "initial/vel_ned"),
+                    (crate::i18n::tr("名称", "Name"), "name"),
+                    (crate::i18n::tr("外观模型", "Visual"), "visual_model"),
+                    (
+                        crate::i18n::tr("北向位置  m", "North · m"),
+                        "initial/pos_ned/0",
+                    ),
+                    (
+                        crate::i18n::tr("东向位置  m", "East · m"),
+                        "initial/pos_ned/1",
+                    ),
+                    (
+                        crate::i18n::tr("下向位置  m", "Down · m"),
+                        "initial/pos_ned/2",
+                    ),
+                    (crate::i18n::tr("航向  °", "Heading · °"), "initial/yaw_deg"),
+                    (crate::i18n::tr("俯仰  °", "Pitch · °"), "initial/pitch_deg"),
+                    (crate::i18n::tr("横滚  °", "Roll · °"), "initial/roll_deg"),
+                    (
+                        crate::i18n::tr("初始空速  m/s", "Airspeed · m/s"),
+                        "initial/airspeed_mps",
+                    ),
+                    (
+                        crate::i18n::tr("速度向量  JSON", "Velocity · JSON"),
+                        "initial/vel_ned",
+                    ),
                 ]
             }
             13 => {
                 body = body
                     .push(
-                        text("从 PX4 遥测流采集一次位置、速度和姿态，仅用于下次初始化。")
+                        text(crate::i18n::tr("从 PX4 遥测流采集一次位置、速度和姿态，仅用于下次初始化。", "Capture PX4 position, velocity and attitude for the next start only."))
                             .size(15)
                             .color(MUTED),
                     )
                     .push(
                         row![
-                            text("本机 UDP   127.0.0.1").width(186),
-                            text_input("端口", &self.port).width(90).on_input(Msg::Port),
+                            text(crate::i18n::tr("本机 UDP   127.0.0.1", "Local UDP   127.0.0.1")).width(186),
+                            text_input(crate::i18n::tr("端口", "Port"), &self.port).width(90).on_input(Msg::Port),
                             text(format!("SYS {}   /   COMP {}", val("sysid"), val("compid")))
                                 .size(14)
                                 .color(BLUE)
@@ -1827,23 +2125,23 @@ impl Studio {
                     )
                     .push(
                         text(if self.global {
-                            "使用海拔高度和项目 Home 换算北、东、下坐标。"
+                            crate::i18n::tr("使用海拔高度和项目 Home 换算北、东、下坐标。", "Convert MSL altitude and project Home to NED.")
                         } else {
-                            "用 EKF 原点或同步全球位置换算到项目 Home。"
+                            crate::i18n::tr("用 EKF 原点或同步全球位置换算到项目 Home。", "Use EKF origin or synchronized global position relative to Home.")
                         })
                         .size(14)
                         .color(MUTED),
                     )
                     .push(
-                        text("姿态来自 ATTITUDE。同源消息的时间差上限为 250 ms。")
+                        text(crate::i18n::tr("姿态来自 ATTITUDE。同源消息的时间差上限为 250 ms。", "ATTITUDE supplies orientation. Messages from the same source must be within 250 ms."))
                             .size(14)
                             .color(MUTED),
                     )
                     .push(
                         button(if self.listening {
-                            "接收中…"
+                            crate::i18n::tr("接收中…", "Receiving…")
                         } else {
-                            "接收快照 · 6 秒"
+                            crate::i18n::tr("接收快照 · 6 秒", "Capture · 6 s")
                         })
                         .on_press_maybe(
                             (!self.listening && self.child.is_none() && !self.sitl.active())
@@ -1853,42 +2151,59 @@ impl Studio {
                     .push(horizontal_rule(1));
                 if let Some(s) = &self.sample {
                     body = body.push(
-                        text(format!(
+                        text(tr_format!(
                             "传感器与 EKF 已就绪  ·  {}  ·  {} ms",
-                            s.reference, s.skew
+                            "Sensors and EKF ready · {} · {} ms",
+                            s.reference,
+                            s.skew
                         ))
                         .color(BLUE),
                     );
                     for (label, [x, y, z]) in [
                         ("N / E / D    m", s.pos),
                         ("Vn / Ve / Vd    m/s", s.vel),
-                        ("横滚 / 俯仰 / 航向    °", s.angles),
+                        (
+                            crate::i18n::tr(
+                                "横滚 / 俯仰 / 航向    °",
+                                "Roll / pitch / heading · °",
+                            ),
+                            s.angles,
+                        ),
                     ] {
                         body = body.push(row![
                             text(label).width(206),
                             text(format!("{x:.3}     {y:.3}     {z:.3}"))
                         ]);
                     }
-                    body = body.push(button("应用到当前飞行器草稿").on_press(Msg::ImportState));
+                    body = body.push(
+                        button(crate::i18n::tr(
+                            "应用到当前飞行器草稿",
+                            "Apply to aircraft draft",
+                        ))
+                        .on_press(Msg::ImportState),
+                    );
                 }
                 body = body
-                    .push(text("当前配置").color(BLUE))
-                    .push(text(format!(
+                    .push(text(crate::i18n::tr("当前配置", "Current settings")).color(BLUE))
+                    .push(text(tr_format!(
                         "位置 NED    {}    {}    {}  m",
+                        "Position NED    {}    {}    {} m",
                         val("initial/pos_ned/0"),
                         val("initial/pos_ned/1"),
                         val("initial/pos_ned/2")
                     )))
-                    .push(text(format!(
+                    .push(text(tr_format!(
                         "速度 NED    {} ",
+                        "Velocity NED    {} ",
                         if val("initial/vel_ned").is_empty() {
-                            "由空速和姿态计算".into()
+                            crate::i18n::tr("由空速和姿态计算", "From airspeed and attitude").into()
                         } else {
                             val("initial/vel_ned")
                         }
                     )))
-                    .push(text(format!(
+                    .push(text(tr_format!(
                         "横滚 / 俯仰 / 航向  °    {}",
+                        "Roll / pitch / heading · °    {}",
                         ["initial/roll_deg", "initial/pitch_deg", "initial/yaw_deg"]
                             .map(|k| val(k)
                                 .parse::<f64>()
@@ -1896,12 +2211,15 @@ impl Studio {
                                 .unwrap_or_else(|_| "—".into()))
                             .join("     ")
                     )))
-                    .push(button("查看初始状态").on_press(Msg::Page(3)));
+                    .push(
+                        button(crate::i18n::tr("查看初始状态", "View initial state"))
+                            .on_press(Msg::Page(3)),
+                    );
                 &[]
             }
             4 => {
                 let mut tabs = row![].spacing(4);
-                for (i, t) in TABS.iter().enumerate() {
+                for (i, t) in tab_labels().iter().enumerate() {
                     tabs = tabs.push(
                         button(text(*t).size(14))
                             .style(if self.tab == i {
@@ -1915,21 +2233,45 @@ impl Studio {
                 body = body.push(tabs);
                 match self.tab {
                     0 => &[
-                        ("模型名称", "fdm/model"),
-                        ("控制类型", "fdm/control"),
-                        ("最小离地高度  m", "fdm/ground_clearance_m"),
-                        ("启动发动机", "fdm/start_engines"),
-                        ("JSBSim 根目录", "fdm/root_dir"),
-                        ("飞机目录", "fdm/aircraft_path"),
-                        ("发动机目录", "fdm/engine_path"),
-                        ("系统目录", "fdm/systems_path"),
+                        (crate::i18n::tr("模型名称", "Model name"), "fdm/model"),
+                        (crate::i18n::tr("控制类型", "Control type"), "fdm/control"),
+                        (
+                            crate::i18n::tr("最小离地高度  m", "Min clearance · m"),
+                            "fdm/ground_clearance_m",
+                        ),
+                        (
+                            crate::i18n::tr("启动发动机", "Start engine"),
+                            "fdm/start_engines",
+                        ),
+                        (
+                            crate::i18n::tr("JSBSim 根目录", "JSBSim root"),
+                            "fdm/root_dir",
+                        ),
+                        (
+                            crate::i18n::tr("飞机目录", "Aircraft path"),
+                            "fdm/aircraft_path",
+                        ),
+                        (
+                            crate::i18n::tr("发动机目录", "Engine path"),
+                            "fdm/engine_path",
+                        ),
+                        (
+                            crate::i18n::tr("系统目录", "Systems path"),
+                            "fdm/systems_path",
+                        ),
                     ],
                     1 => &[
-                        ("HIL 编码", "hil_encoding"),
-                        ("通道索引  JSON", "hil_channels"),
+                        (crate::i18n::tr("HIL 编码", "HIL encoding"), "hil_encoding"),
+                        (
+                            crate::i18n::tr("通道索引  JSON", "Channels · JSON"),
+                            "hil_channels",
+                        ),
                     ],
                     2 => {
-                        body = body.push(button("读取模型属性").on_press(Msg::Catalog));
+                        body = body.push(
+                            button(crate::i18n::tr("读取模型属性", "Read model properties"))
+                                .on_press(Msg::Catalog),
+                        );
                         if !self.props.is_empty() {
                             let query = self.filter.to_lowercase();
                             let names: Vec<_> = self
@@ -1940,17 +2282,25 @@ impl Studio {
                                 .collect();
                             body = body
                                 .push(
-                                    text(format!("匹配 {} / {} 项", names.len(), self.props.len()))
-                                        .color(BLUE),
+                                    text(tr_format!(
+                                        "匹配 {} / {} 项",
+                                        "{} of {} matched",
+                                        names.len(),
+                                        self.props.len()
+                                    ))
+                                    .color(BLUE),
                                 )
                                 .push(
-                                    text_input("搜索属性路径", &self.filter)
-                                        .on_input(Msg::Filter)
-                                        .padding(8),
+                                    text_input(
+                                        crate::i18n::tr("搜索属性路径", "Search property path"),
+                                        &self.filter,
+                                    )
+                                    .on_input(Msg::Filter)
+                                    .padding(8),
                                 )
                                 .push(
                                     pick_list(names, self.selected.clone(), Msg::Select)
-                                        .placeholder("选择属性")
+                                        .placeholder(crate::i18n::tr("选择属性", "Select property"))
                                         .width(Fill),
                                 );
                             if let Some(prop) = self
@@ -1958,8 +2308,9 @@ impl Studio {
                                 .iter()
                                 .find(|p| Some(&p.name) == self.selected.as_ref())
                             {
-                                body = body.push(text(format!(
+                                body = body.push(text(tr_format!(
                                     "权限  {}     模型基准值  {}",
+                                    "Access  {}     Baseline  {}",
                                     prop.access,
                                     prop.value
                                         .map(|v| v.to_string())
@@ -1968,11 +2319,16 @@ impl Studio {
                                 if prop.access.contains('W') {
                                     body = body.push(
                                         row![
-                                            text_input("初始化数值", &self.number)
-                                                .on_input(Msg::Number)
-                                                .padding(7),
-                                            button("写入草稿").on_press(Msg::Apply(true)),
-                                            button("移除覆盖").on_press(Msg::Apply(false))
+                                            text_input(
+                                                crate::i18n::tr("初始化数值", "Initial value"),
+                                                &self.number
+                                            )
+                                            .on_input(Msg::Number)
+                                            .padding(7),
+                                            button(crate::i18n::tr("写入草稿", "Apply to draft"))
+                                                .on_press(Msg::Apply(true)),
+                                            button(crate::i18n::tr("移除覆盖", "Clear override"))
+                                                .on_press(Msg::Apply(false))
                                         ]
                                         .align_y(iced::Center)
                                         .spacing(10),
@@ -1980,49 +2336,68 @@ impl Studio {
                                 }
                             }
                         }
-                        &[("属性表  JSON", "fdm/init_properties")]
+                        &[(
+                            crate::i18n::tr("属性表  JSON", "Properties · JSON"),
+                            "fdm/init_properties",
+                        )]
                     }
                     _ => {
                         body = body
                             .push(
                                 row![
-                                    button("加载并检查模型").on_press(Msg::Verify),
+                                    button(crate::i18n::tr("加载并检查模型", "Load & check")).on_press(Msg::Verify),
                                     text(format!("JSBSim   /   {}", val("fdm/model"))).color(BLUE)
                                 ]
                                 .spacing(14)
                                 .align_y(iced::Center),
                             )
                             .push(
-                                text("使用当前草稿初始化独立模型，核对属性权限及写入后的数值。")
+                                text(crate::i18n::tr("使用当前草稿初始化独立模型，核对属性权限及写入后的数值。", "Load a separate model from this draft to check access and read back values."))
                                     .size(14)
                                     .color(MUTED),
                             );
                         if let Some(report) = &self.report {
                             body = body
                                 .push(
-                                    text(format!(
+                                    text(tr_format!(
                                         "属性 {}    /    可写 {}    /    覆盖回读一致 {}",
-                                        report.count, report.writable, report.checked
+                                        "Properties {}    /    Writable {}    /    Verified {}",
+                                        report.count,
+                                        report.writable,
+                                        report.checked
                                     ))
                                     .color(BLUE),
                                 )
                                 .push(horizontal_rule(1))
-                                .push(text("JSBSim 初始状态回读").size(18));
+                                .push(
+                                    text(crate::i18n::tr(
+                                        "JSBSim 初始状态回读",
+                                        "JSBSim initial state",
+                                    ))
+                                    .size(18),
+                                );
                             for (key, value) in &report.initial {
                                 body = body
                                     .push(row![text(*key).width(190).color(MUTED), text(value)]);
                             }
-                            body = body
-                                .push(horizontal_rule(1))
-                                .push(text("质量、重心与惯量   ·   SI 单位   ·   只读").size(18));
+                            body = body.push(horizontal_rule(1)).push(
+                                text(crate::i18n::tr(
+                                    "质量、重心与惯量   ·   SI 单位   ·   只读",
+                                    "Mass, CG & inertia · SI · read-only",
+                                ))
+                                .size(18),
+                            );
                             for (key, value) in &report.metrics {
                                 body = body
                                     .push(row![text(*key).width(190).color(MUTED), text(value)]);
                             }
                             if report.issues.is_empty() {
                                 body = body.push(
-                                    text("●  模型已加载，未发现覆盖项异常")
-                                        .color(iced::color!(0x45c995)),
+                                    text(crate::i18n::tr(
+                                        "●  模型已加载，未发现覆盖项异常",
+                                        "●  Model loaded. Overrides verified.",
+                                    ))
+                                    .color(iced::color!(0x45c995)),
                                 )
                             }
                             for issue in &report.issues {
@@ -2034,29 +2409,42 @@ impl Studio {
                 }
             }
             5 => {
-                body = body.push(self.field("传感器误差模型", &format!("{prefix}sensors/enabled")));
+                body = body.push(self.field(
+                    crate::i18n::tr("传感器误差模型", "Sensor error model"),
+                    &format!("{prefix}sensors/enabled"),
+                ));
                 for (group, title) in [
-                    ("imu_acc", "加速度计  ·  m/s²"),
-                    ("imu_gyro", "陀螺仪  ·  rad/s"),
-                    ("baro", "气压计  ·  Pa"),
-                    ("mag", "磁力计"),
+                    (
+                        "imu_acc",
+                        crate::i18n::tr("加速度计  ·  m/s²", "Accelerometer · m/s²"),
+                    ),
+                    (
+                        "imu_gyro",
+                        crate::i18n::tr("陀螺仪  ·  rad/s", "Gyroscope · rad/s"),
+                    ),
+                    ("baro", crate::i18n::tr("气压计  ·  Pa", "Barometer · Pa")),
+                    ("mag", crate::i18n::tr("磁力计", "Magnetometer")),
                     ("gps", "GPS"),
                 ] {
                     let base = format!("{prefix}sensors/{group}");
                     body = body.push(horizontal_rule(1)).push(text(title).color(BLUE));
                     for key in p.data.pointer(&base).unwrap().as_object().unwrap().keys() {
                         let label = match key.as_str() {
-                            "bias" => "偏置",
-                            "scale" => "比例误差",
-                            "noise_sigma" => "噪声标准差",
-                            "drift_sigma_per_s" => "漂移标准差 / 秒",
-                            "pos_sigma_m" => "水平位置  m",
-                            "alt_sigma_m" => "高度  m",
-                            "vel_sigma_mps" => "速度  m/s",
-                            "drift_sigma_m_per_s" => "位置漂移  m/s",
-                            "satellites" => "卫星数",
-                            "cog_sigma_deg" => "航迹角  °",
-                            "period_s" => "采样周期  s",
+                            "bias" => crate::i18n::tr("偏置", "Bias"),
+                            "scale" => crate::i18n::tr("比例误差", "Scale error"),
+                            "noise_sigma" => crate::i18n::tr("噪声标准差", "Noise SD"),
+                            "drift_sigma_per_s" => {
+                                crate::i18n::tr("漂移标准差 / 秒", "Drift SD / s")
+                            }
+                            "pos_sigma_m" => crate::i18n::tr("水平位置  m", "Horizontal pos · m"),
+                            "alt_sigma_m" => crate::i18n::tr("高度  m", "Height · m"),
+                            "vel_sigma_mps" => crate::i18n::tr("速度  m/s", "Speed · m/s"),
+                            "drift_sigma_m_per_s" => {
+                                crate::i18n::tr("位置漂移  m/s", "Position drift · m/s")
+                            }
+                            "satellites" => crate::i18n::tr("卫星数", "Satellites"),
+                            "cog_sigma_deg" => crate::i18n::tr("航迹角  °", "Course · °"),
+                            "period_s" => crate::i18n::tr("采样周期  s", "Sample period · s"),
                             _ => key,
                         };
                         body = body.push(self.field(label, &format!("{base}/{key}")));
@@ -2068,7 +2456,11 @@ impl Studio {
                 let fixed = val("fdm/control") == "fixed_wing";
                 if val("input_mode") == "hil" {
                     body = body.push(
-                        text("当前由外部飞控接管，以下内置参数在 Direct 模式生效。").color(MUTED),
+                        text(crate::i18n::tr(
+                            "当前由外部飞控接管，以下内置参数在 Direct 模式生效。",
+                            "External control active. These settings apply only in Direct mode.",
+                        ))
+                        .color(MUTED),
                     );
                 }
                 let base = format!("{prefix}autopilot");
@@ -2077,18 +2469,36 @@ impl Studio {
                         .unwrap();
                 body = body.push(
                     row![
-                        text_input("搜索飞控参数", &self.search)
-                            .on_input(Msg::Search)
-                            .padding(8),
-                        checkbox("只看非默认值", self.changed).on_toggle(Msg::Changed)
+                        text_input(
+                            crate::i18n::tr("搜索飞控参数", "Search parameters"),
+                            &self.search
+                        )
+                        .on_input(Msg::Search)
+                        .padding(8),
+                        checkbox(
+                            crate::i18n::tr("只看非默认值", "Modified only"),
+                            self.changed
+                        )
+                        .on_toggle(Msg::Changed)
                     ]
                     .spacing(12)
                     .align_y(iced::Center),
                 );
                 let groups = if fixed {
-                    vec!["全部", "固定翼", "导航"]
+                    vec![
+                        crate::i18n::tr("全部", "All"),
+                        crate::i18n::tr("固定翼", "Fixed wing"),
+                        crate::i18n::tr("导航", "Navigation"),
+                    ]
                 } else {
-                    vec!["全部", "位置与速度", "推力", "起降", "姿态与角速率", "导航"]
+                    vec![
+                        crate::i18n::tr("全部", "All"),
+                        crate::i18n::tr("位置与速度", "Position & speed"),
+                        crate::i18n::tr("推力", "Thrust"),
+                        crate::i18n::tr("起降", "Takeoff & landing"),
+                        crate::i18n::tr("姿态与角速率", "Attitude & rates"),
+                        crate::i18n::tr("导航", "Navigation"),
+                    ]
                 };
                 let mut shown = 0;
                 let mut rows = column![].spacing(10);
@@ -2107,7 +2517,7 @@ impl Studio {
                     let group = tuning::group(key);
                     if !groups.contains(&group)
                         || (fixed && key == "nav_mc_alt_rad")
-                        || (self.group != "全部" && group != self.group)
+                        || (self.group != crate::i18n::tr("全部", "All") && group != self.group)
                     {
                         continue;
                     }
@@ -2144,7 +2554,7 @@ impl Studio {
                             .into()
                     } else {
                         let k = path.clone();
-                        text_input("数值", &p.value(&path))
+                        text_input(crate::i18n::tr("数值", "Value"), &p.value(&path))
                             .padding(7)
                             .on_input(move |s| Msg::Edit(k.clone(), s))
                             .into()
@@ -2153,10 +2563,10 @@ impl Studio {
                         row![
                             label,
                             field,
-                            button(text(format!("默认 {value}")).size(12))
+                            button(text(tr_format!("默认 {value}", "Default {value}")).size(12))
                                 .width(105)
                                 .on_press_maybe(changed.then_some(Msg::Edit(path.clone(), value))),
-                            button(text("撤回").size(13))
+                            button(text(crate::i18n::tr("撤回", "Revert")).size(13))
                                 .style(button::secondary)
                                 .on_press_maybe(edited.then_some(Msg::RestoreParam(path)))
                         ]
@@ -2168,7 +2578,9 @@ impl Studio {
                     .push(
                         row![
                             pick_list(groups, Some(self.group), Msg::Group).width(180),
-                            text(format!("显示 {shown} 项")).size(14).color(MUTED)
+                            text(tr_format!("显示 {shown} 项", "{shown} shown"))
+                                .size(14)
+                                .color(MUTED)
                         ]
                         .spacing(14)
                         .align_y(iced::Center),
@@ -2177,32 +2589,50 @@ impl Studio {
                 &[]
             }
             7 => &[
-                ("输入模式", "input_mode"),
-                ("系统 ID", "sysid"),
-                ("组件 ID", "compid"),
-                ("UDP 监听", "udp_bind"),
+                (crate::i18n::tr("输入模式", "Input mode"), "input_mode"),
+                (crate::i18n::tr("系统 ID", "System ID"), "sysid"),
+                (crate::i18n::tr("组件 ID", "Component ID"), "compid"),
+                (crate::i18n::tr("UDP 监听", "UDP bind"), "udp_bind"),
                 ("HIL TCP  JSON", "hil_tcp"),
-                ("超时  s", "hil_failsafe_timeout_s"),
+                (
+                    crate::i18n::tr("超时  s", "Timeout · s"),
+                    "hil_failsafe_timeout_s",
+                ),
             ],
-            _ => &[("演示任务", "demo_mission"), ("Rhai 脚本", "script_path")],
+            _ => &[
+                (crate::i18n::tr("演示任务", "Demo mission"), "demo_mission"),
+                (crate::i18n::tr("Rhai 脚本", "Rhai script"), "script_path"),
+            ],
         };
         for (label, k) in fields {
             if *k == "hil_tcp" && val("input_mode") != "hil" {
-                body = body.push(text("Direct 模式不使用 HIL 通道").color(MUTED));
+                body = body.push(
+                    text(crate::i18n::tr(
+                        "Direct 模式不使用 HIL 通道",
+                        "Direct mode does not use HIL channels.",
+                    ))
+                    .color(MUTED),
+                );
                 if val("hil_tcp").is_empty() {
                     break;
                 }
             }
             if *k == "demo_mission" && val("input_mode") == "hil" {
                 body = body.push(
-                    text("HIL 模式由外部飞控执行任务。请在 Direct 模式配置内置任务。").color(MUTED),
+                    text(crate::i18n::tr(
+                        "HIL 模式由外部飞控执行任务。请在 Direct 模式配置内置任务。",
+                        "External control runs the HIL mission. Use Direct for built-in missions.",
+                    ))
+                    .color(MUTED),
                 );
             }
             let heading = match *k {
-                "/wind_ned_mps/0" => "风速向量  ·  NED 正方向",
-                "fdm/model" => "动力学模型",
-                "fdm/root_dir" => "资源路径",
-                "udp_bind" => "通信端点",
+                "/wind_ned_mps/0" => {
+                    crate::i18n::tr("风速向量  ·  NED 正方向", "Wind vector · NED positive")
+                }
+                "fdm/model" => crate::i18n::tr("动力学模型", "Dynamics model"),
+                "fdm/root_dir" => crate::i18n::tr("资源路径", "Asset paths"),
+                "udp_bind" => crate::i18n::tr("通信端点", "Endpoints"),
                 _ => "",
             };
             if !heading.is_empty() {
@@ -2215,7 +2645,7 @@ impl Studio {
             };
             body = body.push(self.field(label, &key));
         }
-        let mut info = column![text("当前飞行器").size(18)]
+        let mut info = column![text(crate::i18n::tr("当前飞行器", "Aircraft")).size(18)]
             .spacing(16)
             .padding(if self.compact { 12 } else { 20 });
         let names: Vec<_> = (0..count)
@@ -2238,9 +2668,9 @@ impl Studio {
             );
         }
         let visual = if p.data.get("powered").is_some() {
-            "电动滑翔机"
+            crate::i18n::tr("电动滑翔机", "Motor glider")
         } else if !val("cad_stl").is_empty() {
-            "外部 STL"
+            crate::i18n::tr("外部 STL", "External STL")
         } else {
             match val("visual_model").as_str() {
                 "tarot650" => "Tarot 650",
@@ -2250,15 +2680,15 @@ impl Studio {
             }
         };
         let layout = match val("fdm/control").as_str() {
-            "quad_x" => "X 型四旋翼",
-            _ => "固定翼",
+            "quad_x" => crate::i18n::tr("X 型四旋翼", "Quad X"),
+            _ => crate::i18n::tr("固定翼", "Fixed wing"),
         };
         let control = if p.data.get("powered").is_some() {
-            "试飞控制器"
+            crate::i18n::tr("试飞控制器", "Test controller")
         } else {
             match val("input_mode").as_str() {
-                "direct" => "内置飞控",
-                _ => "外部飞控 (HIL)",
+                "direct" => crate::i18n::tr("内置飞控", "Built-in"),
+                _ => crate::i18n::tr("外部飞控 (HIL)", "External (HIL)"),
             }
         };
         let detail = |label: &'static str, value: String| {
@@ -2270,28 +2700,57 @@ impl Studio {
         };
         info = info.push(horizontal_rule(1)).push(
             column![
-                detail("外观模型", visual.into()),
-                detail("动力学", format!("JSBSim · {}", val("fdm/model"))),
-                detail("机架构型", layout.into()),
-                detail("控制方式", control.into()),
+                detail(crate::i18n::tr("外观模型", "Visual"), visual.into()),
+                detail(
+                    crate::i18n::tr("动力学", "Dynamics"),
+                    format!("JSBSim · {}", val("fdm/model"))
+                ),
+                detail(crate::i18n::tr("机架构型", "Airframe"), layout.into()),
+                detail(crate::i18n::tr("控制方式", "Control"), control.into()),
             ]
             .spacing(12),
         );
         if self.page == 10 {
-            info = column![text("飞行摘要").size(19)].padding(18).spacing(12);
+            info = column![text(crate::i18n::tr("飞行摘要", "Flight summary")).size(19)]
+                .padding(18)
+                .spacing(12);
             if let Some(r) = &self.review {
                 let range = r.interval(&self.start, &self.end);
                 let (a, b) = range.clone().unwrap_or((0., r.end));
                 info = info
-                    .push(text(format!("主机 · {}", r.name)).color(MUTED).size(14))
+                    .push(
+                        text(tr_format!("主机 · {}", "Lead · {}", r.name))
+                            .color(MUTED)
+                            .size(14),
+                    )
                     .push(image(r.chart(a, b, true)).width(Fill))
-                    .push(text("水平航迹    /    上北 · 右东").color(MUTED).size(13))
+                    .push(
+                        text(crate::i18n::tr(
+                            "水平航迹    /    上北 · 右东",
+                            "Track · N up, E right",
+                        ))
+                        .color(MUTED)
+                        .size(13),
+                    )
                     .push(horizontal_rule(1))
-                    .push(detail("水平航程", format!("{:.1} m", r.distance)))
-                    .push(detail("最大地速", format!("{:.1} m/s", r.max_speed)))
-                    .push(detail("相对高度峰值", format!("{:.1} m", r.peak)))
+                    .push(detail(
+                        crate::i18n::tr("水平航程", "Distance"),
+                        format!("{:.1} m", r.distance),
+                    ))
+                    .push(detail(
+                        crate::i18n::tr("最大地速", "Max speed"),
+                        format!("{:.1} m/s", r.max_speed),
+                    ))
+                    .push(detail(
+                        crate::i18n::tr("相对高度峰值", "Peak height"),
+                        format!("{:.1} m", r.peak),
+                    ))
                     .push(horizontal_rule(1))
-                    .push(text("选段时长").size(15).color(MUTED))
+                    .push(
+                        text(crate::i18n::tr("选段时长", "Selection"))
+                            .size(15)
+                            .color(MUTED),
+                    )
                     .push(
                         text(if range.is_ok() {
                             format!("{:.3} s", b - a)
@@ -2302,29 +2761,37 @@ impl Studio {
                         .size(26),
                     )
                     .push(
-                        text("绿色为起点，橙色为终点。蓝线显示选中的航段。")
-                            .size(14)
-                            .color(MUTED),
+                        text(crate::i18n::tr(
+                            "绿色为起点，橙色为终点。蓝线显示选中的航段。",
+                            "Green marks start, orange marks end. Blue shows the selection.",
+                        ))
+                        .size(14)
+                        .color(MUTED),
                     );
             }
         }
         if self.page == 12 {
-            info=column![text("导演监看").size(18),text("G   四画面 / 单画面").color(BLUE),
-                text("单击画面切换到该机位，Enter 恢复时间轴。").size(14).color(MUTED),
-                horizontal_rule(1),text("剪辑").size(18),
-                text("选择机位并输入飞行秒数。同一时间再次写入会替换原镜头。点击时间即可定位回放起点。").size(14).color(MUTED),
-                text("载入 Box60 会替换切镜列表。保存前可撤销全部修改。").size(14).color(MUTED),
-                text("启用时间轴后，回放和视频导出共用切镜表。").size(14).color(BLUE)].spacing(14).padding(18);
+            info=column![text(crate::i18n::tr("导演监看", "Director view")).size(18),text(crate::i18n::tr("G   四画面 / 单画面", "G   Quad / single")).color(BLUE),
+                text(crate::i18n::tr("单击画面切换到该机位，Enter 恢复时间轴。", "Click to select a camera. Enter returns to the timeline.")).size(14).color(MUTED),
+                horizontal_rule(1),text(crate::i18n::tr("剪辑", "Editing")).size(18),
+                text(crate::i18n::tr("选择机位并输入飞行秒数。同一时间再次写入会替换原镜头。点击时间即可定位回放起点。", "Select a camera and enter flight seconds. Reusing a time replaces that cut. Click a time to set replay start.")).size(14).color(MUTED),
+                text(crate::i18n::tr("载入 Box60 会替换切镜列表。保存前可撤销全部修改。", "Loading Box60 replaces all cuts. Undo before saving.")).size(14).color(MUTED),
+                text(crate::i18n::tr("启用时间轴后，回放和视频导出共用切镜表。", "Timeline cuts apply to both replay and video export.")).size(14).color(BLUE)].spacing(14).padding(18);
         }
         if self.page == 11 {
             info = column![
-                text("运行时切换").size(18),
-                text("不改变已保存配置").color(MUTED).size(14),
+                text(crate::i18n::tr("运行时切换", "Live controls")).size(18),
+                text(crate::i18n::tr(
+                    "不改变已保存配置",
+                    "Saved settings unchanged"
+                ))
+                .color(MUTED)
+                .size(14),
                 horizontal_rule(1)
             ]
             .spacing(12)
             .padding(18);
-            for (i, label) in LENSES.iter().enumerate() {
+            for (i, label) in lenses().iter().enumerate() {
                 info = info.push(row![
                     text(format!("F{}", if i == 10 { 12 } else { i + 1 }))
                         .width(44)
@@ -2335,7 +2802,7 @@ impl Studio {
         }
         if self.page == 1 {
             info = column![
-                text("运行摘要").size(18),
+                text(crate::i18n::tr("运行摘要", "Run summary")).size(18),
                 text(
                     p.value("/dt")
                         .parse::<f64>()
@@ -2347,17 +2814,22 @@ impl Studio {
                 .size(27)
                 .color(BLUE),
                 horizontal_rule(1),
-                detail("飞行器数量", count.to_string()),
+                detail(crate::i18n::tr("飞行器数量", "Aircraft"), count.to_string()),
                 detail(
-                    "运行方式",
-                    if self.headless { "无头" } else { "3D 窗口" }.into()
+                    crate::i18n::tr("运行方式", "Mode"),
+                    if self.headless {
+                        crate::i18n::tr("无头", "Headless")
+                    } else {
+                        crate::i18n::tr("3D 窗口", "3D view")
+                    }
+                    .into()
                 ),
                 detail(
-                    "日志",
+                    crate::i18n::tr("日志", "Log"),
                     if p.value("/log_csv").is_empty() {
-                        "关闭"
+                        crate::i18n::tr("关闭", "Off")
                     } else {
-                        "启用"
+                        crate::i18n::tr("启用", "On")
                     }
                     .into()
                 )
@@ -2387,9 +2859,9 @@ impl Studio {
         }
         info = info
             .push(horizontal_rule(1))
-            .push(text("配置检查").size(18))
+            .push(text(crate::i18n::tr("配置检查", "Validation")).size(18))
             .push(match p.draft() {
-                Ok(_) => text("●  参数校验通过")
+                Ok(_) => text(crate::i18n::tr("●  参数校验通过", "●  Valid settings"))
                     .size(15)
                     .color(iced::color!(0x45c995)),
                 Err(e) => text(e).color(iced::color!(0xffae68)),
@@ -2412,17 +2884,21 @@ impl Studio {
         ]
         .height(Fill);
         let mut bottom = row![
-            text(if dirty { "未保存" } else { "已保存" }),
+            text(if dirty {
+                crate::i18n::tr("未保存", "Unsaved")
+            } else {
+                crate::i18n::tr("已保存", "Saved")
+            }),
             horizontal_space(),
-            text("KestrelSim   /   Studio v0.9.2").color(MUTED)
+            text("KestrelSim   /   Studio").color(MUTED)
         ]
         .padding(10)
         .spacing(12);
         if self.closing {
             bottom = bottom
-                .push(button("取消").on_press(Msg::Page(self.page)))
+                .push(button(crate::i18n::tr("取消", "Cancel")).on_press(Msg::Page(self.page)))
                 .push(
-                    button("放弃更改并退出")
+                    button(crate::i18n::tr("放弃更改并退出", "Discard & exit"))
                         .style(button::danger)
                         .on_press(Msg::Discard),
                 );

@@ -31,6 +31,7 @@ pub enum Action {
     Port(String),
     Home(bool),
     Orbit(bool),
+    Details,
     Report,
     Check,
     Launch,
@@ -60,6 +61,7 @@ pub struct Panel {
     last_update: Instant,
     pause_requested: bool,
     stepping: Option<u64>,
+    details: bool,
     log: Option<&'static str>,
     tail: String,
     error: Option<String>,
@@ -84,6 +86,7 @@ impl Panel {
             last_update: Instant::now(),
             pause_requested: false,
             stepping: None,
+            details: false,
             log: None,
             tail: String::new(),
             error: None,
@@ -96,19 +99,19 @@ impl Panel {
 
     pub fn start_label(&self) -> &'static str {
         match self.mode {
-            Mode::Monitor => "开始只读监听",
-            Mode::Managed => "保存并启动 PX4 + QGC",
-            Mode::ExternalQgc => "保存并启动 PX4",
+            Mode::Monitor => crate::i18n::tr("开始只读监听", "Listen only"),
+            Mode::Managed => crate::i18n::tr("保存并启动 PX4 + QGC", "Save & run PX4 + QGC"),
+            Mode::ExternalQgc => crate::i18n::tr("保存并启动 PX4", "Save & run PX4"),
         }
     }
 
     pub fn stop_label(&self) -> &'static str {
         if self.doctor {
-            "取消检查"
+            crate::i18n::tr("取消检查", "Cancel check")
         } else if self.mode == Mode::Monitor {
-            "停止监听"
+            crate::i18n::tr("停止监听", "Stop listening")
         } else {
-            "停止联调"
+            crate::i18n::tr("停止联调", "Stop SITL")
         }
     }
 
@@ -251,9 +254,16 @@ impl Panel {
 
     fn control(&mut self, action: Action) -> Result<(), String> {
         if !self.active || self.mode == Mode::Monitor || self.doctor || self.stopping {
-            return Err("当前会话不支持调试操作".into());
+            return Err(crate::i18n::tr(
+                "当前会话不支持调试操作",
+                "Debugging unavailable for this session",
+            )
+            .into());
         }
-        let dir = self.dir.as_ref().ok_or("缺少运行目录")?;
+        let dir = self
+            .dir
+            .as_ref()
+            .ok_or(crate::i18n::tr("缺少运行目录", "Missing run folder"))?;
         let pause = dir.join("pause");
         let step = dir.join("step");
         let paused = self.snapshot.as_ref().and_then(|s| s.paused_tick);
@@ -284,7 +294,13 @@ impl Panel {
             Action::RestartQgc if self.can_restart_qgc() => {
                 File::create_new(dir.join("restart-qgc")).map_err(|e| e.to_string())?;
             }
-            _ => return Err("请等待状态确认。只有本次启动的 QGC 可在上锁时重启。".into()),
+            _ => {
+                return Err(crate::i18n::tr(
+                    "请等待状态确认。只有本次启动的 QGC 可在上锁时重启。",
+                    "Wait for status. Only managed QGC can restart while disarmed.",
+                )
+                .into())
+            }
         }
         Ok(())
     }
@@ -336,17 +352,19 @@ fn prepare(project: &Project, wing: bool, use_project_home: bool) -> Result<Path
 impl Studio {
     fn start_sitl(&mut self, doctor: bool) -> Result<(), String> {
         if self.child.is_some() || self.sitl.active || self.listening {
-            return Err("请先结束正在运行的任务或快照监听".into());
+            return Err(crate::i18n::tr(
+                "请先结束正在运行的任务或快照监听",
+                "Stop the current run or snapshot listener first",
+            )
+            .into());
         }
         let p = &mut self.sitl;
         p.invalidate();
         p.last_update = Instant::now();
         if p.mode == Mode::Monitor {
-            let port = p
-                .port
-                .trim()
-                .parse::<u16>()
-                .map_err(|_| "请填写有效的转发端口")?;
+            let port = p.port.trim().parse::<u16>().map_err(|_| {
+                crate::i18n::tr("请填写有效的转发端口", "Enter a valid forwarding port")
+            })?;
             let dir = runs::reserve(&self.project)?;
             let probe = Probe::monitor(dir.clone(), if p.wing { 1 } else { 2 }, port)
                 .map_err(|e| format!("UDP 127.0.0.1:{port} · {e}"))?;
@@ -356,13 +374,25 @@ impl Studio {
             return Ok(());
         }
         if !cfg!(any(target_os = "linux", windows)) {
-            return Err("PX4 联调需要 Linux 或 Windows + WSL2".into());
+            return Err(crate::i18n::tr(
+                "PX4 联调需要 Linux 或 Windows + WSL2",
+                "PX4 requires Linux or Windows with WSL2",
+            )
+            .into());
         }
         if self.px4_build.trim().is_empty() {
-            return Err("请填写 PX4 1.18 构建目录或源码目录".into());
+            return Err(crate::i18n::tr(
+                "请填写 PX4 1.18 构建目录或源码目录",
+                "Enter a PX4 1.18 build or source directory",
+            )
+            .into());
         }
         if p.mode == Mode::Managed && self.qgc_executable.trim().is_empty() {
-            return Err("请填写 QGC 可执行文件，或选择「已有 QGC」".into());
+            return Err(crate::i18n::tr(
+                "请填写 QGC 可执行文件，或选择「已有 QGC」",
+                "Enter a QGC executable or select Existing QGC",
+            )
+            .into());
         }
         if !doctor {
             self.project.save()?;
@@ -370,7 +400,10 @@ impl Studio {
         let dir = prepare(&self.project, p.wing, p.use_project_home)?;
         let log = File::create_new(dir.join("sitl.log")).map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let profile = exe.parent().ok_or("无法确定 Studio 所在目录")?;
+        let profile = exe.parent().ok_or(crate::i18n::tr(
+            "无法确定 Studio 所在目录",
+            "Cannot locate Studio",
+        ))?;
         let mut cmd = if cfg!(windows) {
             let mut wsl = Command::new("wsl.exe");
             let distro =
@@ -440,7 +473,13 @@ impl Studio {
             .stderr(log.try_clone().map_err(|e| e.to_string())?)
             .stdout(log)
             .spawn()
-            .map_err(|e| format!("启动 {:?} 失败 · {e}", cmd.get_program()))?;
+            .map_err(|e| {
+                tr_format!(
+                    "启动 {:?} 失败 · {e}",
+                    "Failed to start {:?} · {e}",
+                    cmd.get_program()
+                )
+            })?;
         p.active = true;
         p.doctor = doctor;
         self.child = Some(child);
@@ -458,6 +497,10 @@ impl Studio {
         use Action::*;
         let p = &mut self.sitl;
         let result = match action {
+            Details => {
+                p.details = !p.details;
+                return Task::none();
+            }
             Model(wing) if !p.active => {
                 p.invalidate();
                 p.wing = wing;
@@ -550,16 +593,22 @@ impl Studio {
                     p.active = false;
                     self.child = None;
                     if !code.success() && !(p.stopping && code.code() == Some(130)) {
-                        p.error = Some(format!("启动器退出 · {code}"));
+                        p.error = Some(tr_format!(
+                            "启动器退出 · {code}",
+                            "Launcher exited · {code}"
+                        ));
                     }
                     self.status = if p.error.is_some() {
-                        "PX4 联调失败 · 请查看联调页日志"
+                        crate::i18n::tr(
+                            "PX4 联调失败 · 请查看联调页日志",
+                            "PX4 failed. Check the SITL logs.",
+                        )
                     } else if p.stopping {
-                        "已停止联调"
+                        crate::i18n::tr("已停止联调", "SITL stopped")
                     } else if p.doctor {
-                        "环境检查通过"
+                        crate::i18n::tr("环境检查通过", "Environment ready")
                     } else {
-                        "PX4 联调完成"
+                        crate::i18n::tr("PX4 联调完成", "SITL complete")
                     }
                     .into();
                 }
