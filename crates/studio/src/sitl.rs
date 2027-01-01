@@ -108,6 +108,10 @@ impl Panel {
         self.expanded = (self.expanded != Some(section)).then_some(section);
     }
 
+    pub fn can_check(&self) -> bool {
+        !self.active && self.mode != Mode::Monitor
+    }
+
     pub fn needs_check(&self) -> bool {
         !self.active
             && self.mode != Mode::Monitor

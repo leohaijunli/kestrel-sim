@@ -11,9 +11,7 @@ use iced::{
 };
 use kestrel_sitl::{Issue, Rate, Snapshot};
 
-const GREEN: Color = iced::color!(0x58d6aa);
-const AMBER: Color = iced::color!(0xffbc73);
-const RED: Color = iced::color!(0xff8580);
+use crate::icons::{icon, Icon, GOLD as AMBER, GREEN, RED};
 
 impl std::fmt::Display for Mode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -33,7 +31,7 @@ fn section(p: &Panel, key: Section, label: &'static str, summary: String) -> Ele
         text(if expanded { String::new() } else { summary })
             .size(14)
             .color(MUTED),
-        text(if expanded { "−" } else { "+" }).size(18).color(BLUE),
+        icon(if expanded { Icon::Down } else { Icon::Right }, BLUE, 16),
     ]
     .align_y(iced::Center)
     .spacing(12);
@@ -422,7 +420,7 @@ impl Panel {
         };
         if let Some(tick) = s.paused_tick {
             return (
-                BLUE,
+                AMBER,
                 tr_format!("已暂停   /   第 {tick} 帧", "Paused · frame {tick}"),
                 crate::i18n::tr(
                     "仿真时钟已冻结，可挂接调试器。恢复前请先让 PX4 继续执行。",
@@ -618,7 +616,7 @@ impl Panel {
     }
 
     fn banner(&self, enabled: bool) -> Element<'static, Msg> {
-        let control = if !self.active && self.mode != Mode::Monitor {
+        let control = if self.can_check() {
             Some(action(
                 tr("检查环境", "Check setup"),
                 Action::Check,
@@ -633,7 +631,11 @@ impl Panel {
 
     pub(super) fn guidance(&self) -> crate::status::Status {
         let (color, title, hint) = self.headline();
-        let blocked = color == AMBER || color == RED;
+        let paused = self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.paused_tick.is_some());
+        let blocked = (color == AMBER && !paused) || color == RED;
         let (state, blocker) = if blocked {
             let state = if !self.active {
                 if self.dir.is_none() {

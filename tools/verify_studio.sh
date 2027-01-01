@@ -26,6 +26,16 @@ for language in zh en; do
     fi
     sleep 2
     import -window "$window" "screenshots/Panel-PX4-$language.png"
+    # Exercise the application menu above a live page, then dismiss it outside.
+    xdotool mousemove --window "$window" 306 30
+    sleep 0.2
+    xdotool click 1
+    sleep 0.5
+    import -window "$window" "screenshots/Panel-Menu-$language.png"
+    xdotool mousemove --window "$window" 805 115
+    sleep 0.2
+    xdotool click 1
+    sleep 0.3
     if [ "$language" = zh ]; then
         # Inspect the two vehicle choices without changing the selected airframe.
         xdotool mousemove --window "$window" 330 400
@@ -47,12 +57,12 @@ for language in zh en; do
     kill "$pid" || true
     wait "$pid" || true
 done
-for page in 0 12 11 10; do
+for page in {0..14}; do
     KESTREL_STUDIO_PAGE=$page target/debug/kestrel-studio logs/check.json &
     pid=$!
     window=$(timeout 20 xdotool search --sync --onlyvisible --name 'KestrelSim Studio' | head -1)
     test -n "$window"
-    sleep 2
+    sleep 1
     import -window "$window" "screenshots/Panel-$page.png"
     kill "$pid" || true
     wait "$pid" || true

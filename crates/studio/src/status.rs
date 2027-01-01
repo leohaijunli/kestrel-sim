@@ -1,6 +1,10 @@
 //! The first item on Overview and PX4: the live state, a blocker when present,
 //! and one suggested action. Diagnostic history stays in its own section.
-use crate::{i18n::tr, Msg, Studio, BLUE, MUTED};
+use crate::{
+    i18n::tr,
+    icons::{icon, Icon, GOLD, GREEN, RED},
+    Msg, Studio, BLUE, MUTED,
+};
 use iced::{
     widget::{column, container, horizontal_rule, row, text},
     Color, Element,
@@ -19,6 +23,15 @@ pub struct Status {
 impl Status {
     pub fn view(self, control: Option<Element<'static, Msg>>) -> Element<'static, Msg> {
         let color = self.color;
+        let badge = if self.blocker.is_some() {
+            Icon::Alert
+        } else if color == GREEN {
+            Icon::Check
+        } else if color == GOLD {
+            Icon::Clock
+        } else {
+            Icon::Info
+        };
         let label = tr("当前状态", "Current status");
         let (header, title) = match self.blocker {
             Some(reason) => (
@@ -36,7 +49,9 @@ impl Status {
                 column![text(self.state).size(22).color(color)],
             ),
         };
-        let mut top = row![header.width(Fill)].spacing(8).align_y(iced::Center);
+        let mut top = row![icon(badge, color, 19), header.width(Fill)]
+            .spacing(8)
+            .align_y(iced::Center);
         if let Some(control) = control {
             top = top.push(control);
         }
@@ -46,7 +61,14 @@ impl Status {
         }
         card = card
             .push(horizontal_rule(1))
-            .push(text(tr("下一步", "Next step")).size(14).color(MUTED))
+            .push(
+                row![
+                    icon(Icon::Arrow, color, 16),
+                    text(tr("下一步", "Next step")).size(14).color(MUTED)
+                ]
+                .spacing(6)
+                .align_y(iced::Center),
+            )
             .push(text(self.next).size(16));
         container(card)
             .padding([12, 15])
@@ -74,7 +96,7 @@ impl Studio {
                 "Check the vehicle and Home, then choose Save & run. For PX4, open PX4 SITL.",
             )
             .into(),
-            color: iced::color!(0x58d6aa),
+            color: GREEN,
             blocker: None,
             detail: None,
         };
@@ -104,16 +126,16 @@ impl Studio {
                 .into();
             }
         } else if let Some(cause) = error {
-            status.color = iced::color!(0xff8580);
+            status.color = RED;
             status.state = tr("配置检查未通过", "Invalid settings").into();
             status.blocker = Some(cause.to_owned());
             status.next = tr(
-                "修正提示中的参数，或点击「撤销全部」恢复已保存配置。",
-                "Correct the indicated value or use Undo all to restore the saved settings.",
+                "修正提示中的参数，或选择「文件 → 撤销全部修改」恢复已保存配置。",
+                "Correct the indicated value or use File → Undo all changes to restore the saved settings.",
             )
             .into();
         } else if let Some(cause) = &self.launch_error {
-            status.color = iced::color!(0xff8580);
+            status.color = RED;
             status.state = tr("上次启动失败", "Last launch failed").into();
             status.blocker = Some(cause.clone());
             status.next = tr(
@@ -123,7 +145,7 @@ impl Studio {
             .into();
         } else if !self.project.edits.is_empty() {
             status.state = tr("参数已修改，尚未保存", "Unsaved changes").into();
-            status.color = BLUE;
+            status.color = GOLD;
             status.next = tr(
                 "核对修改后点击「保存」。需要立即仿真时，点击「保存并启动」。",
                 "Review the changes and choose Save, or Save & run to start the simulation.",
