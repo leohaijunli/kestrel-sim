@@ -1,6 +1,6 @@
 # KestrelSim Manual
 
-*(中文版：[../README.md](../README.md))*
+**v1.0 Alpha · Pre-release preview** · [中文版](../README.md) · [Studio guide](../../studio.en.md) · [Gazebo comparison](../../../reports/kestrel-e-return/README.md)
 
 This manual is split by topic into several files, managed from this index.
 For the project overview and feature summary see the repository root

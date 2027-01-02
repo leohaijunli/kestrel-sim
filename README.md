@@ -1,8 +1,22 @@
-# KestrelSim
+# KestrelSim v1.0 Alpha
 
-[Studio desktop editor](docs/studio.md) (Chinese guide). Run `cargo run --locked -p kestrel-studio` to edit the default project. Build the simulator binaries in the same profile to launch them from Studio.
+**Pre-release preview** · [中文](README.zh.md) · [Studio guide](docs/studio.en.md) · [English manual](docs/manual/en/README.md) · [Gazebo comparison](reports/kestrel-e-return/README.md)
 
-*(中文说明: [README.zh.md](README.zh.md))*
+Use Studio to configure aircraft, wind and sensor errors, run PX4 SITL missions with QGroundControl, and inspect recorded flights. Start with the X500 quadrotor or the Kestrel-E fixed wing.
+
+| Engineering question | KestrelSim workflow |
+| --- | --- |
+| How well did PX4 estimate the flight path? | Align the ULog with simulated truth, then zoom both traces to the same sample. |
+| Where does the quadrotor model start to drift? | Replay recorded motor inputs in short segments and reset each segment to the logged state. |
+| Did the aircraft settle at first contact? | Compare contact, landing detection and disarm times. Review the same recording from four camera angles. |
+
+**How closely did the simulators agree?** In one matched Kestrel-E approach, the RMS differences from Gazebo were **0.37 m laterally, 0.83° in heading and 0.97° in bank** over 30 seconds. Both reproduced the fading oscillation. The [archived test](reports/kestrel-e-return/README.md) used shared aerodynamic assumptions. It supports repeatability in this scenario. Flight data is still needed to establish real-world accuracy.
+
+The Alpha label identifies this product preview. The package versions and flight records below retain their original versions. No new Alpha acceptance run is claimed.
+
+## Open Studio
+
+Run `cargo run --locked -p kestrel-studio` to edit the default project. Build the simulator binaries in the same profile to launch them from Studio.
 
 KestrelSim is a lightweight, standalone flight simulator built to pair with
 **PX4** (and other MAVLink/HIL-capable autopilots such as ArduPilot) over a
@@ -48,11 +62,11 @@ With no mode selected, `quickstart` and `sitl` check the environment unless `QGC
 
 ## Studio PX4 diagnostics · v0.9.2
 
-Open **Project → PX4 联调** in Studio to check the local PX4 1.18 build, libraries and ports. Choose X500 (4001) or Kestrel-E (1032). Studio can start PX4 and QGroundControl, use a running QGC, or listen to a forwarded telemetry stream from an external simulator. Stopping the session leaves external processes running. Disconnect physical flight hardware before testing.
+Open **PX4 SITL** in Studio to check the local PX4 1.18 build, libraries and ports. Choose X500 (4001) or Kestrel-E (1032). Studio can start PX4 and QGroundControl, use a running QGC, or listen to a forwarded telemetry stream from an external simulator. Stopping the session leaves external processes running. Disconnect physical flight hardware before testing.
 
 On Linux, follow the [build steps](docs/sitl-090.md#准备), activate the simulation Python environment and set `PX4_BUILD` and `QGC_EXECUTABLE`. Run `FLIGHT_SIM_PYTHON="$(command -v python)" cargo run --locked --release -p kestrel-studio -- config/powered.json`. After preflight, open the new plan in QGC, verify Home, upload, then hold **Start Mission** in Fly. Studio shows the first blocking condition, mission acceptance, arming command, ACK, heartbeat, actuator feedback and HIL timing. To debug at a frame boundary, pause before suspending PX4, then resume PX4 before stepping 4 ms or continuing.
 
-[Studio guide](docs/studio.md#px4-联调) · [Saanich test report and screenshots](reports/sitl-092/README.md) · [Flight results](reports/sitl-092/results.json)
+[Studio guide](docs/studio.en.md#px4-sitl) · [Saanich test report and screenshots](reports/sitl-092/README.md) · [Flight results](reports/sitl-092/results.json)
 
 ## Full flights at Saanich · PX4 SITL v0.9.1
 
@@ -199,7 +213,7 @@ The native HUD's bottom-left **MAP** tab opens a north-up track and relative-alt
   parameter table below), plus a bank-to-turn/pitch-for-altitude controller
   for fixed-wing. Optional per-vehicle Rhai scripting hook for custom
   speed/throttle overrides.
-- **[Studio](docs/studio.md)** lets you manage multiple aircraft, preview and export JSON drafts, check your environment, and run simulations.
+- **[Studio](docs/studio.en.md)** lets you manage multiple aircraft, preview and export JSON drafts, check your environment, and run simulations.
 - **CSV monitoring** displays live tracks, per-aircraft statistics, and model or EKF overlays directly in Studio. No browser or web server is needed.
 - **Optional high-fidelity sensor model**: bias, noise, drift and scale-factor
   errors for IMU / barometer / magnetometer / GPS.

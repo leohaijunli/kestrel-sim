@@ -1,5 +1,7 @@
 # KestrelSim Studio 使用说明
 
+**v1.0 Alpha · 预发布预览** · [English guide](studio.en.md) · [中文手册](manual/README.md) · [Gazebo 对照试验](../reports/kestrel-e-return/README.zh.md)
+
 在仓库根目录运行以下命令。使用与主项目相同的 Rust stable 工具链。Linux 桌面需安装 Noto Sans CJK SC 字体，Windows 使用微软雅黑，macOS 使用苹方。
 
 ```sh

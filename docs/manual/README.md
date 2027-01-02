@@ -1,6 +1,6 @@
 # KestrelSim 使用手册
 
-*(English version: [en/README.md](en/README.md))*
+**v1.0 Alpha · 预发布预览** · [English manual](en/README.md) · [Studio 操作指南](../studio.md) · [Gazebo 对照试验](../../reports/kestrel-e-return/README.zh.md)
 
 本手册按主题拆分到多个文件，由本入口文件统一管理。主题速览和项目介绍见仓库根目录的 `README.md`（英文）与 `README.zh.md`（中文）；一切以代码为准，手册与代码不一致时以代码为准并欢迎提 issue 修正。
 

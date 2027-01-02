@@ -1,6 +1,22 @@
 *(English README: [README.md](README.md))*
 
-# KestrelSim
+# KestrelSim v1.0 Alpha
+
+**预发布预览** · [Studio 操作指南](docs/studio.md) · [中文手册](docs/manual/README.md) · [Gazebo 对照试验](reports/kestrel-e-return/README.zh.md)
+
+从 X500 四旋翼或 Kestrel-E 固定翼开始。在 Studio 配置机型、风场和传感器误差，通过 QGroundControl 执行 PX4 SITL 任务，飞行结束后直接分析记录。
+
+| 工程问题 | KestrelSim 特色工作流 |
+| --- | --- |
+| PX4 估计的轨迹与仿真真值相差多少？ | 对齐 ULog 与真值，在联动曲线上缩放、查看同一时刻的两个读数。 |
+| 四旋翼模型从哪里开始漂移？ | 分段回放日志中的电机指令，每段从记录状态重新开始，观察误差如何累积。 |
+| 飞机第一次触地就停稳了吗？ | 对比接地、飞控判定着陆和自动上锁的时刻，再用四个机位查看同一段记录。 |
+
+**与 Gazebo 的差距有多大？** 在一次同配置的 Kestrel-E 进近中，两边都复现了逐渐衰减的摆动。30 秒内横向位置、航向和滚转角的均方根差分别为 **0.37 m、0.83°、0.97°**。[归档试验](reports/kestrel-e-return/README.zh.md)支持这一工况下的可复现性。双方共用气动假设，真实飞行精度仍需实飞数据验证。
+
+Alpha 为本次产品预览标识。下方安装包和飞行记录保留原始版本号，本次文档更新未重新执行 Alpha 版本验收。
+
+## 打开 Studio
 
 [桌面配置工作台 KestrelSim Studio](docs/studio.md) 支持原生 Rust 配置编辑、机架预览和仿真启动。
 
