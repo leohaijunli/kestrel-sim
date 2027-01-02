@@ -35,6 +35,8 @@ class PackageReleaseTests(unittest.TestCase):
             for rel in ("python/quad_replay.py", "tools/open_loop.py", "tools/replay_inputs.py",
                         "tools/replay_report.py", "tools/replay_plot.js"):
                 self.assertTrue((bundle / rel).is_file(), rel)
+            subprocess.run([sys.executable, "-E", "-B", "tools/kestrel.py", "config-gui",
+                            "--check", "config/box60.json"], cwd=bundle, check=True, stdout=subprocess.PIPE)
             subprocess.run([sys.executable, "-E", "-B", "tools/kestrel.py", "open-loop", "--help"],
                            cwd=bundle, check=True, stdout=subprocess.PIPE)
             self.assertTrue((out / "kestrel-sim-0.9.4-windows-portable.zip").is_file())

@@ -3,8 +3,10 @@ mod i18n;
 mod analysis;
 mod cad;
 mod diagram;
+mod files;
 mod icons;
 mod layout;
+mod monitor;
 mod project;
 mod properties;
 mod review;
@@ -106,6 +108,7 @@ fn tab_labels() -> [&'static str; 4] {
 enum Msg {
     Menu(Option<toolbar::Menu>),
     Analysis(analysis::Action),
+    Csv(monitor::Action),
     NavGroup(usize),
     Language,
     FieldHome,
@@ -152,13 +155,15 @@ enum Msg {
     RestoreParam(String),
     Unit(&'static str),
     Drop(PathBuf),
+    StartMonitor(PathBuf),
     Preset(usize),
     Page(usize),
     Tab(usize),
     Vehicle(usize),
     Edit(String, String),
     Save,
-    Undo,
+    Files(files::Action),
+    Escape,
     Launch,
     LaunchWingSitl,
     Sitl(sitl::Action),
@@ -175,8 +180,10 @@ enum Msg {
     Compact(bool),
 }
 struct Studio {
+    dialog: Option<files::Dialog>,
     menu: Option<toolbar::Menu>,
     analysis: analysis::Panel,
+    monitor: monitor::Monitor,
     nav_group: Option<usize>,
     slot: usize,
     cut_at: String,
@@ -295,8 +302,13 @@ fn main() -> iced::Result {
                     iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
                         key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                         ..
-                    })
-                    | iced::Event::Window(iced::window::Event::Unfocused) => Some(Msg::Menu(None)),
+                    }) => Some(Msg::Escape),
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Character(key),
+                        modifiers,
+                        ..
+                    }) if modifiers.command() && key.eq_ignore_ascii_case("s") => Some(Msg::Save),
+                    iced::Event::Window(iced::window::Event::Unfocused) => Some(Msg::Menu(None)),
                     iced::Event::Window(iced::window::Event::FileDropped(path)) => {
                         Some(Msg::Drop(path))
                     }
@@ -306,6 +318,15 @@ fn main() -> iced::Result {
                 iced::window::resize_events()
                     .map(|(_, size)| Msg::Compact(size.width < 1120. || size.height < 680.)),
             ]);
+            let close = if s.page == 10 && s.analysis.tab == analysis::Tab::Csv && s.monitor.live {
+                iced::Subscription::batch([
+                    close,
+                    iced::time::every(std::time::Duration::from_secs(1))
+                        .map(|_| Msg::Csv(monitor::Action::Poll)),
+                ])
+            } else {
+                close
+            };
             if s.child.is_some() || s.sitl.active() {
                 let period = if s.sitl.active() { 250 } else { 1000 };
                 iced::Subscription::batch([
@@ -318,63 +339,17 @@ fn main() -> iced::Result {
         })
         .run_with(move || {
             (
-                Studio {
-                    menu: None,
-                    analysis: Default::default(),
-                    nav_group: None,
-                    sitl: sitl::Panel::new(&project),
+                Studio::new(
                     project,
-                    slot: 0,
-                    cut_at: "0".into(),
-                    search: String::new(),
-                    changed: false,
-                    props: vec![],
-                    filter: String::new(),
-                    selected: None,
-                    number: String::new(),
-                    page: std::env::var("KESTREL_STUDIO_PAGE")
+                    std::env::var("KESTREL_STUDIO_PAGE")
                         .ok()
                         .and_then(|s| s.parse().ok())
                         .filter(|i: &usize| *i < page_labels().len())
                         .unwrap_or(initial_page),
-                    run: None,
-                    archive: true,
-                    clean: false,
-                    start: "0".into(),
-                    end: String::new(),
-                    review: None,
-                    review_generation: 0,
-                    review_notice: None,
-                    fps: "24",
-                    speed: "1",
-                    unit: "mm",
-                    model: Default::default(),
-                    physics_section: 0,
-                    preview: Default::default(),
-                    projection: 0,
-                    report: None,
-                    group: crate::i18n::tr("全部", "All"),
-                    port: "14551".into(),
-                    global: true,
-                    sample: None,
-                    generation: 0,
-                    listening: false,
-                    tab: 0,
-                    vehicle: 0,
-                    status: String::new(),
-                    launch_error: None,
-                    child: None,
-                    px4_build: std::env::var("PX4_BUILD").unwrap_or_default(),
-                    qgc_executable: std::env::var("QGC_EXECUTABLE").unwrap_or_default(),
-                    output: None,
-                    resolution: "1280x720".into(),
-                    samples: "4".into(),
-                    shadows: true,
-                    headless: false,
-                    closing: false,
-                    compact: false,
-                },
-                if std::env::var_os("KESTREL_STUDIO_AUTOSTART").as_deref()
+                ),
+                if let Some(path) = std::env::var_os("KESTREL_STUDIO_CSV") {
+                    Task::done(Msg::StartMonitor(PathBuf::from(path)))
+                } else if std::env::var_os("KESTREL_STUDIO_AUTOSTART").as_deref()
                     == Some(std::ffi::OsStr::new("1"))
                 {
                     Task::done(Msg::Launch)
@@ -387,6 +362,62 @@ fn main() -> iced::Result {
         })
 }
 impl Studio {
+    fn new(project: Project, page: usize) -> Self {
+        Studio {
+            dialog: None,
+            menu: None,
+            analysis: Default::default(),
+            monitor: Default::default(),
+            nav_group: None,
+            sitl: sitl::Panel::new(&project),
+            project,
+            slot: 0,
+            cut_at: "0".into(),
+            search: String::new(),
+            changed: false,
+            props: vec![],
+            filter: String::new(),
+            selected: None,
+            number: String::new(),
+            page,
+            run: None,
+            archive: true,
+            clean: false,
+            start: "0".into(),
+            end: String::new(),
+            review: None,
+            review_generation: 0,
+            review_notice: None,
+            fps: "24",
+            speed: "1",
+            unit: "mm",
+            model: Default::default(),
+            physics_section: 0,
+            preview: Default::default(),
+            projection: 0,
+            report: None,
+            group: crate::i18n::tr("全部", "All"),
+            port: "14551".into(),
+            global: true,
+            sample: None,
+            generation: 0,
+            listening: false,
+            tab: 0,
+            vehicle: 0,
+            status: String::new(),
+            launch_error: None,
+            child: None,
+            px4_build: std::env::var("PX4_BUILD").unwrap_or_default(),
+            qgc_executable: std::env::var("QGC_EXECUTABLE").unwrap_or_default(),
+            output: None,
+            resolution: "1280x720".into(),
+            samples: "4".into(),
+            shadows: true,
+            headless: false,
+            closing: false,
+            compact: false,
+        }
+    }
     fn invalidate(&mut self) {
         self.report = None;
         self.sample = None;
@@ -578,12 +609,22 @@ impl Studio {
                 | Msg::Compact(_)
                 | Msg::Received(..)
                 | Msg::Loaded(..)
+                | Msg::Csv(
+                    monitor::Action::Loaded(..)
+                        | monitor::Action::Poll
+                        | monitor::Action::Gesture(_)
+                )
                 | Msg::Analysis(analysis::Action::Finished(_))
         ) {
             self.menu = None;
         }
         match msg {
+            Msg::Escape | Msg::Close if self.installing() => {}
+            Msg::Escape => self.dialog = None,
+            Msg::Files(action) => return self.file_action(action),
+            Msg::Save | Msg::Drop(_) if self.dialog.is_some() => {}
             Msg::Menu(menu) => self.menu = menu,
+            Msg::Csv(a) => return self.monitor.update(a),
             Msg::Analysis(a) => return self.analysis_action(a),
             Msg::NavGroup(group) => self.nav_group = Some(group),
             Msg::Language => {
@@ -827,7 +868,28 @@ impl Studio {
             Msg::Play(video) => {
                 self.status = self.launch(true, video, false).err().unwrap_or_default()
             }
+            Msg::StartMonitor(src) => {
+                return self.start_csv(
+                    src,
+                    std::env::var("KESTREL_STUDIO_LIVE").as_deref() == Ok("1"),
+                )
+            }
             Msg::Drop(src) => {
+                if src
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
+                {
+                    return self.open_csv(src);
+                }
+                if self.page == 10 && self.analysis.tab == analysis::Tab::Csv {
+                    return Task::none();
+                }
+                if src
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                {
+                    return self.file_action(files::Action::Open(src));
+                }
                 if self.page == 10 && self.analysis.tab != analysis::Tab::Flight {
                     return self
                         .analysis_action(analysis::Action::Path(src.to_string_lossy().into()));
@@ -872,7 +934,8 @@ impl Studio {
                         .insert(format!("/weather/{key}"), v.to_string());
                 }
             }
-            Msg::Close if !self.project.edits.is_empty() => self.closing = true,
+            Msg::Close if self.dialog.is_some() => self.dialog = None,
+            Msg::Close if self.project.dirty() => self.closing = true,
             Msg::Close | Msg::Discard => return iced::exit(),
             Msg::FieldHome | Msg::RestoreHome => {
                 self.invalidate();
@@ -948,6 +1011,9 @@ impl Studio {
                 .into();
             }
             Msg::Vehicle(i) => {
+                if i == 0 || i > self.project.data["vehicles"].as_array().unwrap().len() {
+                    return Task::none();
+                }
                 self.analysis.vehicle_changed();
                 self.vehicle = i - 1;
                 self.invalidate();
@@ -1022,15 +1088,6 @@ impl Studio {
                 self.project.edits.insert(k, v);
                 self.launch_error = None;
                 self.status.clear();
-            }
-            Msg::Undo => {
-                self.launch_error = None;
-                self.invalidate();
-                self.props.clear();
-                self.selected = None;
-                self.project.edits.clear();
-                self.closing = false;
-                self.status.clear()
             }
             Msg::Save => {
                 self.status = self.project.save().err().unwrap_or_default();
@@ -1333,8 +1390,11 @@ impl Studio {
     }
 
     fn view(&self) -> Element<'_, Msg> {
+        if let Some(d) = &self.dialog {
+            return self.dialog_view(d);
+        }
         let p = &self.project;
-        let dirty = !p.edits.is_empty();
+        let dirty = p.dirty();
         let invalid = p.draft().err();
         let top = self.toolbar();
         let nav = self.navigation();
@@ -1365,9 +1425,13 @@ impl Studio {
         });
         let offline = self.page == 10 && self.analysis.tab != analysis::Tab::Flight;
         if self.page == 10 {
-            body = body.push(self.analysis.tabs());
+            body = body.push(self.analysis.tabs(self.compact));
         }
         let fields: &[(&str, &str)] = match self.page {
+            10 if self.analysis.tab == analysis::Tab::Csv => {
+                body = body.push(self.monitor.view());
+                &[]
+            }
             10 if offline => {
                 body = body.push(self.analysis.view(self.vehicle + 1));
                 &[]
@@ -1388,7 +1452,7 @@ impl Studio {
                 body = body
                     .push(self.overview_status(invalid.as_deref()))
                     .push(self.setup_links(&prefix))
-                    .push(text(crate::i18n::tr("项目飞行器", "Project aircraft")).size(18));
+                    .push(self.fleet_actions(count));
                 body = body.push(
                     row![
                         text(crate::i18n::tr("编号", "ID")).width(65),
@@ -1729,6 +1793,11 @@ impl Studio {
                     body = body
                         .push(
                             row![
+                                button(crate::i18n::tr("交互曲线", "Inspect charts"))
+                                    .style(button::secondary)
+                                    .on_press_maybe(self.run.as_ref().map(|id| Msg::Drop(
+                                        runs::root(p).join(id).join("flight.csv")
+                                    ))),
                                 text(crate::i18n::tr("相对高度   /   m", "Relative height · m"))
                                     .color(BLUE),
                                 horizontal_space(),
@@ -2494,6 +2563,16 @@ impl Studio {
                 }
             }
             5 => {
+                body = body.push(
+                    row![
+                        button(crate::i18n::tr("保守预设", "Conservative preset")).on_press(
+                            Msg::Files(files::Action::Restore(files::Restore::Conservative))
+                        ),
+                        button(crate::i18n::tr("恢复传感器默认值", "Reset sensors"))
+                            .on_press(Msg::Files(files::Action::Restore(files::Restore::Sensors)))
+                    ]
+                    .spacing(8),
+                );
                 body = body.push(self.sensor_settings(&prefix));
                 &[]
             }
@@ -2524,7 +2603,9 @@ impl Studio {
                             crate::i18n::tr("只看非默认值", "Modified only"),
                             self.changed
                         )
-                        .on_toggle(Msg::Changed)
+                        .on_toggle(Msg::Changed),
+                        button(crate::i18n::tr("恢复本组", "Reset group"))
+                            .on_press(Msg::Files(files::Action::Restore(files::Restore::Controls)))
                     ]
                     .spacing(12)
                     .align_y(iced::Center),
@@ -2696,6 +2777,19 @@ impl Studio {
             }
             _ => &[],
         };
+        if self.page == 4
+            && self.tab == 0
+            && p.data.get("rail").is_none()
+            && p.data.get("powered").is_none()
+        {
+            body = body.push(
+                button(crate::i18n::tr(
+                    "恢复 F450 动力学默认值",
+                    "Reset F450 dynamics",
+                ))
+                .on_press(Msg::Files(files::Action::Restore(files::Restore::Dynamics))),
+            );
+        }
         if self.page == 4 && self.tab == 0 {
             let split = fields
                 .iter()
@@ -3000,7 +3094,11 @@ impl Studio {
             );
         }
         if offline {
-            info = self.analysis.summary();
+            info = if self.analysis.tab == analysis::Tab::Csv {
+                self.monitor.summary()
+            } else {
+                self.analysis.summary()
+            };
         } else if self.page == sitl::PAGE {
             info = self.sitl_sidebar();
         } else {

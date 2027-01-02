@@ -25,14 +25,16 @@ Usage:
     python tools/kestrel.py run [extra cargo args] # windowed kestrel-sim binary
     python tools/kestrel.py headless [extra args]  # kestrel_headless
     python tools/kestrel.py smoke [extra args]      # tools/smoke_test.py
-    python tools/kestrel.py monitor <csv> [extra args]
-    python tools/kestrel.py config-gui [extra args]
+    python tools/kestrel.py monitor [CSV] [--live]       # native Studio
+    python tools/kestrel.py config-gui [PROJECT.json]    # native Studio
 
 Any arguments after the subcommand are forwarded unchanged to the
 underlying tool.
 """
 from __future__ import annotations
 
+import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -69,12 +71,49 @@ def cmd_smoke(argv: list[str]) -> int:
     return run([sys.executable, "tools/smoke_test.py", *argv])
 
 
+def studio(project=None, csv=None, live=False):
+    """Launch the desktop editor/monitor without starting a flight or HTTP service."""
+    name = "kestrel-studio.exe" if os.name == "nt" else "kestrel-studio"
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    dirs = [ROOT / "bin", target / "release", target / "debug"]
+    if os.name == "nt":
+        dirs.insert(1, target / "x86_64-pc-windows-msvc" / "release")
+    candidates = [d / name for d in dirs if (d / name).is_file()]
+    if not candidates:
+        print("Studio is missing. Build with cargo build --locked --release -p kestrel-studio "
+              "or install the desktop package.", file=sys.stderr)
+        return 1
+    binary = max(candidates, key=lambda f: f.stat().st_mtime_ns) if (ROOT / "Cargo.toml").is_file() else candidates[0]
+    env = dict(os.environ, KESTREL_STUDIO_AUTOSTART="0", KESTREL_STUDIO_PAGE="0")
+    env.setdefault("FLIGHT_SIM_PYTHON", sys.executable)
+    env.pop("KESTREL_STUDIO_CSV", None)
+    env.pop("KESTREL_STUDIO_LIVE", None)
+    if csv:
+        env.update(KESTREL_STUDIO_CSV=str(Path(csv).resolve()), KESTREL_STUDIO_LIVE=str(int(live)))
+    cmd = [str(binary)]
+    if project:
+        cmd.append(str(Path(project).resolve()))
+    return subprocess.call(cmd, cwd=ROOT, env=env)
+
+
 def cmd_monitor(argv: list[str]) -> int:
-    return run([sys.executable, "monitor/monitor_gui.py", *argv])
+    parser = argparse.ArgumentParser(description="Monitor a CSV file in KestrelSim Studio.")
+    parser.add_argument("csv", nargs="?")
+    parser.add_argument("--live", action="store_true")
+    args = parser.parse_args(argv)
+    path = args.csv or Path(os.environ.get("KESTREL_LOG_DIR", ROOT / "logs")) / "kestrel_sim.csv"
+    return studio(csv=path, live=args.live)
 
 
 def cmd_config_gui(argv: list[str]) -> int:
-    return run([sys.executable, "tools/config_gui.py", *argv])
+    parser = argparse.ArgumentParser(description="Edit the project in KestrelSim Studio.")
+    parser.add_argument("config", nargs="?")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.check:
+        from config_gui import check_config, DEFAULT_CONFIG_PATH
+        return check_config(args.config or DEFAULT_CONFIG_PATH)
+    return studio(project=args.config)
 
 
 def cmd_align(argv: list[str]) -> int:

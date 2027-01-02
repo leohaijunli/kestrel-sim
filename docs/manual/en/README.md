@@ -21,8 +21,9 @@ cargo build --release
 # 3. Or verify headlessly (90 s of simulation)
 python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
 
-# 4. Or open the web console for graphical configuration and launching
-python tools/config_gui.py
+# 4. Open the Studio desktop application
+cargo build --release --locked -p kestrel-studio
+python tools/kestrel.py config-gui
 ```
 
 ## Chapters
@@ -32,7 +33,7 @@ python tools/config_gui.py
 | [01-getting-started.md](01-getting-started.md) | requirements, build, first flight, headless smoke test, troubleshooting | first-time users |
 | [02-configuration.md](02-configuration.md) | config loading rules, every field, environment variables, validation | before changing any parameter |
 | [03-custom-jsbsim-model.md](03-custom-jsbsim-model.md) | swapping the JSBSim dynamics model and the visual STL mesh | custom airframes |
-| [04-web-console.md](04-web-console.md) | Web console (GUI) launch, main-page cards, config editor, routes and APIs | configure/launch/monitor graphically |
+| [04-web-console.md](04-web-console.md) | Studio, project files, fleet editing and interactive charts | configure/launch/monitor graphically |
 | [05-direct-mode.md](05-direct-mode.md) | built-in autopilot modes, demo mission, PX4 parameter cross-reference, Rhai script overrides | flying without an external autopilot |
 | [06-hil-px4.md](06-hil-px4.md) | HIL protocol and encodings, PX4 SITL pairing, verified flight case | external autopilot / PX4 integration |
 | [07-headless-tools-monitoring.md](07-headless-tools-monitoring.md) | headless runner, smoke test, unified CLI entry point, data monitoring and reports, environment-check CLI | scripting and regression testing |

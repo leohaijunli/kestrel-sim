@@ -22,11 +22,7 @@ caches default to `~/.local/share/kestrel-sim` on Linux or
 `%LOCALAPPDATA%\KestrelSim` on Windows. Override them individually with
 `KESTREL_USER_DIR`, `KESTREL_LOG_DIR`, and `KESTREL_CACHE_DIR`.
 
-When the simulation is launched from the web console, the currently edited
-config is written to `logs/run_config.json` in the run directory and passed to
-the child process via `KESTREL_SIM_CONFIG` (see
-[04](04-web-console.md)). Config changes only take effect after restarting the
-simulation process (there is no hot reload).
+Studio saves the project before launching. With archiving enabled, each run uses its own configuration snapshot. Changes take effect at the next launch. See [Studio](04-web-console.md).
 
 CLI validation: `python tools/config_gui.py --check [config-file]` validates
 and exits.
@@ -91,8 +87,6 @@ written to disk.
 | `KESTREL_BIN_DIR` | release launcher / Studio SITL | prebuilt binary directory (normally `bin/` under the install root) |
 | `KESTREL_WING_HIL` | fixed-wing SITL | path to `libkestrel_wing_hil.so` (Linux bundles: `lib/libkestrel_wing_hil.so`) |
 | `KESTREL_SIM_CONFIG` | windowed / headless / GUI-launched child process | config file to load |
-| `KESTREL_SIM_BIN` | web console | simulator executable to launch (when omitted, `target/release` then `target/debug` are searched) |
-| `KESTREL_RUN_DIR` | web console | run directory (logs live in its `logs/` subdirectory), defaults to the repo root |
 | `KESTREL_ALBEDO` | windowed | override the terrain albedo image file name (default `terrain_albedo.png`) |
 | `FLIGHT_SIM_BRIDGE` | simulator | override the JSBSim bridge script path (default `python/jsbsim_bridge.py` under the install root) |
 | `FLIGHT_SIM_PYTHON` | simulator / SITL | Python interpreter used to launch the JSBSim bridge and SITL scripts (must have the `jsbsim` package) |

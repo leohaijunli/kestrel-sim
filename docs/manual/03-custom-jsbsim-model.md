@@ -33,7 +33,7 @@
 
 要使用不在 Python 包默认 JSBSim 数据集里的模型：把你的飞行器目录（含 `<model>.xml` 及其系统/发动机文件）放在磁盘任意位置，让 `aircraft_path` 指向它的父目录，并把 `model` 设为目录名；如需自定义发动机/系统目录，再同时设置 `engine_path` / `systems_path`，省略的项回落到 JSBSim 默认值。
 
-以上所有字段都可以在 Web 控制台（`python tools/config_gui.py`，飞行器编辑器 → **JSBSim FDM** 区）直接配置：`model`（带建议列表的自由文本）、`control` 下拉框、`start_engines`、`ground_clearance_m`、四个可选路径字段（留空 = 包内默认）、以及可增删行的 `init_properties` 编辑器（见 [04](04-web-console.md)）。
+在 [Studio](04-web-console.md) 的「飞行器 → JSBSim 动力学」中选择模型，核对控制映射、初始属性和模型检查结果。
 
 ## 自定义模型必须满足的接口约定
 

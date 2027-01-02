@@ -567,9 +567,9 @@ def main(command, argv):
             from flight_report import generate
             if session:
                 session.update(stage="report")
-            report = generate(out, out)
+            report = generate(out, out, native=True) if args.studio_pipe else generate(out, out)
             if report["issues"]:
-                raise RuntimeError("Review report.html: " + ", ".join(report["issues"]))
+                raise RuntimeError("Review flight report: " + ", ".join(report["issues"]))
         if session:
             session.update(stage='finished')
         return 0

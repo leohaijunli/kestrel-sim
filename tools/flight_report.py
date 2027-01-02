@@ -201,21 +201,21 @@ def assess(a, pts, evidence, launch):
     return metrics, issues
 
 
-def generate(run, dest):
+def generate(run, dest, *, native=False):
     run, dest = Path(run).resolve(), Path(dest).resolve()
     dest.mkdir(exist_ok=True, parents=True)
     # A report is one set. Never let an older HTML page link to another flight's data.
     with tempfile.TemporaryDirectory(dir=dest, prefix=".debrief-") as tmp:
         stage = Path(tmp)
-        result = _render(run, stage)
-        publish(stage, dest)
-    print("Report", dest / "report.html", flush=True)
+        result = _render(run, stage, native=True) if native else _render(run, stage)
+        publish(stage, dest, native=native)
+    print("Report", dest / ("summary.json" if native else "report.html"), flush=True)
     if result["issues"]:
         print("Review: " + " / ".join(result["issues"]), file=sys.stderr)
     return result
 
 
-def publish(stage, dest):
+def publish(stage, dest, *, native=False):
     # Exclude concurrent publishers. Move the old page away first and publish it last.
     names = ("aligned_50hz.csv", "aligned.json", "summary.json", "report.html")
     backup = dest / ".debrief-backup"
@@ -233,6 +233,8 @@ def publish(stage, dest):
             elif path.exists():
                 raise ValueError(f"Expected a file at {path}")
         for name in names:
+            if native and name == "report.html":
+                continue
             (stage / name).replace(dest / name)
             written.append(name)
     except BaseException:
@@ -247,7 +249,7 @@ def publish(stage, dest):
     backup.rmdir()
 
 
-def _render(run, dest):
+def _render(run, dest, *, native=False):
     aligned = align_run(run, dest / "aligned_50hz.csv")
     save_json(dest / "aligned.json", aligned)
     w, m = aligned["primary_window"], aligned["mission"]
@@ -260,6 +262,8 @@ def _render(run, dest):
                    px4=aligned["px4_version"], ulog_sha256=aligned["ulog_sha256"],
                    stamp=launch.get("stamp", "unknown"), metrics=metrics, issues=issues)
     save_json(dest / "summary.json", summary)
+    if native:
+        return summary
     title = f'{aligned["vehicle"].upper()}　/　飞行分析'
     subtitle = f'{aligned["backend"]}　·　{run.name}　·　PX4 {str(aligned["px4_version"])[:12]}　·　{summary["stamp"]}'
     status = "、".join(issues) if issues else "记录检查通过"
@@ -291,11 +295,12 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--native", action="store_true", help="only write Studio data files")
     args = parser.parse_args(argv)
     try:
         if not args.run.is_dir():
             parser.error("Expected a flight archive directory")
-        return int(bool(generate(args.run, args.out or args.run)["issues"]))
+        return int(bool(generate(args.run, args.out or args.run, native=args.native)["issues"]))
     except (OSError, KeyError, ValueError, RuntimeError, IndexError) as exc:
         print(f"Cannot analyze {args.run}: {exc}. No new report. Do not use previous results.", file=sys.stderr)
         return 1

@@ -7,9 +7,8 @@
 KestrelSim is a lightweight, standalone flight simulator built to pair with
 **PX4** (and other MAVLink/HIL-capable autopilots such as ArduPilot) over a
 generic Hardware-In-the-Loop link. It combines **JSBSim** flight dynamics,
-**Bevy** PBR 3D rendering, a built-in HUD, flight-data monitoring, and a local
-web console - no proprietary bridge, no vendor lock-in, just the standard
-MAVLink HIL messages PX4 already speaks.
+**Bevy** PBR 3D rendering, a built-in HUD, flight-data monitoring, and the native
+Studio desktop application. PX4 connects through standard MAVLink HIL messages.
 
 It also ships a self-contained **built-in autopilot** (a Rust port of PX4's
 own multirotor control stack) so the simulator is useful stand-alone, without
@@ -200,11 +199,8 @@ The native HUD's bottom-left **MAP** tab opens a north-up track and relative-alt
   parameter table below), plus a bank-to-turn/pitch-for-altitude controller
   for fixed-wing. Optional per-vehicle Rhai scripting hook for custom
   speed/throttle overrides.
-- **Data monitoring**: CSV logging, a live local-HTTP dashboard, self-
-  contained HTML report generation.
-- **Web console**: start/stop the simulation locally, a visual config editor,
-  environment check & one-click setup, live data monitoring, a standalone 3D
-  preview window.
+- **[Studio](docs/studio.md)** lets you manage multiple aircraft, preview and export JSON drafts, check your environment, and run simulations.
+- **CSV monitoring** displays live tracks, per-aircraft statistics, and model or EKF overlays directly in Studio. No browser or web server is needed.
 - **Optional high-fidelity sensor model**: bias, noise, drift and scale-factor
   errors for IMU / barometer / magnetometer / GPS.
 - **Headless mode**: `kestrel_headless` runs the simulation core with zero
@@ -240,14 +236,14 @@ KestrelSim/
 |  |- scripts/examples/     # example Rhai scripts for the scripting hook
 |  `- terrain/              # heightmap, metadata and locally-generated imagery
 |- tools/
-|  |- config_gui.py         # console + config editor web service
+|  |- config_gui.py         # Studio launcher and configuration checks
 |  |- setup_env.py          # environment check & one-click setup
 |  |- fetch_scene.py        # generate terrain (DEM + imagery) around a home coordinate
 |  |- smoke_test.py         # headless regression check (arming/liftoff/rate-stability)
 |  |- kestrel.py            # unified developer CLI entry point
 |  `- *_template.html       # console / editor / 3D view templates
 |- monitor/
-|  |- monitor_gui.py        # data dashboard & HTML report generation (--live for live mode)
+|  |- monitor_gui.py        # Studio CSV launcher and offline export
 |  |- monitor_analysis.py   # CSV parsing & flight statistics
 |  `- dashboard_template.html
 |- logs/                    # run logs, screenshots, reports (gitignored)
@@ -300,7 +296,7 @@ cargo build --release --bin kestrel_headless
 
 ## Manual
 
-Configuration reference, custom JSBSim models, the Web console (GUI),
+Configuration reference, custom JSBSim models, Studio,
 direct-mode/Demo/PX4 parameters, HIL pairing, headless tooling and
 monitoring are documented in the manual:
 **[English](docs/manual/en/README.md)** | **[中文](docs/manual/README.md)**.
@@ -308,7 +304,7 @@ monitoring are documented in the manual:
 - [01 · Getting started](docs/manual/en/01-getting-started.md) - environment, build, first flight, troubleshooting
 - [02 · Configuration](docs/manual/en/02-configuration.md) - config loading rules, all fields, environment variables, validation
 - [03 · Custom JSBSim models](docs/manual/en/03-custom-jsbsim-model.md) - dynamics model paths and the fcs/* interface, visual STL mesh
-- [04 · Web console](docs/manual/en/04-web-console.md) - GUI launch options, main-page cards, config editor workflow, routes/APIs
+- [04 · Studio](docs/manual/en/04-web-console.md) - native launch, fleet management, project files and interactive plots
 - [05 · Direct mode](docs/manual/en/05-direct-mode.md) - built-in autopilot modes, sweep demo, PX4 parameter cross-reference, Rhai script overrides
 - [06 · HIL / PX4 pairing](docs/manual/en/06-hil-px4.md) - HIL link and encodings, PX4 SITL quick pairing, verified flight case
 - [07 · Headless, tools & monitoring](docs/manual/en/07-headless-tools-monitoring.md) - headless runner, smoke test, unified CLI, data monitor and reports

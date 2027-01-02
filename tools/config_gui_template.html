@@ -467,6 +467,8 @@
         ${selectField(v + ".visual_model", "Visual model", [
           { value: "iris", label: "Iris" },
           { value: "tarot650", label: "Tarot 650" },
+          { value: "ironman650", label: "Iron Man 650" },
+          { value: "x500", label: "X500" },
         ], { pathShow: "visual_model", help: "Appearance only. Dynamics use the JSBSim model." })}
         ${selectField(v + ".input_mode", "Input mode", [
           { value: "hil", label: "hil — raw HIL actuators from external autopilot / FC" },
@@ -875,7 +877,7 @@
     if (enable.checked) {
       bindEl.disabled = false;
       const bind = bindEl.value.trim() || "0.0.0.0:4560";
-      v.hil_tcp = { bind };
+      v.hil_tcp = { ...v.hil_tcp, bind };
     } else {
       bindEl.disabled = true;
       v.hil_tcp = null;
@@ -942,7 +944,7 @@
     $("cfgPath").textContent = state.path || "config/kestrel_sim.json";
     $("cfgMeta").textContent =
       `${vs.length} vehicle(s) · ${fdm.model || "?"}/${fdm.control || "?"} · ` +
-      (state.exists ? "rev " + (state.revision || "—") : "new file") + " · " +
+      (state.exists ? "rev " + (state.revision || "—").slice(0, 12) : "new file") + " · " +
       (state.dirty ? "unsaved changes" : "synced with disk");
     updateFoot();
   }
@@ -1012,7 +1014,11 @@
 
   // ---- save / load / download ---------------------------------------------
 
+  let fileBusy = false;
   async function loadConfig() {
+    if (fileBusy) return;
+    fileBusy = true;
+    const before = JSON.stringify(state.config);
     setStatus("LOADING", "neutral");
     setValidBadge("", false);
     hideBanner();
@@ -1022,6 +1028,11 @@
       if (!res.ok || !data.ok) {
         setStatus("ERROR", "bad");
         showBanner("error", "Could not load the config", data.errors || ["HTTP " + res.status]);
+        return;
+      }
+      if (before !== JSON.stringify(state.config)) {
+        setStatus("UNSAVED", "warn");
+        showBanner("error", "Reload cancelled", ["The draft changed while loading."]);
         return;
       }
       state.config = data.config;
@@ -1044,17 +1055,21 @@
     } catch (err) {
       setStatus("ERROR", "bad");
       showBanner("error", "Could not load the config", [String(err && err.message || err)]);
+    } finally {
+      fileBusy = false;
     }
   }
 
   async function saveConfig() {
-    if (!state.config) return;
+    if (!state.config || fileBusy) return;
+    fileBusy = true;
+    const before = JSON.stringify(state.config);
     setStatus("SAVING", "neutral");
     try {
       const res = await fetch("/api/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: state.config }),
+        body: JSON.stringify({ config: state.config, revision: state.revision }),
       });
       let data = null;
       try { data = await res.json(); } catch (err) { data = null; }
@@ -1063,7 +1078,16 @@
         state.errors = errors;
         setStatus("INVALID", "bad");
         setValidBadge(`${errors.length} issue${errors.length > 1 ? "s" : ""}`, true);
-        showBanner("error", "Save rejected — fix the issues below", errors);
+        showBanner("error", res.status === 409
+          ? "File changed. Download your draft before reloading."
+          : "Save rejected — fix the issues below", errors);
+        return;
+      }
+      if (before !== JSON.stringify(state.config)) {
+        state.revision = data.revision;
+        state.exists = true;
+        state.dirty = true;
+        setStatus("UNSAVED", "warn");
         return;
       }
       state.config = data.config;
@@ -1080,6 +1104,8 @@
     } catch (err) {
       setStatus("ERROR", "bad");
       showBanner("error", "Save failed", [String(err && err.message || err)]);
+    } finally {
+      fileBusy = false;
     }
   }
 

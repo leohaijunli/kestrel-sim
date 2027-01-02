@@ -22,6 +22,7 @@ def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('ulog', type=Path, help='PX4 .ulg file')
     p.add_argument('--inspect', action='store_true', help='list available airborne windows, clocks and rates only')
+    p.add_argument('--native', action='store_true', help='only write Studio data files')
     p.add_argument('--out', type=Path, help='new directory for report.html, summary.json and replay.csv')
     p.add_argument('--mode', choices=['environment', 'continuous', 'segmented'], default='environment',
                    help='drive from logged state every tick (default), once, or at fixed intervals')
@@ -208,8 +209,8 @@ def main(argv):
         results, reset = simulate(x, info, args, model)
         print('写入对比数据和曲线…', flush=True)
         save_json(dest/'model.json', model)
-        write_report(dest, x, results, reset, info)
-        print('Report', dest/'report.html', flush=True)
+        write_report(dest, x, results, reset, info, native=args.native)
+        print('Report', dest/('summary.json' if args.native else 'report.html'), flush=True)
         return 0
     except ImportError as e:
         print(f'回放依赖缺失：{e}。请安装 jsbsim==1.3.3、pyulog==1.4.0 和 numpy', file=sys.stderr)

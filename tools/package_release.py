@@ -38,6 +38,7 @@ PYTHON_FILES = [
 
 TOOL_FILES = [
     "tools/kestrel.py",
+    "tools/config_gui.py",  # CLI config-gui --check validator, no web templates needed
     "tools/quickstart.py",
     "docs/studio.md",
     "tools/repeat_flights.py",

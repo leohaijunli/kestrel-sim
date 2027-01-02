@@ -41,12 +41,7 @@ files) anywhere on disk, point `aircraft_path` at its parent directory, and set
 directories, set `engine_path` / `systems_path`; anything omitted falls back to
 the JSBSim defaults.
 
-All of these fields can be edited directly in the web console
-(`python tools/config_gui.py`, vehicle editor -> **JSBSim FDM** section):
-`model` (free text with a suggestion list), the `control` dropdown,
-`start_engines`, `ground_clearance_m`, the four optional path fields (blank =
-package default), and the `init_properties` editor with add/remove rows (see
-[04](04-web-console.md)).
+Use [Studio](04-web-console.md) → Aircraft → JSBSim dynamics for model selection, control mapping, initialization properties and model checks.
 
 ## Interface contract a custom model must satisfy
 

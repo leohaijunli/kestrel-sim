@@ -2,9 +2,18 @@ use kestrel_config::config::SimConfig;
 use serde_json::Value;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fleet {
+    Add,
+    Duplicate,
+    Remove,
+}
+
 pub struct Project {
     pub path: PathBuf,
     original: String,
+    // Keep sparse source objects separate from serde's fully populated UI values.
+    vehicles: Option<Value>,
     last_save_error: Option<String>,
     pub data: Value,
     pub edits: BTreeMap<String, String>,
@@ -16,10 +25,16 @@ impl Project {
             .canonicalize()
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let original = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        Self::parse(path, original)
+    }
+    fn parse(path: PathBuf, original: String) -> Result<Self, String> {
         let cfg = SimConfig::from_json(&original)?;
         let raw: Value = serde_json::from_str(original.trim_start_matches('\u{feff}'))
             .map_err(|e| e.to_string())?;
         let mut data = serde_json::to_value(cfg).map_err(|e| e.to_string())?;
+        if let Some(a) = raw.get("rail") {
+            data["rail"] = a.clone();
+        }
         if let Some(a) = raw.get("powered") {
             data["powered"] = a.clone();
         }
@@ -27,6 +42,7 @@ impl Project {
             path,
             original,
             last_save_error: None,
+            vehicles: None,
             data,
             edits: BTreeMap::new(),
         })
@@ -66,6 +82,9 @@ impl Project {
         // Patch only edited paths in the source document, keeping extensions and sparse defaults.
         let mut raw: Value = serde_json::from_str(self.original.trim_start_matches('\u{feff}'))
             .map_err(|e| e.to_string())?;
+        if let Some(vehicles) = &self.vehicles {
+            raw["vehicles"] = vehicles.clone();
+        }
         for (path, s) in &self.edits {
             if path.contains("/fdm/physics/") {
                 if let Some((base, _)) = path.split_once("/physics/power/") {
@@ -165,6 +184,122 @@ impl Project {
         crate::wing::check(&raw)?;
         Ok((raw, cfg))
     }
+    pub fn dirty(&self) -> bool {
+        self.vehicles.is_some() || !self.edits.is_empty()
+    }
+    pub fn undo(&mut self) -> Result<(), String> {
+        let mut saved = Self::parse(self.path.clone(), self.original.clone())?;
+        saved.last_save_error = self.last_save_error.take();
+        *self = saved;
+        Ok(())
+    }
+    pub fn json(&self) -> Result<String, String> {
+        let (raw, _) = self.draft()?;
+        Ok(serde_json::to_string_pretty(&raw).unwrap() + "\n")
+    }
+    pub fn export(&self, path: &std::path::Path) -> Result<(), String> {
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        {
+            return Err(crate::i18n::tr("请使用 .json 文件名", "Use a .json file name").into());
+        }
+        let json = self.json()?;
+        let mut f =
+            tempfile::NamedTempFile::new_in(path.parent().unwrap_or(std::path::Path::new(".")))
+                .map_err(|e| e.to_string())?;
+        f.write_all(json.as_bytes())
+            .and_then(|_| f.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        f.persist_noclobber(path).map_err(|e| e.error.to_string())?;
+        Ok(())
+    }
+    pub fn change_fleet(&mut self, index: usize, change: Fleet) -> Result<usize, String> {
+        use crate::i18n::tr;
+        let (mut raw, cfg) = self.draft()?;
+        if raw.get("rail").is_some() || raw.get("powered").is_some() {
+            return Err(tr(
+                "滑轨与动力试飞项目仅支持单机",
+                "Rail and powered projects require one aircraft",
+            )
+            .into());
+        }
+        let fleet = raw["vehicles"].as_array_mut().unwrap();
+        if index >= fleet.len() {
+            return Err(tr("请选择飞行器", "Select an aircraft").into());
+        }
+        let selected = if change == Fleet::Remove {
+            if fleet.len() == 1 {
+                return Err(tr("至少保留一架飞行器", "Keep at least one aircraft").into());
+            }
+            fleet.remove(index);
+            index.min(fleet.len() - 1)
+        } else {
+            if fleet.len() >= 16 {
+                return Err(tr("最多 16 架飞行器", "Maximum of 16 aircraft").into());
+            }
+            let mut v = if change == Fleet::Duplicate {
+                fleet[index].clone()
+            } else {
+                serde_json::json!({"fdm":{"type":"jsbsim","model":"F450","control":"quad_x"},"input_mode":"direct"})
+            };
+            let sysid = (1..=254)
+                .find(|id| cfg.vehicles.iter().all(|x| x.sysid != *id))
+                .unwrap();
+            let stem = if change == Fleet::Duplicate {
+                format!("{}_copy", cfg.vehicles[index].name)
+            } else {
+                "kestrel_quad".into()
+            };
+            let name = std::iter::once(stem.clone())
+                .chain((2..).map(|i| format!("{stem}_{i}")))
+                .find(|n| cfg.vehicles.iter().all(|x| x.name != *n))
+                .unwrap();
+            v["name"] = name.into();
+            v["sysid"] = sysid.into();
+            // Reuse the original interface (including IPv6), never widen the bind.
+            for (tcp, base) in [(false, 14560u16), (true, 4560u16)] {
+                if tcp && !v["hil_tcp"].is_object() {
+                    continue;
+                }
+                let addr = |x: &kestrel_config::config::VehicleConfig| {
+                    let bind = if tcp {
+                        x.hil_tcp.as_ref()?.bind.as_str()
+                    } else {
+                        &x.udp_bind
+                    };
+                    bind.parse::<std::net::SocketAddr>().ok()
+                };
+                let used: Vec<_> = cfg
+                    .vehicles
+                    .iter()
+                    .filter_map(addr)
+                    .map(|a| a.port())
+                    .collect();
+                let port = (base..=u16::MAX).find(|p| !used.contains(p)).unwrap();
+                let mut bind = if change == Fleet::Duplicate {
+                    addr(&cfg.vehicles[index]).ok_or(tr("端口无效", "Invalid endpoint"))?
+                } else {
+                    std::net::SocketAddr::from(([127, 0, 0, 1], port))
+                };
+                bind.set_port(port);
+                if tcp {
+                    v["hil_tcp"]["bind"] = bind.to_string().into()
+                } else {
+                    v["udp_bind"] = bind.to_string().into()
+                }
+            }
+            fleet.push(v);
+            fleet.len() - 1
+        };
+        // Commit the draft in memory only after all project-level checks pass.
+        let cfg = SimConfig::from_json(&raw.to_string())?;
+        crate::wing::check(&raw)?;
+        self.data["vehicles"] = serde_json::to_value(cfg.vehicles).map_err(|e| e.to_string())?;
+        self.vehicles = Some(raw["vehicles"].take());
+        self.edits.retain(|path, _| !path.starts_with("/vehicles/"));
+        Ok(selected)
+    }
     pub fn matches_disk(&self) -> bool {
         fs::read_to_string(&self.path).is_ok_and(|s| s == self.original)
     }
@@ -180,12 +315,12 @@ impl Project {
         let (raw, cfg) = self.draft()?;
         if fs::read_to_string(&self.path).map_err(|e| e.to_string())? != self.original {
             return Err(crate::i18n::tr(
-                "磁盘文件已更改，请重新打开项目",
-                "File changed on disk. Reopen the project.",
+                "磁盘文件已更改，请导出草稿后重新载入",
+                "File changed. Export the draft before reloading.",
             )
             .into());
         }
-        if self.edits.is_empty() {
+        if !self.dirty() {
             return Ok(());
         }
         let content = serde_json::to_string_pretty(&raw).unwrap() + "\n";
@@ -201,9 +336,20 @@ impl Project {
         f.write_all(content.as_bytes())
             .and_then(|_| f.as_file().sync_all())
             .map_err(|e| e.to_string())?;
+        if !self.matches_disk() {
+            return Err(crate::i18n::tr(
+                "磁盘文件已更改，请导出草稿后重新载入",
+                "File changed. Export the draft before reloading.",
+            )
+            .into());
+        }
         f.persist(&self.path).map_err(|e| e.to_string())?;
+        self.vehicles = None;
         self.original = content;
         self.data = serde_json::to_value(cfg).unwrap();
+        if let Some(a) = raw.get("rail") {
+            self.data["rail"] = a.clone();
+        }
         if let Some(a) = raw.get("powered") {
             self.data["powered"] = a.clone();
         }

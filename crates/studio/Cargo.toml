@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 serde_json = "1"
 kestrel-config = {path="../config"}
 kestrel-sitl = {path="../sitl"}
-iced = {version="0.13.1", default-features=false, features=["tiny-skia","fira-sans","image-without-codecs","tokio"]}
+iced = {version="0.13.1", default-features=false, features=["tiny-skia","advanced","fira-sans","image-without-codecs","tokio"]}
 tempfile = "3"
 mavlink = { version = "0.21", features = ["dialect-ardupilotmega"] }
 tiny-skia = "0.11.4"

@@ -27,30 +27,24 @@ python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
 
 ## 统一入口 `tools/kestrel.py`
 
-纯转发层（参数原样传给底层脚本/`cargo`，退出码透传）：
+配置和监测命令打开原生 Studio。其余开发命令使用对应脚本或 Cargo。
 
 ```powershell
-python tools/kestrel.py setup            # setup_env.py --setup venv terrain build
+python tools/kestrel.py setup            # setup_env.py --check
 python tools/kestrel.py terrain          # fetch_scene.py
 python tools/kestrel.py build [args]     # cargo build --release [args]
 python tools/kestrel.py run [args]       # cargo run --release --bin kestrel-sim [args]
 python tools/kestrel.py headless [args]  # cargo run --release --bin kestrel_headless -- [args]
 python tools/kestrel.py smoke [args]     # tools/smoke_test.py [args]
-python tools/kestrel.py monitor <csv> [args]
-python tools/kestrel.py config-gui [args]
+python tools/kestrel.py monitor [CSV] [--live]
+python tools/kestrel.py config-gui [PROJECT.json]
 ```
 
 未知子命令退出码 2；不带子命令时打印帮助并退出码 1。
 
-## 数据监测与报告
+## 原生 CSV 监测
 
-```powershell
-python monitor/monitor_gui.py logs/kestrel_sim.csv                              # 生成自包含 HTML 报告并打开
-python monitor/monitor_gui.py logs/kestrel_sim.csv --out report.html --no-open  # 只生成指定文件，不打开浏览器
-python monitor/monitor_gui.py logs/kestrel_sim.csv --live --port 8765           # 本地 HTTP 实时仪表盘，页面自动轮询 CSV
-```
-
-仪表盘展示：统计卡片（行数、时长、最大高度、路程长度、空中/解锁时间、最大速度、爬升/下沉极值）、N/E 地面轨迹图（区分地面/空中）、高度与地速时间曲线、最新样本、模式分布与日志元信息；支持把任意兼容 CSV 拖放到页面在本地解析（不上传）。经 Web 控制台也可一键生成：主页第 3 张卡片的报告功能 → `/report/`（见 [04](04-web-console.md)）。
+选择 Studio 的「视图 → CSV 监测」或运行 `python tools/kestrel.py monitor logs/kestrel_sim.csv --live`。可拖入已有日志，选择飞行器和两个数值通道。自动刷新每秒检查完整数据行。右栏包含轨迹、飞行统计和模式占比。开环对比与单飞报告的「查看曲线」可直接叠加模型或飞控数据。详见 [Studio](../studio.md)。
 
 CSV 列（每架飞行器每个日志周期一行，定义在 `src/sim.rs`）：
 
@@ -64,7 +58,7 @@ airspeed_mps,throttle,on_ground,armed,mode,act0,act1,act2,act3
 
 ```powershell
 python tools/setup_env.py --check                       # 只检查，不改任何东西
-python tools/setup_env.py --setup venv terrain build    # 按需执行指定动作
+python tools/setup_env.py --check    # 按需执行指定动作
 python tools/setup_env.py --all                         # 全部动作按依赖顺序执行
 ```
 

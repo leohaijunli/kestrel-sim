@@ -547,13 +547,29 @@ impl Studio {
                 Ok(())
             }
             Report => {
-                if let Some(path) = p
-                    .dir
-                    .as_ref()
-                    .map(|d| d.join("report.html"))
-                    .filter(|f| f.is_file())
-                {
-                    return iced::clipboard::write(path.display().to_string());
+                if let Some(dir) = p.dir.clone() {
+                    if self.analysis.busy {
+                        return Task::none();
+                    }
+                    let go = self.analysis_action(crate::analysis::Action::Tab(
+                        crate::analysis::Tab::Report,
+                    ));
+                    let _ = self
+                        .analysis_action(crate::analysis::Action::Path(dir.display().to_string()));
+                    if let Ok(bytes) = std::fs::read(dir.join("summary.json")) {
+                        if let Ok(data) = serde_json::from_slice(&bytes) {
+                            let output = crate::analysis::Output {
+                                data,
+                                dir: Some(dir),
+                            };
+                            self.analysis.output = Some(std::sync::Arc::new(output));
+                            return go;
+                        }
+                    }
+                    return Task::batch([
+                        go,
+                        self.analysis_action(crate::analysis::Action::Run(false)),
+                    ]);
                 }
                 Ok(())
             }

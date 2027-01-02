@@ -194,7 +194,7 @@ td:not(:first-child){{font-variant-numeric:tabular-nums}}#setup td{{white-space:
 </main><script>const replay={json.dumps(chart_data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)};\n{script}</script></html>'''
 
 
-def write_report(dest, x, results, reset, info):
+def write_report(dest, x, results, reset, info, *, native=False):
     columns, plots = channels(x, results, reset, info)
     with (dest/'replay.csv').open('w', encoding='utf-8', newline='') as out:
         out.write(','.join(columns)+'\n')
@@ -202,4 +202,5 @@ def write_report(dest, x, results, reset, info):
             chunk = np.column_stack([a[start:start+4096] for a in columns.values()])
             np.savetxt(out, chunk, delimiter=',', fmt='%.14g')
     save_json(dest/'summary.json', info)
-    (dest/'report.html').write_text(report(info, plots), encoding='utf-8')
+    if not native:
+        (dest/'report.html').write_text(report(info, plots), encoding='utf-8')

@@ -256,16 +256,37 @@ impl Studio {
         match menu {
             Menu::File => column![
                 item(
-                    tr("保存项目", "Save project"),
+                    tr("打开项目…", "Open project…"),
+                    Icon::Folder,
+                    GOLD,
+                    Some(Msg::Files(crate::files::Action::Browse))
+                ),
+                item(
+                    tr("从磁盘重新载入", "Reload from disk"),
+                    Icon::Orbit,
+                    TEAL,
+                    Some(Msg::Files(crate::files::Action::Open(
+                        self.project.path.clone()
+                    )))
+                ),
+                item(
+                    tr("保存项目    Ctrl+S", "Save project    Ctrl+S"),
                     Icon::Save,
                     BLUE,
                     Some(Msg::Save)
                 ),
                 item(
+                    tr("预览与导出 JSON", "Preview & export JSON"),
+                    Icon::Layers,
+                    LILAC,
+                    Some(Msg::Files(crate::files::Action::Preview))
+                ),
+                horizontal_rule(1),
+                item(
                     tr("撤销全部修改", "Undo all changes"),
                     Icon::Undo,
                     GOLD,
-                    (!self.project.edits.is_empty()).then_some(Msg::Undo)
+                    (self.project.dirty()).then_some(Msg::Files(crate::files::Action::Undo))
                 ),
                 horizontal_rule(1),
                 item(
@@ -282,6 +303,12 @@ impl Studio {
                     page(1),
                     page(2),
                     page(9),
+                    item(
+                        tr("本机环境检查", "Local environment"),
+                        Icon::Chip,
+                        TEAL,
+                        Some(Msg::Files(crate::files::Action::Environment(false)))
+                    ),
                     horizontal_rule(1),
                     page(sitl::PAGE)
                 ];
@@ -305,6 +332,14 @@ impl Studio {
                 page(0),
                 page(11),
                 page(12),
+                item(
+                    crate::analysis::Tab::Csv.label(),
+                    Icon::Graph,
+                    TEAL,
+                    Some(Msg::Analysis(crate::analysis::Action::Tab(
+                        crate::analysis::Tab::Csv
+                    )))
+                ),
                 item(
                     crate::page_labels()[10],
                     Icon::Replay,

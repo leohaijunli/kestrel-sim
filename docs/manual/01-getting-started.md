@@ -42,10 +42,11 @@ python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
 ## 图形方式启动
 
 ```powershell
-python tools/config_gui.py   # 浏览器打开 http://127.0.0.1:8768/
+cargo build --release --locked -p kestrel-studio
+python tools/kestrel.py config-gui
 ```
 
-在主页 Simulation run 卡片点 Start 即用当前配置启动；详细说明见 [04](04-web-console.md)。
+核对当前项目后点击「保存并启动」。详见 [Studio](04-web-console.md)。
 
 ## 常见问题
 

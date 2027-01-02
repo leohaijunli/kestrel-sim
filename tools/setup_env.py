@@ -9,8 +9,7 @@ and can fix the missing pieces:
     terrain   generate the terrain scene from the config home
     build     compile the simulator binary with cargo (release)
 
-Both the CLI and the control panel (tools/config_gui.py "Environment" card)
-use this module, so a check or setup action behaves the same either way.
+Studio and the CLI use this module for environment checks and setup.
 
 CLI usage:
     python tools/setup_env.py --check
@@ -94,7 +93,7 @@ def find_binary():
     return None
 
 
-def check(config_path=None, run_dir=None):
+def check(config_path=None, run_dir=None, *, studio=False):
     """Return a list of check items: {key,label,state,detail,hint,fix}."""
     config_path = Path(config_path or DEFAULT_CONFIG_PATH)
     checks = []
@@ -178,6 +177,10 @@ def check(config_path=None, run_dir=None):
     else:
         add("aircraft", "Aircraft STL (iris.stl)", "bad", "missing",
             "Restore assets/aircraft/iris.stl.")
+
+    if studio:
+        # Studio validates its in-memory draft with the shared Rust schema.
+        return checks
 
     # --- Config validation ---
     try:
@@ -306,6 +309,7 @@ def setup(actions, reporter=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--studio", action="store_true", help="Studio has checked the project draft")
     parser.add_argument("--check", action="store_true", help="run environment checks")
     parser.add_argument("--setup", nargs="*", metavar="ACTION",
                         help="setup action(s): " + ", ".join(SETUP_ACTIONS))
@@ -326,7 +330,7 @@ def main(argv=None):
     print(f"KestrelSim environment checks ({REPO_ROOT})")
     print("-" * 72)
     bad = 0
-    for c in check(args.config):
+    for c in check(args.config, studio=args.studio):
         icon = {"ok": "OK ", "warn": "~~ ", "bad": "!! "}[c["state"]]
         print(f"  {icon} {c['label']:<38} {c['detail']}")
         if c["hint"]:

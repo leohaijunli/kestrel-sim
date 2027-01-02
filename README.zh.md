@@ -4,7 +4,7 @@
 
 [桌面配置工作台 KestrelSim Studio](docs/studio.md) 支持原生 Rust 配置编辑、机架预览和仿真启动。
 
-KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与 Web 控制台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
+KestrelSim 是一个独立的轻量级飞行仿真器：基于 **JSBSim** 飞行动力学、**Bevy** PBR 三维渲染、内置 HUD，并提供通用的 **MAVLink / HIL** 接口、飞行数据监测与原生 Studio 工作台。它不绑定任何特定飞控或任务系统，外部自动驾驶仪（PX4、ArduPilot 或其他支持 MAVLink HIL 的飞控）都可以通过标准协议接入。
 
 ## 运行截图图集
 
@@ -86,8 +86,8 @@ D01–D08 使用同一组四路电机指令，旁路 PX4 和 EKF，逐拍比较 
 - **飞行动力学**：常驻 Python 进程中的 JSBSim 桥接（`python/jsbsim_bridge.py`，每个飞行器一个 `FGFDMExec` 实例），支持四旋翼（`quad_x`，如 F450）与固定翼（`fixed_wing`）。
 - **三维场景与 HUD**：Bevy 渲染地形、飞机网格与螺旋桨动画。HUD 顶栏显示当前模式和 `ARMED` 或 `DISARMED`，动力学模型检测到接地时显示 `GROUND`。没有飞行器状态时显示 `NO SIM`。
 - **通用 MAVLink / HIL 接口**：每架飞行器独立的 UDP MAVLink 端点，可选 HIL MAVLink TCP 服务端；支持 `HIL_SENSOR` / `HIL_GPS` / `HIL_STATE_QUATERNION` 下行与 `HIL_ACTUATOR_CONTROLS` / `SET_ACTUATOR_CONTROL_TARGET` 上行。
-- **数据监测**：CSV 日志记录、实时仪表盘（本地 HTTP 轮询）、自包含 HTML 报告生成。
-- **Web 控制台**：本地启动/停止仿真进程、配置可视化编辑器、环境检查与一键修复、实时数据监测、独立 3D 画面弹窗。
+- **数据监测**：在 Studio 中读取 CSV、实时监测轨迹与通道、叠加开环模型与日志曲线。
+- **[Studio 工作台](docs/studio.md)** 支持多机编辑、JSON 草稿预览和导出、环境检查、飞行与分析。无需浏览器。
 - **可选传感器模型**：IMU / 气压计 / 磁罗盘 / GPS 的偏置、噪声、漂移与尺度误差建模。
 
 ## 目录结构
@@ -118,12 +118,12 @@ KestrelSim/
 │  ├─ aircraft/             # 飞机 STL / 螺旋桨 DAE
 │  └─ terrain/              # 高度图、元数据与本地生成的地表影像
 ├─ tools/
-│  ├─ config_gui.py         # 控制台 + 配置编辑器 Web 服务
+│  ├─ config_gui.py         # Studio 启动与配置校验
 │  ├─ setup_env.py          # 环境检查与一键配置
 │  ├─ fetch_scene.py        # 按 home 坐标生成地形（DEM + 影像）
 │  └─ *_template.html       # 控制台 / 编辑器 / 3D 视图模板
 ├─ monitor/
-│  ├─ monitor_gui.py        # 数据仪表盘与 HTML 报告生成（--live 实时模式）
+│  ├─ monitor_gui.py        # Studio CSV 监测启动与离线导出
 │  ├─ monitor_analysis.py   # CSV 解析与通用飞行统计
 │  └─ dashboard_template.html
 ├─ logs/                    # 运行日志、截图、报告（git 忽略）
@@ -201,18 +201,18 @@ cargo build --release --bin kestrel_headless
 | `--duration SECS` | 仿真时长（秒）；省略则运行到 Ctrl-C |
 | `--realtime` | 按墙钟节奏推进；省略则以 FDM 后端允许的最快速度运行 |
 
-CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输出路径仍由配置中的 `log_csv` 决定，可直接交给数据监测页面或 `monitor/monitor_gui.py` 分析。配置加载失败或仿真步进失败时返回非零退出码。
+CSV 日志与窗口模式共用同一套列定义（`time_s` … `act3`），输出路径仍由配置中的 `log_csv` 决定，可直接拖入 Studio 的「CSV 监测」分析。配置加载失败或仿真步进失败时返回非零退出码。
 
 ## 使用手册
 
-配置参考、自定义 JSBSim 模型、Web 控制台（GUI）、direct 模式/演示任务/PX4 参数、
+配置参考、自定义 JSBSim 模型、Studio 工作台、direct 模式/演示任务/PX4 参数、
 HIL 与 PX4 配对、无头工具与数据监测的完整说明都在手册中：
 **[中文](docs/manual/README.md)** | **[English](docs/manual/en/README.md)**。
 
 - [01 · 快速入门](docs/manual/01-getting-started.md)：环境、构建、首次运行、无头冒烟、常见问题
 - [02 · 配置文件参考](docs/manual/02-configuration.md)：加载规则、全部字段、环境变量、校验规则
 - [03 · 自定义 JSBSim 模型](docs/manual/03-custom-jsbsim-model.md)：动力学模型路径与 fcs/* 接口约定、可视 STL 网格
-- [04 · Web 控制台（GUI）](docs/manual/04-web-console.md)：启动参数、主页四卡片、编辑器分区与操作流程、路由与 API
+- [04 · Studio 工作台](docs/manual/04-web-console.md)：启动入口、项目管理、配置编辑与交互曲线
 - [05 · Direct 模式](docs/manual/05-direct-mode.md)：内置自驾仪模式、sweep 演示任务、PX4 参数对照表、Rhai 脚本覆盖
 - [06 · HIL 模式与 PX4 配对](docs/manual/06-hil-px4.md)：HIL 链路与编码、PX4 SITL 配对步骤、实测案例
 - [07 · 无头运行、工具与监测](docs/manual/07-headless-tools-monitoring.md)：无头运行器、冒烟测试、统一 CLI 入口、数据监测与报告、环境检查 CLI

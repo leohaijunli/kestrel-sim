@@ -381,12 +381,16 @@ impl Panel {
                 && self
                     .dir
                     .as_ref()
-                    .is_some_and(|d| d.join("report.html").is_file())
+                    .is_some_and(|d| d.join("aligned_50hz.csv").is_file())
             {
                 return (
                     GREEN,
                     crate::i18n::tr("运行结束 · 报告已保存", "Flight ended · report saved").into(),
-                    crate::i18n::tr("复制报告路径，用浏览器打开 report.html 查看航迹、阶段和估计误差。", "Copy the report path and open report.html to review the track, phases and errors.").into(),
+                    crate::i18n::tr(
+                        "点击「查看单飞报告」在 Studio 内核对航迹和估计误差。",
+                        "Select Flight report to review tracks and estimation errors in Studio.",
+                    )
+                    .into(),
                 );
             }
             return (
@@ -1580,9 +1584,9 @@ impl Studio {
         }
         if let Some(dir) = &p.dir {
             side = side.push(horizontal_rule(1));
-            if dir.join("report.html").is_file() {
+            if dir.join("aligned_50hz.csv").is_file() {
                 side = side.push(action(
-                    tr("复制报告路径", "Copy report path"),
+                    tr("查看单飞报告", "Flight report"),
                     Action::Report,
                     true,
                     true,

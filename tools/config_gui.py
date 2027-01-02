@@ -1,25 +1,12 @@
 #!/usr/bin/env python3
-"""Control panel for KestrelSim: local simulation run, environment setup and monitoring.
+"""Open the desktop Studio editor, or validate a project with --check.
 
-The web app served at ``/`` shows three main cards plus a 3D view card:
-
-  * Simulation run - start/stop the local ``kestrel-sim`` binary with the
-    current config, follow its console log and open the data report.
-  * Environment setup - one-click checks and fixes for the JSBSim venv, the
-    terrain scene and the Rust toolchain (shared logic in ``tools/setup_env.py``).
-  * Data monitor - the live flight-data dashboard (``/monitor/``) that follows
-    ``logs/kestrel_sim.csv``, identical to ``monitor/monitor_gui.py --live``.
-  * 3D view - standalone popup (``/view/``) showing the latest simulator render.
-
-The full configuration editor lives behind the "Configuration editor" button
-(``/editor/``).
-
-Usage:
-    python tools/config_gui.py [config.json] [--host HOST] [--port PORT] [--no-open]
-    python tools/config_gui.py [config.json] --check
+Direct and unified commands share the same native launcher. The old request
+handler remains importable for regression checks on previously saved projects.
 """
 import argparse
 import copy
+import hashlib
 import ipaddress
 import json
 import math
@@ -29,9 +16,8 @@ import sys
 import tempfile
 import threading
 import time
-import webbrowser
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -183,6 +169,7 @@ def _fill_channel(raw):
     if not isinstance(raw, dict):
         return raw
     return {
+        **raw,
         "bias": raw.get("bias", 0.0),
         "scale": raw.get("scale", 0.0),
         "noise_sigma": raw.get("noise_sigma", 0.0),
@@ -199,10 +186,11 @@ def normalize_sensors(raw):
     if gps_raw is None:
         gps_raw = {}
     if isinstance(gps_raw, dict):
-        gps = {k: gps_raw.get(k, d) for k, d in GPS_DEFAULTS.items()}
+        gps = {**GPS_DEFAULTS, **gps_raw}
     else:
         gps = gps_raw
     return {
+        **raw,
         "enabled": raw.get("enabled", False),
         "imu_acc": _fill_channel(raw.get("imu_acc")),
         "imu_gyro": _fill_channel(raw.get("imu_gyro")),
@@ -218,6 +206,7 @@ def normalize_initial(raw):
     if not isinstance(raw, dict):
         return raw
     return {
+        **raw,
         "pos_ned": raw.get("pos_ned", [0.0, 0.0, 0.0]),
         "roll_deg": raw.get("roll_deg", 0.0),
         "pitch_deg": raw.get("pitch_deg", 0.0),
@@ -232,7 +221,7 @@ def normalize_autopilot(raw):
         raw = {}
     if not isinstance(raw, dict):
         return raw
-    return {k: raw.get(k, copy.deepcopy(d)) for k, d in AUTOPILOT_DEFAULTS.items()}
+    return {**copy.deepcopy(AUTOPILOT_DEFAULTS), **raw}
 
 
 def normalize_fdm(raw):
@@ -242,7 +231,7 @@ def normalize_fdm(raw):
         return raw
     if raw.get("type", "jsbsim") != "jsbsim":
         return raw
-    out = {"type": "jsbsim"}
+    out = {**raw, "type": "jsbsim"}
     for k, d in JSBSIM_DEFAULTS.items():
         out[k] = raw.get(k, copy.deepcopy(d))
     return out
@@ -253,8 +242,9 @@ def normalize_vehicle(raw):
         return raw
     hil = raw.get("hil_tcp", None)
     if isinstance(hil, dict):
-        hil = {"bind": hil.get("bind", "127.0.0.1:4560")}
+        hil = {"bind": "127.0.0.1:4560", **hil}
     return {
+        **raw,
         "name": raw.get("name", ""),
         "visual_model": raw.get("visual_model", "iris"),
         "sysid": raw.get("sysid", 1),
@@ -279,7 +269,7 @@ def normalize(raw):
     home_raw = raw.get("home", {})
     if not isinstance(home_raw, dict):
         home_raw = {}
-    home = {k: home_raw.get(k, d) for k, d in DEFAULT_HOME.items()}
+    home = {**DEFAULT_HOME, **home_raw}
     vehicles_raw = raw.get("vehicles")
     if vehicles_raw is None:
         vehicles_raw = [{}]
@@ -288,6 +278,7 @@ def normalize(raw):
     else:
         vehicles = vehicles_raw
     return {
+        **raw,
         "dt": raw.get("dt", 0.004),
         "home": home,
         "wind_ned_mps": raw.get("wind_ned_mps", [0.0, 0.0, 0.0]),
@@ -470,7 +461,7 @@ def validate(config):
         elif compid == 0:
             errors.append(f"{label}: compid must be non-zero")
 
-        if v.get("visual_model", "iris") not in ("iris", "tarot650"):
+        if v.get("visual_model", "iris") not in ("iris", "tarot650", "ironman650", "x500"):
             errors.append(f"{label}: invalid visual_model")
         input_mode = v.get("input_mode")
         if input_mode not in ("hil", "direct"):
@@ -893,31 +884,6 @@ def build_monitor_report(run_dir):
         return {"ok": False, "errors": [str(exc)]}
 
 
-def open_target(uri, local_path=None):
-    is_wsl = False
-    try:
-        version = Path("/proc/version").read_text(encoding="utf-8", errors="ignore")
-        is_wsl = "microsoft" in version.lower()
-    except OSError:
-        pass
-    if is_wsl:
-        try:
-            target = uri
-            if local_path is not None:
-                target = subprocess.check_output(
-                    ["wslpath", "-w", str(local_path)], text=True).strip()
-            subprocess.Popen(["cmd.exe", "/c", "start", "", target],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except Exception:
-            pass
-    try:
-        return webbrowser.open(uri)
-    except Exception:
-        return False
-
-
-# ---------------------------------------------------------------------------
 # Environment setup background task (shared with the control panel)
 # ---------------------------------------------------------------------------
 
@@ -1005,6 +971,8 @@ def _setup_task():
 
 
 class ConfigHandler(BaseHTTPRequestHandler):
+    # Serialize the revision check and replacement across HTTP worker threads.
+    _save_lock = threading.Lock()
     config_path: Path = DEFAULT_CONFIG_PATH
     template_path: Path = TEMPLATE
     control_template_path: Path = CONTROL_TEMPLATE
@@ -1030,10 +998,11 @@ class ConfigHandler(BaseHTTPRequestHandler):
 
     def _revision(self):
         try:
-            st = self.config_path.stat()
-            return f"{st.st_mtime_ns}:{st.st_size}"
-        except OSError:
+            return hashlib.sha256(self.config_path.read_bytes()).hexdigest()
+        except FileNotFoundError:
             return None
+        except OSError:
+            return "unreadable"
 
     def _read_body(self):
         try:
@@ -1053,7 +1022,7 @@ class ConfigHandler(BaseHTTPRequestHandler):
     def _config_response(self):
         path = self.config_path
         try:
-            text = path.read_text(encoding="utf-8-sig")
+            data = path.read_bytes()
         except FileNotFoundError:
             cfg = default_config()
             return 200, {
@@ -1068,19 +1037,19 @@ class ConfigHandler(BaseHTTPRequestHandler):
         except OSError as exc:
             return 500, {"ok": False, "errors": [f"cannot read {path}: {exc}"]}
         try:
-            raw = loads_strict(text)
+            raw = loads_strict(data.decode("utf-8-sig"))
         except ValueError as exc:
             return 422, {
                 "ok": False,
                 "path": str(path),
-                "revision": self._revision(),
+                "revision": hashlib.sha256(data).hexdigest(),
                 "errors": [f"invalid config JSON: {exc}"],
             }
         if not isinstance(raw, dict):
             return 422, {
                 "ok": False,
                 "path": str(path),
-                "revision": self._revision(),
+                "revision": hashlib.sha256(data).hexdigest(),
                 "errors": ["config root must be a JSON object"],
             }
         cfg = normalize(raw)
@@ -1090,7 +1059,7 @@ class ConfigHandler(BaseHTTPRequestHandler):
             "default_config": default_config(),
             "path": str(path),
             "exists": True,
-            "revision": self._revision(),
+            "revision": hashlib.sha256(data).hexdigest(),
             "errors": validate(cfg),
         }
 
@@ -1258,9 +1227,13 @@ class ConfigHandler(BaseHTTPRequestHandler):
                 "errors": errors,
             })
             return
+        with self._save_lock:
+            self._save_config(body, cfg)
+
+    def _save_config(self, body, cfg):
         base_revision = body.get("revision")
         current_revision = self._revision()
-        if base_revision is not None and base_revision != current_revision:
+        if current_revision == "unreadable" or "revision" not in body or base_revision != current_revision:
             self._send_json(409, {
                 "ok": False,
                 "path": str(self.config_path),
@@ -1279,7 +1252,21 @@ class ConfigHandler(BaseHTTPRequestHandler):
                     fh.write(data)
                     fh.flush()
                     os.fsync(fh.fileno())
-                os.replace(tmp_name, path)
+                # Recheck after flushing too, in case another editor saved meanwhile.
+                if base_revision != self._revision():
+                    os.unlink(tmp_name)
+                    self._send_json(409, {"ok": False, "errors": [
+                        "config changed during save; download your draft before reloading"]})
+                    return
+                if base_revision is None:
+                    # A new file must never overwrite one created after the check.
+                    if os.name == "nt":
+                        os.rename(tmp_name, path)  # Windows rename refuses an existing target.
+                    else:
+                        os.link(tmp_name, path)
+                        os.unlink(tmp_name)
+                else:
+                    os.replace(tmp_name, path)
             except Exception:
                 try:
                     os.unlink(tmp_name)
@@ -1298,7 +1285,7 @@ class ConfigHandler(BaseHTTPRequestHandler):
             "ok": True,
             "config": cfg,
             "path": str(self.config_path),
-            "revision": self._revision(),
+            "revision": hashlib.sha256(data).hexdigest(),
             "bytes": len(data),
             "saved_at": _utc_now(),
             "errors": [],
@@ -1333,64 +1320,30 @@ def check_config(config_path):
     return 0
 
 
-def serve(config_path, host, port, open_browser):
-    monitor_template = TEMPLATE
-    try:
-        # Reuse the data monitor template so /monitor/ is identical to
-        # monitor_gui.py's live dashboard.
-        for p in (str(REPO_ROOT), str(REPO_ROOT / "monitor")):
-            if p not in sys.path:
-                sys.path.insert(0, p)
-        from monitor.monitor_gui import TEMPLATE as monitor_template
-    except Exception:
-        monitor_template = TEMPLATE
-    handler = type("BoundConfigHandler", (ConfigHandler,), {
-        "config_path": Path(config_path).resolve(),
-        "template_path": TEMPLATE.resolve(),
-        "control_template_path": CONTROL_TEMPLATE.resolve(),
-        "monitor_template_path": (monitor_template.resolve()
-                                  if hasattr(monitor_template, "resolve") else monitor_template),
-        "run_dir": _default_run_dir(),
-    })
-    httpd = ThreadingHTTPServer((host, port), handler)
-    actual_port = httpd.server_address[1]
-    open_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    url = f"http://{open_host}:{actual_port}/"
-    print(f"serving KestrelSim control panel at {url}")
-    print(f"config editor: {url}editor/ · live monitor: {url}monitor/ · 3D view: {url}view/")
-    print(f"editing {Path(config_path).resolve()} (Ctrl+C to stop)")
-    print(f"logs dir: {_logs_dir(_default_run_dir())}")
-    if open_browser:
-        open_target(url)
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nconfig editor stopped")
-    finally:
-        httpd.server_close()
-    return 0
+def serve(config_path, host=None, port=None, open_browser=True):
+    """Compatibility entry point. No sockets or browser are used."""
+    if not open_browser:
+        return check_config(config_path)
+    if __package__:
+        from .kestrel import studio
+    else:
+        from kestrel import studio
+    return studio(project=config_path)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "config", nargs="?",
-        help="config JSON to edit (default: config/kestrel_sim.json in the repo)",
-    )
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="bind address (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8768,
-                        help="HTTP port (default: 8768; 0 picks a free port)")
-    parser.add_argument("--no-open", action="store_true",
-                        help="do not open a browser window")
-    parser.add_argument("--check", action="store_true",
-                        help="validate the config file, print result and exit")
+    parser.add_argument("config", nargs="?", help="project JSON")
+    parser.add_argument("--host", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--no-open", "--check", dest="check", action="store_true",
+                        help="validate the project without a window")
     args = parser.parse_args(argv)
-
-    config_path = Path(args.config) if args.config else DEFAULT_CONFIG_PATH
+    if args.host or args.port is not None:
+        print("Studio uses no HTTP listener. --host and --port are ignored.", file=sys.stderr)
     if args.check:
-        return check_config(config_path)
-    return serve(config_path, args.host, args.port, open_browser=not args.no_open)
+        return check_config(args.config or DEFAULT_CONFIG_PATH)
+    return serve(args.config)
 
 
 if __name__ == "__main__":

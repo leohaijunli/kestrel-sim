@@ -106,12 +106,16 @@ fn ascii_mm_to_binary_metres() {
 pub enum FileKind {
     Stl,
     ULog,
+    Csv,
+    Json,
     Directory,
 }
 pub fn choose(kind: FileKind) -> Result<Option<PathBuf>, String> {
     let kind = match kind {
         FileKind::Stl => "stl",
         FileKind::ULog => "ulg",
+        FileKind::Csv => "csv",
+        FileKind::Json => "json",
         FileKind::Directory => "dir",
     };
     // Fixed scripts only. Paths are returned as UTF-8 data and never interpolated.
@@ -129,7 +133,7 @@ pub fn choose(kind: FileKind) -> Result<Option<PathBuf>, String> {
         if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
     } else {
         $d = New-Object System.Windows.Forms.OpenFileDialog
-        $d.Filter = if ($env:KESTREL_PICKER -eq 'ulg') {'PX4 ULog (*.ulg)|*.ulg'} else {'STL (*.stl)|*.stl'}
+        $d.Filter = if ($env:KESTREL_PICKER -eq 'ulg') {'PX4 ULog (*.ulg)|*.ulg'} elseif ($env:KESTREL_PICKER -eq 'csv') {'CSV (*.csv)|*.csv'} elseif ($env:KESTREL_PICKER -eq 'json') {'JSON (*.json)|*.json'} else {'STL (*.stl)|*.stl'}
         if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.FileName) }
     }
     "#,

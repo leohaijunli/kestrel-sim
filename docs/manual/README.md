@@ -16,8 +16,9 @@ cargo build --release
 # 3. 或无头冒烟验证（90 秒仿真）
 python tools/smoke_test.py --config config/kestrel_sim.json --duration 90
 
-# 4. 或打开 Web 控制台图形化配置与启动
-python tools/config_gui.py
+# 4. 打开 Studio 图形化配置与启动
+cargo build --release --locked -p kestrel-studio
+python tools/kestrel.py config-gui
 ```
 
 ## 章节目录
@@ -27,7 +28,7 @@ python tools/config_gui.py
 | [01-getting-started.md](01-getting-started.md) | 环境要求、构建、首次运行、无头冒烟、常见问题 | 第一次用 KestrelSim |
 | [02-configuration.md](02-configuration.md) | 配置文件加载规则、全部字段、环境变量、校验规则 | 改任何参数之前 |
 | [03-custom-jsbsim-model.md](03-custom-jsbsim-model.md) | 换 JSBSim 动力学模型与可视 STL 模型 | 自定义机型 |
-| [04-web-console.md](04-web-console.md) | Web 控制台（GUI）启动、主页卡片、配置编辑器、路由与 API | 用图形界面配置/启动/监控 |
+| [04-web-console.md](04-web-console.md) | Studio、项目文件、多机管理和交互曲线 | 用图形界面配置/启动/监控 |
 | [05-direct-mode.md](05-direct-mode.md) | 内置自驾仪模式、演示任务、PX4 参数对照、Rhai 脚本覆盖 | 不连外部飞控飞行 |
 | [06-hil-px4.md](06-hil-px4.md) | HIL 协议与编码、与 PX4 SITL 配对、实测案例 | 外部飞控 / PX4 联调 |
 | [07-headless-tools-monitoring.md](07-headless-tools-monitoring.md) | 无头运行器、冒烟测试、统一 CLI 入口、数据监测与报告、环境检查 CLI | 脚本化与回归测试 |

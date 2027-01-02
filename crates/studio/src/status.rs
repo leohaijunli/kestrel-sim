@@ -144,7 +144,7 @@ impl Studio {
                 "Check the configuration and simulator executable, then try Save & run again.",
             )
             .into();
-        } else if !self.project.edits.is_empty() {
+        } else if self.project.dirty() {
             status.state = tr("参数已修改，尚未保存", "Unsaved changes").into();
             status.color = GOLD;
             status.next = tr(

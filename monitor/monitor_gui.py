@@ -1,28 +1,12 @@
 #!/usr/bin/env python3
-"""Build or serve the interactive HTML dashboard for a KestrelSim CSV log.
-
-Usage:
-    python monitor/monitor_gui.py [logs/kestrel_sim.csv] [--out report.html] [--no-open]
-    python monitor/monitor_gui.py [logs/kestrel_sim.csv] --live [--host HOST] [--port PORT]
-                                  [--interval MS] [--no-open]
-
-Without ``--live`` the report is a single self-contained HTML file (no server,
-no extra Python packages).  With ``--live`` a small local HTTP server serves
-the dashboard and polls the CSV while the simulation is still running; the
-page's Auto refresh toggle controls live updates.  Another CSV can always be
-opened from the page (button or drag & drop) for client-side inspection.
-"""
+"""Open CSV data in native Studio. --out or --no-open exports a file offline."""
 import argparse
 import json
 import math
 import os
-import subprocess
 import sys
-import webbrowser
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
 
 try:
     from .monitor_analysis import analyze, load_csv
@@ -131,32 +115,6 @@ def render_html(payload):
     return template.replace("__INITIAL_DATA__", blob)
 
 
-def open_target(uri, local_path=None):
-    """Open a URI/file in the user's browser; prefer Windows browser from WSL."""
-    is_wsl = False
-    try:
-        version = Path("/proc/version").read_text(encoding="utf-8", errors="ignore")
-        is_wsl = "microsoft" in version.lower()
-    except OSError:
-        pass
-    if is_wsl:
-        try:
-            target = uri
-            if local_path is not None:
-                target = subprocess.check_output(
-                    ["wslpath", "-w", str(local_path)], text=True).strip()
-            subprocess.Popen(
-                ["cmd.exe", "/c", "start", "", target],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except Exception:
-            pass
-    try:
-        return webbrowser.open(uri)
-    except Exception:
-        return False
-
-
 def build_report(csv_path, out_path=None, open_browser=False):
     payload = make_payload(csv_path)
     html = render_html(payload)
@@ -166,109 +124,45 @@ def build_report(csv_path, out_path=None, open_browser=False):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
     if open_browser:
-        open_target(out_path.resolve().as_uri(), local_path=out_path)
+        launch_studio(csv_path, live=False)
     return out_path
 
 
-class LiveHandler(BaseHTTPRequestHandler):
-    csv_path = ""
-    live_config = {}
-    server_version = "kestrel-sim-monitor/1.0"
-
-    def log_message(self, fmt, *args):  # keep the terminal quiet
-        pass
-
-    def _send(self, code, body, content_type):
-        self.send_response(code)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        route = urlsplit(self.path).path
-        if route in ("/", "/index.html", "/monitor_report.html"):
-            try:
-                payload = make_payload(self.csv_path, self.live_config)
-            except Exception:
-                payload = empty_payload(self.csv_path, self.live_config)
-            body = render_html(payload).encode("utf-8")
-            self._send(200, body, "text/html; charset=utf-8")
-        elif route == "/api/data":
-            try:
-                payload = make_payload(self.csv_path, self.live_config)
-                body = json.dumps(payload, ensure_ascii=False,
-                                  separators=(",", ":")).encode("utf-8")
-                self._send(200, body, "application/json; charset=utf-8")
-            except Exception as exc:
-                body = json.dumps({"ok": False, "error": str(exc)}).encode("utf-8")
-                self._send(503, body, "application/json; charset=utf-8")
-        elif route == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
-        else:
-            self._send(404, b"not found", "text/plain; charset=utf-8")
+def launch_studio(csv_path, live):
+    tools = str(REPO_ROOT / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from kestrel import studio
+    return studio(csv=csv_path, live=live)
 
 
-def serve_live(csv_path, host, port, interval_ms, open_browser):
-    live_config = {"endpoint": "/api/data", "interval_ms": max(250, interval_ms)}
-    handler = type("BoundLiveHandler", (LiveHandler,), {
-        "csv_path": str(Path(csv_path).resolve()),
-        "live_config": live_config,
-    })
-    httpd = ThreadingHTTPServer((host, port), handler)
-    actual_port = httpd.server_address[1]
-    open_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    url = f"http://{open_host}:{actual_port}/"
-    print(f"serving live dashboard at {url}")
-    print(f"watching {csv_path} (refresh every {live_config['interval_ms']} ms); Ctrl+C to stop")
-    if open_browser:
-        open_target(url)
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nlive dashboard stopped")
-    finally:
-        httpd.server_close()
-    return 0
+def serve_live(csv_path, host=None, port=None, interval_ms=1000, open_browser=True):
+    """Compatibility entry point. The Studio live monitor has no HTTP server."""
+    if not open_browser:
+        raise ValueError("Live monitoring requires a Studio window")
+    return launch_studio(csv_path, live=True)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "csv", nargs="?",
-        help="KestrelSim CSV (default: $KESTREL_LOG_DIR/kestrel_sim.csv, "
-             "else logs/kestrel_sim.csv)",
-    )
-    parser.add_argument("--out", help="output HTML (default: <csv dir>/monitor_report.html)")
-    parser.add_argument("--no-open", action="store_true",
-                        help="do not open a browser window")
-    parser.add_argument("--live", action="store_true",
-                        help="serve a live-refreshing dashboard over local HTTP")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="live server bind address (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8765,
-                        help="live server port (default: 8765; 0 picks a free port)")
-    parser.add_argument("--interval", type=int, default=1000,
-                        help="live polling interval in ms (default: 1000)")
+    parser.add_argument("csv", nargs="?", help="KestrelSim CSV")
+    parser.add_argument("--live", action="store_true", help="auto-refresh in Studio")
+    parser.add_argument("--out", help="export a standalone HTML report without opening it")
+    parser.add_argument("--no-open", action="store_true", help="export offline instead of showing Studio")
+    for name in ("--host", "--port", "--interval"):
+        parser.add_argument(name, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-
-    if args.csv:
-        csv_path = Path(args.csv)
-    else:
-        log_dir = os.environ.get("KESTREL_LOG_DIR")
-        csv_path = (Path(log_dir) if log_dir else REPO_ROOT / "logs") / "kestrel_sim.csv"
-    if args.live:
-        if args.out:
-            parser.error("--out cannot be used with --live")
-        return serve_live(csv_path, args.host, args.port, args.interval,
-                          open_browser=not args.no_open)
-    if not csv_path.is_file():
-        parser.error(f"CSV not found: {csv_path}")
-    out_path = build_report(csv_path, args.out, open_browser=not args.no_open)
-    print(f"wrote {out_path}")
-    return 0
+    if args.host or args.port or args.interval:
+        print("Studio uses a one-second refresh. HTTP and interval flags are ignored.", file=sys.stderr)
+    path = Path(args.csv) if args.csv else Path(os.environ.get("KESTREL_LOG_DIR", REPO_ROOT / "logs")) / "kestrel_sim.csv"
+    if args.out or args.no_open:
+        if args.live:
+            parser.error("Use --live for Studio or --out/--no-open for an offline report")
+        if not path.is_file():
+            parser.error(f"CSV not found: {path}")
+        print(f"wrote {build_report(path, args.out)}")
+        return 0
+    return launch_studio(path, args.live)
 
 
 if __name__ == "__main__":

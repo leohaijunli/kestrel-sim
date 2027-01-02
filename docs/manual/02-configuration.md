@@ -14,7 +14,7 @@
 
 预编译发布包（见[部署与打包说明](../deployment.md)）不再要求源码树或 `CARGO_MANIFEST_DIR`：只读安装资源位于 `KESTREL_HOME`，用户可写配置、日志与缓存默认位于 Linux `~/.local/share/kestrel-sim` 或 Windows `%LOCALAPPDATA%\KestrelSim`，可用 `KESTREL_USER_DIR`、`KESTREL_LOG_DIR`、`KESTREL_CACHE_DIR` 分别覆写。
 
-通过 Web 控制台启动仿真时，当前编辑配置会被写入运行目录的 `logs/run_config.json` 并以 `KESTREL_SIM_CONFIG` 传入子进程（见 [04](04-web-console.md)）。修改配置文件后需重启仿真进程才生效（无热重载）。
+Studio 保存项目后启动仿真。启用归档时，每次运行保留独立配置快照。已保存的修改在下次启动时生效。详见 [Studio](04-web-console.md)。
 
 CLI 校验：`python tools/config_gui.py --check [配置文件]` 只校验并退出。
 
@@ -70,8 +70,6 @@ Web 编辑器在保存前用同一套规则后台校验（见 [04](04-web-consol
 | `KESTREL_BIN_DIR` | 发布包 / Studio 联调 | 预编译包二进制目录（通常为安装根目录下的 `bin/`） |
 | `KESTREL_WING_HIL` | 固定翼联调 | `libkestrel_wing_hil.so` 路径（Linux 发布包默认 `lib/libkestrel_wing_hil.so`） |
 | `KESTREL_SIM_CONFIG` | 窗口版 / 无头版 / GUI 启动的子进程 | 指定要读取的配置文件路径 |
-| `KESTREL_SIM_BIN` | Web 控制台 | 指定要启动的仿真器可执行文件（省略时依次找 `target/release`、`target/debug`） |
-| `KESTREL_RUN_DIR` | Web 控制台 | 运行目录（日志位于其 `logs/` 子目录），默认仓库根目录 |
 | `KESTREL_ALBEDO` | 窗口版 | 覆盖地表影像文件名（默认 `terrain_albedo.png`） |
 | `FLIGHT_SIM_BRIDGE` | 仿真器 | 覆盖 JSBSim 桥脚本路径（默认安装根目录内 `python/jsbsim_bridge.py`） |
 | `FLIGHT_SIM_PYTHON` | 仿真器 / 联调 | 指定启动 JSBSim 桥和联调脚本的 Python 解释器（须装有 `jsbsim` 包） |

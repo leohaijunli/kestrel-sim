@@ -44,38 +44,25 @@ this to guard the anti-oscillation regression after the PX4 port.
 
 ## Unified entry point `tools/kestrel.py`
 
-A pure forwarding layer (arguments pass through to the underlying script or
-`cargo`, exit codes propagate):
+Configuration and monitoring commands open Studio. Development commands use the corresponding script or Cargo.
 
 ```powershell
-python tools/kestrel.py setup            # setup_env.py --setup venv terrain build
+python tools/kestrel.py setup            # setup_env.py --check
 python tools/kestrel.py terrain          # fetch_scene.py
 python tools/kestrel.py build [args]     # cargo build --release [args]
 python tools/kestrel.py run [args]       # cargo run --release --bin kestrel-sim [args]
 python tools/kestrel.py headless [args]  # cargo run --release --bin kestrel_headless -- [args]
 python tools/kestrel.py smoke [args]     # tools/smoke_test.py [args]
-python tools/kestrel.py monitor <csv> [args]
-python tools/kestrel.py config-gui [args]
+python tools/kestrel.py monitor [CSV] [--live]
+python tools/kestrel.py config-gui [PROJECT.json]
 ```
 
 An unknown subcommand exits with code 2; no subcommand prints help and exits
 with code 1.
 
-## Data monitoring and reports
+## Native CSV monitoring
 
-```powershell
-python monitor/monitor_gui.py logs/kestrel_sim.csv                              # generate a self-contained HTML report and open it
-python monitor/monitor_gui.py logs/kestrel_sim.csv --out report.html --no-open  # write the given file only, no browser
-python monitor/monitor_gui.py logs/kestrel_sim.csv --live --port 8765           # local HTTP live dashboard, page polls the CSV
-```
-
-The dashboard shows: stat cards (rows, duration, max altitude, path length,
-airborne/armed time, max speed, climb/descent extremes), an N/E ground track
-(ground vs airborne), altitude and groundspeed time series, the latest sample,
-mode distribution and log metadata. Any compatible CSV can also be dragged onto
-the page and parsed locally (nothing is uploaded). The web console can generate
-it in one click too: the report action on the third main-page card ->
-`/report/` (see [04](04-web-console.md)).
+Open **View → CSV monitor** in Studio or run `python tools/kestrel.py monitor logs/kestrel_sim.csv --live`. Drop a CSV file to inspect an existing log. Select the aircraft and two numeric channels. Auto-refresh checks for completed rows every second. The sidebar shows the ground track, flight statistics and mode shares. Use **View charts** after an open-loop comparison or a flight report to overlay model or EKF data. No browser or HTTP service is needed.
 
 CSV columns (one row per vehicle per logging period, defined in `src/sim.rs`):
 
@@ -89,7 +76,7 @@ airspeed_mps,throttle,on_ground,armed,mode,act0,act1,act2,act3
 
 ```powershell
 python tools/setup_env.py --check                       # check only, change nothing
-python tools/setup_env.py --setup venv terrain build    # run the named actions as needed
+python tools/setup_env.py --check    # run the named actions as needed
 python tools/setup_env.py --all                         # run every action in dependency order
 ```
 

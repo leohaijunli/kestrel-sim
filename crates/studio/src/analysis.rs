@@ -22,12 +22,14 @@ use std::{
 pub enum Tab {
     #[default]
     Flight,
+    Csv,
     Loop,
     Report,
 }
 impl Tab {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Csv => tr("CSV 监测", "CSV monitor"),
             Self::Flight => tr("归档回放", "Playback"),
             Self::Loop => tr("开环回放与对比", "Open-loop comparison"),
             Self::Report => tr("单飞报告", "Flight report"),
@@ -97,7 +99,7 @@ pub struct Panel {
     pub start: String,
     pub end: String,
     interval: String,
-    busy: bool,
+    pub busy: bool,
     error: Option<String>,
     pub output: Option<Arc<Output>>,
     loop_result: Option<Arc<Output>>,
@@ -142,14 +144,14 @@ impl Panel {
         match self.tab {
             Tab::Loop => self.loop_result = self.output.take(),
             Tab::Report => self.report_result = self.output.take(),
-            Tab::Flight => {}
+            Tab::Flight | Tab::Csv => {}
         }
         self.tab = next;
         self.error = None;
         self.output = match next {
             Tab::Loop => self.loop_result.take(),
             Tab::Report => self.report_result.take(),
-            Tab::Flight => None,
+            Tab::Flight | Tab::Csv => None,
         };
     }
     fn input(&self) -> &str {
@@ -241,6 +243,7 @@ pub fn execute(cmd: &mut Command, inspect: bool, base: &Path) -> Result<Output, 
         .tempdir_in(base)
         .map_err(|e| e.to_string())?;
     let result = cmd
+        .arg("--native")
         .arg("--out")
         .arg(work.path())
         .output()
@@ -275,7 +278,10 @@ pub fn execute(cmd: &mut Command, inspect: bool, base: &Path) -> Result<Output, 
     // A completed debrief with failed evidence checks still has a useful report.
     let flagged = data["issues"].as_array().is_some_and(|v| !v.is_empty());
     if (!result.status.success() && !(flagged && result.status.code() == Some(1)))
-        || (!inspect && !work.path().join("report.html").is_file())
+        || (!inspect
+            && !["aligned_50hz.csv", "replay.csv"]
+                .iter()
+                .any(|f| work.path().join(f).is_file()))
     {
         return Err(err());
     }
@@ -357,7 +363,7 @@ impl Studio {
             }
             Run(inspect) => {
                 let config = if !inspect && p.tab == self::Tab::Loop && p.project {
-                    if !self.project.edits.is_empty() || !self.project.matches_disk() {
+                    if self.project.dirty() || !self.project.matches_disk() {
                         p.reset();
                         p.error = Some(
                             tr(
@@ -388,19 +394,15 @@ impl Studio {
             }
             Open | Copy => {
                 if let Some(dir) = p.output.as_ref().and_then(|o| o.dir.as_ref()) {
-                    let report = dir.join("report.html");
+                    let path = dir.join(if p.tab == self::Tab::Report {
+                        "aligned_50hz.csv"
+                    } else {
+                        "replay.csv"
+                    });
                     if matches!(action, Copy) {
-                        return iced::clipboard::write(report.display().to_string());
+                        return iced::clipboard::write(path.display().to_string());
                     }
-                    let open=python().args(["-c","import pathlib,sys,webbrowser; sys.exit(not webbrowser.open(pathlib.Path(sys.argv[1]).resolve().as_uri()))"]).arg(report).spawn();
-                    match open {
-                        Ok(mut child) => {
-                            std::thread::spawn(move || {
-                                let _ = child.wait();
-                            });
-                        }
-                        Err(e) => p.error = Some(e.to_string()),
-                    }
+                    return self.open_csv(path);
                 }
             }
         }
@@ -409,10 +411,19 @@ impl Studio {
 }
 
 impl Panel {
-    pub fn tabs(&self) -> Element<'static, Msg> {
+    pub fn tabs(&self, compact: bool) -> Element<'static, Msg> {
         let tab = |kind: Tab, glyph, tint| {
             icons::tab(
-                kind.label(),
+                if compact && crate::i18n::english() {
+                    match kind {
+                        Tab::Loop => "Open-loop",
+                        Tab::Report => "Report",
+                        Tab::Csv => "CSV",
+                        Tab::Flight => "Playback",
+                    }
+                } else {
+                    kind.label()
+                },
                 Some(glyph),
                 tint,
                 self.tab == kind,
@@ -422,7 +433,8 @@ impl Panel {
         row![
             tab(Tab::Flight, Icon::Replay, GOLD),
             tab(Tab::Loop, Icon::Graph, TEAL),
-            tab(Tab::Report, Icon::Layers, LILAC)
+            tab(Tab::Report, Icon::Layers, LILAC),
+            tab(Tab::Csv, Icon::Graph, BLUE)
         ]
         .spacing(7)
         .wrap()
@@ -569,12 +581,12 @@ impl Panel {
         if self.output.as_ref().is_some_and(|o| o.dir.is_some()) {
             controls = controls
                 .push(
-                    button(tr("打开报告", "Open report"))
+                    button(tr("查看曲线", "View charts"))
                         .style(button::success)
                         .on_press(Msg::Analysis(Action::Open)),
                 )
                 .push(
-                    button(tr("复制路径", "Copy path"))
+                    button(tr("复制 CSV 路径", "Copy CSV path"))
                         .style(button::secondary)
                         .on_press(Msg::Analysis(Action::Copy)),
                 );
@@ -592,6 +604,51 @@ impl Panel {
                             text(issue.as_str().unwrap_or_default().to_owned())
                                 .size(15)
                                 .color(GOLD),
+                        );
+                    }
+                }
+                if let Some(notes) = v["notes"].as_array() {
+                    for note in notes.iter().filter_map(Value::as_str) {
+                        content = content.push(text(note.to_owned()).size(14).color(GOLD));
+                    }
+                }
+                if let Some(metrics) = v["metrics"].as_object() {
+                    content = content.push(crate::horizontal_rule(1)).push(icons::heading(
+                        tr("详细指标", "Detailed metrics"),
+                        Icon::Graph,
+                        TEAL,
+                    ));
+                    if !report {
+                        content = content.push(
+                            text(tr(
+                                "变量    ·    均值    /    RMSE    /    P95    /    最大值",
+                                "Channel    ·    Mean    /    RMSE    /    P95    /    Max",
+                            ))
+                            .color(MUTED)
+                            .size(14),
+                        );
+                    }
+                    for (key, m) in metrics {
+                        let num = |v: &Value| {
+                            v.as_f64()
+                                .map(|x| format!("{x:.4}"))
+                                .unwrap_or_else(|| "—".into())
+                        };
+                        let value = if m.is_object() {
+                            ["mean", "rms", "p95", "max_abs"]
+                                .map(|k| num(&m[k]))
+                                .join("   /   ")
+                        } else {
+                            num(m)
+                        };
+                        let unit = m["unit"].as_str().unwrap_or("");
+                        content = content.push(
+                            row![
+                                text(format!("{key}  {unit}")).color(MUTED).size(14),
+                                iced::widget::horizontal_space(),
+                                text(value).size(14)
+                            ]
+                            .wrap(),
                         );
                     }
                 }
@@ -697,8 +754,8 @@ impl Panel {
             }
             side = side.push(
                 text(tr(
-                    "完整曲线和逐轴误差见报告。",
-                    "Open the report for traces and per-axis errors.",
+                    "点击「查看曲线」切换通道和逐轴误差。",
+                    "Select View charts for traces and per-axis errors.",
                 ))
                 .size(14)
                 .color(MUTED),

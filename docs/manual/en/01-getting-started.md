@@ -66,11 +66,11 @@ Or run the headless binary directly:
 ## Launching from the GUI
 
 ```powershell
-python tools/config_gui.py   # opens http://127.0.0.1:8768/ in a browser
+cargo build --release --locked -p kestrel-studio
+python tools/kestrel.py config-gui
 ```
 
-Click **Start** on the main page's Simulation run card to launch with the
-current config; details in [04](04-web-console.md).
+Use **Save & run** to launch the selected project. See [Studio](04-web-console.md).
 
 ## Troubleshooting
 
