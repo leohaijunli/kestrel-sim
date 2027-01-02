@@ -30,7 +30,7 @@ assert len(t)==43929 and np.max(abs(np.diff(t)-.004))<1e-9
 assert np.all(f['reply_us']==f['sensor_us']) and np.all(np.diff(f['sensor_us'])==4000)
 assert f['seq'][-1]==7 and f['clearance_m'][-1]<=0 and np.min(f['clearance_m'][:-1])>0
 assert np.all(np.isfinite(f.view(float)))
-ulog=ULog(str(max(trial.rglob('*.ulg'),key=lambda f:f.stat().st_size)),message_name_filter_list=['vehicle_attitude_setpoint','vehicle_rates_setpoint'])
+ulog=ULog(str(max(trial.rglob('*.ulg'),key=lambda f:f.stat().st_size)),message_name_filter_list=['vehicle_attitude_setpoint','vehicle_rates_setpoint','vehicle_angular_velocity','mission_result','vehicle_status'])
 # Extract literal parameter assignments, excluding the one wing-span lookup.
 param={}
 for node in ast.walk(ast.parse(Path('python/fw_sitl.py').read_text())):
@@ -40,7 +40,27 @@ for node in ast.walk(ast.parse(Path('python/fw_sitl.py').read_text())):
         param[k.arg]=p['span_m'] if k.arg=='FW_WING_SPAN' else ast.literal_eval(k.value)
 mismatch={k:[v,ulog.initial_parameters.get(k)] for k,v in param.items() if abs(ulog.initial_parameters.get(k,-1e6)-v)>1e-5}
 print('PARAM_CHECK',len(param),mismatch,ulog.msg_info_dict.get('ver_sw'),ulog.initial_parameters.get('SYS_AUTOSTART'),len(ulog.changed_parameters))
+def rel(ts):
+    return (float(ts)-float(f['sensor_us'][0]))/1e6
+for stamp,key,value in ulog.changed_parameters:
+    print('PX4_WRITE',round(rel(stamp),4),key,ulog.initial_parameters.get(key),'->',value)
+def field(topic,key):
+    ds=ulog.get_dataset(topic).data
+    return np.interp(f['sensor_us'],ds['timestamp'],ds[key])
+mr=ulog.get_dataset('mission_result').data
+print('ULOG_MISSION',[(round(rel(stamp),4),int(seq)) for stamp,seq in zip(mr['timestamp'],mr['seq_current']) if 0<=rel(stamp)<=t[-1]][:35])
+for seq in range(8):
+    times=[rel(stamp) for stamp,index in zip(mr['timestamp'],mr['seq_current']) if seq==index]
+    if times:print('MISSION_SWITCH',seq, min(times))
 sp=load(trial/'setpoint.csv')
+gyro=np.degrees(field('vehicle_angular_velocity','xyz[0]'))
+i6,i7=[np.flatnonzero(f['seq']==seq)[0] for seq in (6,7)]
+sat=(abs(sp['rollrate_sp'])>=69.9)&(f['seq']==6)
+print('GYRO_COMPARE',float(np.max(abs(gyro[i6:i7]))),np.median(abs(gyro[sat])),np.max(abs(f['roll_deg'][i6:i7]-sp['roll_sp'][i6:i7])))
+for time_s in [114.0,114.008,115.544,119.132,120.732,124.028,125.424]:
+    q=round(time_s/.004)
+    print('GZ_BANK',t[q],sp['roll_sp'][q],f['roll_deg'][q],sp['rollrate_sp'][q],gyro[q])
+print('SOURCE_STAMP',f['sensor_us'][0])
 def analyze():
     err=f['pos_n_m']+80
     east=f['pos_e_m']
