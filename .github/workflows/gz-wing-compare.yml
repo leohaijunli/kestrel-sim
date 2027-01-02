@@ -8,7 +8,7 @@ permissions:
 jobs:
   return:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 36
     env:
       PX4_COMMIT: 935addf1d6bec6e955b155494a52e7eb4b750eb3
       PIP_RETRIES: '5'
@@ -25,7 +25,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
             build-essential cmake ninja-build git ccache pkg-config libasound2-dev libudev-dev \
             python3-venv python3-pip astyle genromfs xmlstarlet libxml2-utils libeigen3-dev \
-            gz-harmonic libgz-sim8-dev libgz-plugin2-dev
+            gz-harmonic libgz-sim8-dev libgz-plugin2-dev cppzmq-dev
           gz sim --versions
           pkg-config --modversion gz-sim8
       - name: Compile Gazebo wing and shared HIL
@@ -59,6 +59,10 @@ jobs:
           git -C "$src" submodule update --init --recursive --jobs 3 --depth 1 src/modules/mavlink/mavlink src/lib/events/libevents src/drivers/gps/devices || true
           make -C "$src" px4_sitl_releaseks -j"$(nproc)" > "$RUNNER_TEMP/build.log" 2>&1 || {
             tail -60 "$RUNNER_TEMP/build.log"
+            if grep -q 'CPPZMQ::CPPZMQ' "$RUNNER_TEMP/build.log"; then
+              # SITL uses the same MAVLink simulator transport as the baseline.
+              echo '# CONFIG_MODULES_SIMULATION_GZ_BRIDGE is not set' >> "$src/boards/px4/sitl/releaseks.px4board"
+            fi
             make -C "$src" px4_sitl_releaseks -j2 > "$RUNNER_TEMP/build2.log" 2>&1 || { tail -100 "$RUNNER_TEMP/build2.log"; exit 1; }
           }
           tail -10 "$RUNNER_TEMP/build.log"
