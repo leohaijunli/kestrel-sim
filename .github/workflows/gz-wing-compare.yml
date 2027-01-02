@@ -1,0 +1,93 @@
+name: Kestrel-E return | Gazebo Harmonic and PX4
+on:
+  push:
+    branches: ['test/gz-kestrel-e-return-f7c4ae6']
+    paths: ['.github/workflows/gz-wing-compare.yml', 'tools/fw_vv/gztest.py', 'tools/fw_vv/closed.cc']
+permissions:
+  contents: read
+jobs:
+  return:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PX4_COMMIT: 935addf1d6bec6e955b155494a52e7eb4b750eb3
+      PIP_RETRIES: '5'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Gazebo Harmonic and build tools
+        run: |
+          set -euo pipefail
+          sudo curl --retry 4 -fsSL https://packages.osrfoundation.org/gazebo.gpg -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+            build-essential cmake ninja-build git ccache pkg-config libasound2-dev libudev-dev \
+            python3-venv python3-pip astyle genromfs xmlstarlet libxml2-utils libeigen3-dev \
+            gz-harmonic libgz-sim8-dev libgz-plugin2-dev
+          gz sim --versions
+          pkg-config --modversion gz-sim8
+      - name: Compile Gazebo wing and shared HIL
+        run: |
+          mkdir -p trial
+          g++ -O2 -fPIC -shared tools/fw_vv/closed.cc -o trial/libWing.so $(pkg-config --cflags --libs gz-sim8 gz-plugin2)
+          cargo build --release --locked -p kestrel-wing-hil
+      - name: Set up SITL and PX4 build dependencies
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install "setuptools<81" wheel
+          python -m pip install -r python/requirements-fw-sitl.txt || python -m pip install "jsbsim>=1.2" "pymavlink>=2.4.40" pyulog "numpy>=2"
+          python -m pip install empy==3.3.4 pyros-genmsg kconfiglib jsonschema jinja2 pyyaml packaging toml future lxml pyserial requests six psutil lark pkgconfig sympy cerberus pycryptodome pynacl nunavut
+          python -m pip freeze > trial/python.txt
+          python -c 'import sys; sys.path.insert(0,"tools/fw_vv"); import gztest; print(gztest.cfg)'
+      - name: Build pinned PX4 v1.18 with the same lockstep patch
+        run: |
+          set -euo pipefail
+          . .venv/bin/activate
+          src="$RUNNER_TEMP/PX4-Autopilot"
+          git init "$src"
+          git -C "$src" remote add origin https://github.com/PX4/PX4-Autopilot.git
+          git -C "$src" fetch --depth 1 origin "$PX4_COMMIT" || git -C "$src" fetch --depth 1 origin refs/tags/v1.18.0:refs/tags/v1.18.0
+          git -C "$src" checkout --detach "$PX4_COMMIT"
+          git -C "$src" fetch --depth 1 origin refs/tags/v1.18.0:refs/tags/v1.18.0 || true
+          git -C "$src" rev-parse HEAD | tee trial/px4-head.txt
+          test "$(cat trial/px4-head.txt)" = "$PX4_COMMIT"
+          git -C "$src" apply "$PWD/tools/px4-118-lockstep.patch"
+          cp tools/releaseks.px4board "$src/boards/px4/sitl/releaseks.px4board"
+          git -C "$src" submodule update --init --recursive --jobs 3 --depth 1 src/modules/mavlink/mavlink src/lib/events/libevents src/drivers/gps/devices || true
+          make -C "$src" px4_sitl_releaseks -j"$(nproc)" > "$RUNNER_TEMP/build.log" 2>&1 || {
+            tail -60 "$RUNNER_TEMP/build.log"
+            make -C "$src" px4_sitl_releaseks -j2 > "$RUNNER_TEMP/build2.log" 2>&1 || { tail -100 "$RUNNER_TEMP/build2.log"; exit 1; }
+          }
+          tail -10 "$RUNNER_TEMP/build.log"
+      - name: Run Kestrel-E landing mission on Gazebo and PX4
+        env:
+          KESTREL_SOURCE_STAMP: '1'
+          KESTREL_BODY_MG: '1'
+          KESTREL_HOLD_LOCKSTEP: '1'
+          KESTREL_TIMING: '1'
+        run: |
+          . .venv/bin/activate
+          timeout 540s python -u tools/fw_vv/gztest.py trial "$RUNNER_TEMP/PX4-Autopilot/build/px4_sitl_releaseks" > trial/test.log 2>&1 || {
+            tail -40 trial/px.log || true
+            tail -65 trial/gazebo.log || true
+            tail -55 trial/test.log
+            exit 1
+          }
+          grep -E '^(MODEL|Mission|SEQ|GZ_FIRST|FIRST_CONTACT|ROWS|DART CHECK|RETURN_METRICS|ULOG_RATE|BANK_ZERO|PX4_PARAMS|ULog|CURVE)' trial/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gz-kestrel-e-return
+          path: |
+            trial/*.log
+            trial/*.sdf
+            trial/*.inertia
+            trial/*.txt
+            trial/*.json
+            trial/*.csv
+            trial/log/**/*.ulg
+          retention-days: 7
+          if-no-files-found: ignore
